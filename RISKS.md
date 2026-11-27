@@ -49,6 +49,7 @@ Bewertung: W = Wahrscheinlichkeit, A = Auswirkung (H hoch, M mittel, N niedrig).
 |---|---|---|---|---|---|
 | R19 | **Reframing ruckelt** oder folgt der falschen Person (Zuschauer, Poster, Gameplay-Figuren). Kleine Facecams werden auf zu kleinen Proxys nicht erkannt. | H | M | Proxy in 720p, Full-Range-Gesichtsmodell, dominante Gesichtsspur statt Median, Glättung + Totzone, Tracker-Reset bei Szenenwechsel, Gesicht nur behalten, wenn es über mehrere Bilder stabil ist. Fallback: unscharfer Hintergrund. Layout pro Clip änderbar. | Kamera «zittert». |
 | R20 | **Vorschau ≠ Export** im Editor. | M | H | Eine einzige Quelle: ASS-Datei + dieselben Schriftdateien. Im Browser libass über WebAssembly (z.B. JASSUB, zu prüfen), beim Export libass in FFmpeg. Vergleichstest per Screenshot. | Abweichende Zeilenumbrüche. |
+| R31 | **Quelle hat eigene eingebrannte Untertitel** (im Tempotest gefunden). Unsere Untertitel überdecken sie oder doppeln den Text. | M | M | Texterkennung im Bild (z.B. Bereich mit konstantem Text unten) in M7. Dann eigene Untertitel höher setzen oder den Bereich wegschneiden, QC-Prüfung «Text überlappt». | Zwei Untertitel-Ebenen im Clip. |
 | R21 | **Plattformvorgaben ändern sich** (Safe Zones, Maximallänge). Quellen widersprechen sich schon heute. | H | N | Werte in `config/platforms.toml` mit Quelle und Datum. Gemeinsamer sicherer Bereich als konservative Schnittmenge. Vorschau mit Overlay. | – |
 
 ## 6. Kosten

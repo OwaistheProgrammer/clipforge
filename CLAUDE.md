@@ -31,7 +31,8 @@ uv run clipforge run <file-or-url>        # full pipeline
 uv run clipforge run <src> --profile fast # choose profile
 uv run clipforge clean --older-than 14    # remove work files
 uv run pytest                             # tests
-uv run python benchmarks/run_all.py       # speed tests
+uv run python benchmarks/bench_whisper.py --help   # speed tests (also bench_faces, bench_render, bench_llm)
+uv run python benchmarks/compare_whisper.py --help # transcript quality vs reference
 uv run python eval/evaluate.py            # golden set evaluation
 ```
 
@@ -39,6 +40,8 @@ uv run python eval/evaluate.py            # golden set evaluation
 Siehe ARCHITECTURE.md, Kapitel 3. Kurz: `src/clipforge/` (Kern), `prompts/`, `config/`, `styles/`, `assets/fonts/`, `tests/`, `benchmarks/`, `eval/`, `data/` (gitignored).
 
 ## Aktueller Stand
-- 2026-11-27: Phase 0. Dokumente geschrieben und vom Reviewer-Subagent geprüft, Korrekturen eingearbeitet. Warten auf OK. Noch kein Code, kein Git-Repo.
-- System: Windows 11, Core Ultra 7 355 (8 Kerne), Intel Graphics (Treiber 32.0.101.8356, Nov. 2025, Update prüfen), Intel NPU vorhanden, 32 GB RAM, 320 GB frei. Installiert: Python 3.14.8, Git 2.56, winget 1.29. Fehlend: uv, FFmpeg, Deno, yt-dlp, LLM-Laufzeit.
+- 2026-11-27: Phase 0 und M0 fertig. Dokumente freigegeben, Tools installiert, Tempotests in BENCHMARKS.md, Standardwerte in `config/profiles.toml` und `config/devices.toml`. Nächster Schritt: M1 MVP.
+- System: Windows 11, Core Ultra 7 355 (8 Kerne), Intel Graphics (Treiber 32.0.101.9175), Intel NPU (32.0.100.4841), 32 GB RAM. Installiert: uv 0.13.10 (Python 3.12.16 im `.venv`), FFmpeg 9.1 (gyan, mit h264_qsv), Deno 2.9.8, yt-dlp 2026.11.23, Ollama 0.40.18 (Modell `qwen3.6:35b-a3b`), LM Studio (gleiches Modell per Hardlink), Intel Driver & Support Assistant.
+- Wichtige Befunde: Whisper auf GPU (OpenVINO) am schnellsten, NPU stürzt mit Wortzeiten ab. LLM nur auf CPU (Ollama). RAM ist der Engpass.
+- Modelle: `models/ov/` (OpenVINO-Whisper), `models/faces/` (YuNet, BlazeFace), faster-whisper im Hugging-Face-Cache. Testvideo in `data/bench/`.
 - Testvideos des Nutzers: youtube.com/watch?v=h-S9JUaXAD8, …=Ra6sNe8s2Hc, …=k9LRyn0sMGQ, …=qSyo5d-dVzA

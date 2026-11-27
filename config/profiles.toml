@@ -1,0 +1,25 @@
+# Speed/quality profiles. Values come from BENCHMARKS.md (2026-11-27).
+# Select with: clipforge run <src> --profile fast|balanced|quality
+
+default = "balanced"
+
+[fast]
+transcribe = { engine = "openvino", model = "whisper-small-int8-ov", device = "GPU" }
+faces = { engine = "yunet", sample_fps = 3 }
+llm = { backend = "ollama", model = "qwen3.6:35b-a3b", num_ctx = 32768, temperature = 0.2 }
+render = { encoder = "h264_qsv", global_quality = 25 }
+mode_b_above_minutes = 45
+
+[balanced]
+transcribe = { engine = "openvino", model = "whisper-large-v3-turbo-int8-ov", device = "GPU" }
+faces = { engine = "yunet", sample_fps = 5 }
+llm = { backend = "ollama", model = "qwen3.6:35b-a3b", num_ctx = 32768, temperature = 0.2 }
+render = { encoder = "h264_qsv", global_quality = 23 }
+mode_b_above_minutes = 45
+
+[quality]
+transcribe = { engine = "faster-whisper", model = "large-v3-turbo", device = "CPU", compute_type = "int8", beam_size = 5, vad_filter = true }
+faces = { engine = "yunet", sample_fps = 10 }
+llm = { backend = "ollama", model = "qwen3.6:35b-a3b", num_ctx = 32768, temperature = 0.2 }
+render = { encoder = "h264_qsv", global_quality = 20 }
+mode_b_above_minutes = 45

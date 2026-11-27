@@ -5,10 +5,10 @@ Stand: 2026-11-27. Jeder Meilenstein ist klein (Ziel: höchstens ca. 1 Woche) un
 Status: ⬜ offen · 🔄 in Arbeit · ✅ fertig
 
 ## Phase 0 – Planung
-- 🔄 **P0 Dokumente:** RISKS, RESEARCH, SPEC, ARCHITECTURE, ROADMAP, CLAUDE. *Fertig, wenn du OK gibst.*
+- ✅ **P0 Dokumente:** RISKS, RESEARCH, SPEC, ARCHITECTURE, ROADMAP, CLAUDE. Freigegeben am 2026-11-27.
 
 ## Phase 1 – Durchstich
-- ⬜ **M0 Setup + Tempotests.** Installation nach deinem OK: uv, Python 3.12, FFmpeg, Deno, yt-dlp, LLM-Laufzeit, Intel-Treiber prüfen. Dazu Git-Repo und Grundgerüst. Tempotests: Download, Whisper-Grössen (CPU/GPU/NPU), Gesichtserkennung (CPU/GPU/NPU), LLM-Laufzeiten (LM Studio, llama.cpp, Ollama, OpenVINO), Encoder. *Fertig, wenn BENCHMARKS.md die Standardwerte pro Profil festlegt.*
+- ✅ **M0 Setup + Tempotests** (2026-11-27, Ergebnisse in BENCHMARKS.md). Installation nach deinem OK: uv, Python 3.12, FFmpeg, Deno, yt-dlp, LLM-Laufzeit, Intel-Treiber prüfen. Dazu Git-Repo und Grundgerüst. Tempotests: Download, Whisper-Grössen (CPU/GPU/NPU), Gesichtserkennung (CPU/GPU/NPU), LLM-Laufzeiten (LM Studio, llama.cpp, Ollama, OpenVINO), Encoder. *Fertig, wenn BENCHMARKS.md die Standardwerte pro Profil festlegt.*
 - ⬜ **M1 MVP.** `clipforge run <datei|youtube-url>` erzeugt bis zu 3 Clips (1080×1920, 20–60 s) mit Wort-für-Wort-Untertiteln (ASS + SRT), statischem Crop auf die dominante Gesichtsspur und `results.json` (Titel, Begründung, Score). Bewusst einfach: ein LLM-Aufruf für Auswahl und Score, Modus A, keine Signale, minimale `style.json`. Zuerst kommt der Weg über die lokale Datei, danach der YouTube-Link. *Fertig, wenn es mit deinen 4 Testvideos und einer lokalen MP4 läuft und der End-to-End-Test (mit Mock-LLM) grün ist.*
 - ⬜ **M2 Golden Set + Evaluation.** 10–15 kurze Videos (Podcast, Stream, YouTube, eigene Aufnahme, DE/EN/Mundart), Referenzen (Heatmap-Spitzen, Twitch-Clips, deine Bewertung). `eval/evaluate.py` misst die Trefferquote. *Fertig, wenn ein Lauf eine Kennzahl ausgibt, die wir vergleichen können.*
 
@@ -35,5 +35,8 @@ Status: ⬜ offen · 🔄 in Arbeit · ✅ fertig
 - ⬜ **M16 Trend Radar:** Watchlist, YouTube Data API, Twitch API, Trend Score, LLM-Kategorien, Auto-Pipeline. Weitere Plattformen mit Gratis-API prüfen.
 - ⬜ **M17 Selbstlernen:** echte Zahlen erfassen, Gewichte kalibrieren, Korrekturen → Prompts/Voreinstellungen.
 - ⬜ **M18 Sprechererkennung:** pyannote community-1, Perspektivenwechsel zwischen Sprechern im Reframing.
+
+## Danach – Folgeprojekt (eigenes Projekt, erst nach ClipForge)
+- **Automatischer Video-Editor** für eigene Videos (YouTube, TikTok, Reels): automatischer Schnitt (Pausen, Füllwörter, Versprecher), Effekte, Bilder/B-Roll, Designs, Sounds und Musik. Wiederverwenden aus ClipForge: Transkript mit Wortzeiten, Render-Pipeline, ASS-Untertitel, Stile als JSON, Reframing, LLM-Anbindung.
 
 Die Reihenfolge von Phase 3 bis 5 kann sich ändern, sobald klar ist, wie viele Clips du postest (viele → M15/M16 früher, wenige → M10/M13 früher).

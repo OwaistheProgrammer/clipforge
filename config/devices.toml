@@ -1,0 +1,10 @@
+# Device order per stage: first entry is tried first, later entries are fallbacks.
+# Based on BENCHMARKS.md (2026-11-27). CPU must always be last.
+
+[stages]
+transcribe = ["GPU", "CPU"]       # NPU crashes with word timestamps (OpenVINO 2026.4.1)
+faces = ["NPU", "GPU", "CPU"]     # YuNet via OpenVINO; MediaPipe CPU as last resort
+llm = ["CPU"]                     # MoE model does not fit the iGPU share; partial offload is slower
+
+[render]
+encoders = ["h264_qsv", "libx264"]   # libx264 preset veryfast as fallback
