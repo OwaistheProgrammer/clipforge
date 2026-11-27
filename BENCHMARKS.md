@@ -85,6 +85,17 @@ Befunde:
 - Weniger Threads bringen nichts. Ein kleineres `num_ctx` brachte keinen messbaren Gewinn.
 - Mit v2 liefert das LLM auch schwächere Momente mit tiefem Score, dadurch entsteht die Übersicht.
 
+### 5c. Auswahl-Qualität auf dem grossen Golden Set (44 Videos mit Heatmap, 2026-11-27)
+Kennzahl `norm` (0–1): mittlere Heatmap im Clip geteilt durch das beste 40-s-Fenster. Zufall = Clips gleicher Länge an zufälliger Stelle.
+
+| Variante | norm | Zufall | Trefferquote | Datei |
+|---|---|---|---|---|
+| select_v2, nur Text | 0.343 | 0.345 | 0.30 | `eval/results/20261127-2209_v2_big.json` |
+| select_v2 + Lachen (Gewicht 1.2) | **0.391** | 0.345 | 0.36 | `…2217_v2_laugh_default.json` |
+| select_v3 + Heatmap (Gewicht 0.4) | **0.574** | 0.345 | 0.67 | `…1920_v3_heat.json` |
+
+Einzelne Ton-Signale (Top-5-Fenster, ohne LLM, gegen Zufall): Lachen +0.063 ± 0.038, Rufe +0.044, Applaus +0.018, Musik ±0. Lachen-Gewicht: 1.0 → +0.031, 0.8 → +0.037, **1.2 → +0.048**, 2.0 → +0.035 (gepaart gegen v2, 31 von 44 Videos besser). Mehr Füll-Clips (5 statt 3) bringen nichts.
+
 ## 6. Festgelegte Standardwerte
 Siehe `config/profiles.toml` und `config/devices.toml`.
 
