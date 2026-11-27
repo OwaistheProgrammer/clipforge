@@ -1,0 +1,39 @@
+# ROADMAP.md – ClipForge
+
+Stand: 2026-11-27. Jeder Meilenstein ist klein (Ziel: höchstens ca. 1 Woche) und endet mit Tests, Demo, Git-Commit, Aktualisierung von CLAUDE.md/ROADMAP.md und einer kurzen Selbstkritik.
+
+Status: ⬜ offen · 🔄 in Arbeit · ✅ fertig
+
+## Phase 0 – Planung
+- 🔄 **P0 Dokumente:** RISKS, RESEARCH, SPEC, ARCHITECTURE, ROADMAP, CLAUDE. *Fertig, wenn du OK gibst.*
+
+## Phase 1 – Durchstich
+- ⬜ **M0 Setup + Tempotests.** Installation nach deinem OK: uv, Python 3.12, FFmpeg, Deno, yt-dlp, LLM-Laufzeit, Intel-Treiber prüfen. Dazu Git-Repo und Grundgerüst. Tempotests: Download, Whisper-Grössen (CPU/GPU/NPU), Gesichtserkennung (CPU/GPU/NPU), LLM-Laufzeiten (LM Studio, llama.cpp, Ollama, OpenVINO), Encoder. *Fertig, wenn BENCHMARKS.md die Standardwerte pro Profil festlegt.*
+- ⬜ **M1 MVP.** `clipforge run <datei|youtube-url>` erzeugt bis zu 3 Clips (1080×1920, 20–60 s) mit Wort-für-Wort-Untertiteln (ASS + SRT), statischem Crop auf die dominante Gesichtsspur und `results.json` (Titel, Begründung, Score). Bewusst einfach: ein LLM-Aufruf für Auswahl und Score, Modus A, keine Signale, minimale `style.json`. Zuerst kommt der Weg über die lokale Datei, danach der YouTube-Link. *Fertig, wenn es mit deinen 4 Testvideos und einer lokalen MP4 läuft und der End-to-End-Test (mit Mock-LLM) grün ist.*
+- ⬜ **M2 Golden Set + Evaluation.** 10–15 kurze Videos (Podcast, Stream, YouTube, eigene Aufnahme, DE/EN/Mundart), Referenzen (Heatmap-Spitzen, Twitch-Clips, deine Bewertung). `eval/evaluate.py` misst die Trefferquote. *Fertig, wenn ein Lauf eine Kennzahl ausgibt, die wir vergleichen können.*
+
+## Phase 2 – Jede Stufe besser
+- ⬜ **M3 Transkript:** Profile, Gerätewahl, Spracherkennung über mehrere Fenster, Mundart-Test.
+- ⬜ **M4 Signale:** Heatmap, Lautstärke, Lachen, Szenenwechsel. Gewichte in der Konfiguration.
+- ⬜ **M5 Szenenauswahl:** Blöcke, Kontextstart/Höhepunkt/Ende, Varianten, Paarvergleiche, Rubrik. Messung auf dem Golden Set.
+- ⬜ **M6 Reframing:** Tracking, Glättung, Totzone, Zoom bei der Pointe, Layouts (Facecam+Gameplay, 2 Sprecher geteilt, Blur-Fallback).
+- ⬜ **M7 Untertitel:** Stilvorlagen als JSON, Safe Zones, nicht über Gesichtern, Schlüsselwörter, Hook-Text.
+- ⬜ **M8 Score + QC:** Teilnoten, technische Prüfungen, LLM-Kritiker, max. 2 Korrekturrunden.
+- ⬜ **M9 Modus B + mehr Quellen:** Metadaten und Audio zuerst, Abschnitte mit Puffer, Nachladen. Twitch, Kick, X, Instagram, TikTok über yt-dlp.
+
+## Phase 3 – Kontrolle und Export
+- ⬜ **M10 Prüfliste (Gradio):** Vorschläge ansehen, annehmen/ablehnen, Start/Ende verschieben, Text korrigieren, nur geänderte Clips neu rendern, Korrekturen loggen.
+- ⬜ **M11 Multi-Format-Export:** 4:5, 1:1, 16:9, Plattform-Presets (offiziell geprüft), Vorschau mit Safe Zones.
+- ⬜ **M12 Teile:** Splitten an Pausen, «Teil 1/2», Cliffhanger.
+
+## Phase 4 – Editor und Backend
+- ⬜ **M13 Web-Editor:** Zeitleiste, Drag and Drop, libass-Vorschau = Export, Rückgängig/Wiederholen, Vorlagen.
+- ⬜ **M14 FastAPI + Warteschlange.**
+
+## Phase 5 – Wachstum
+- ⬜ **M15 Twitch-Signale:** Helix-Clips, Chat-Spitzen.
+- ⬜ **M16 Trend Radar:** Watchlist, YouTube Data API, Twitch API, Trend Score, LLM-Kategorien, Auto-Pipeline. Weitere Plattformen mit Gratis-API prüfen.
+- ⬜ **M17 Selbstlernen:** echte Zahlen erfassen, Gewichte kalibrieren, Korrekturen → Prompts/Voreinstellungen.
+- ⬜ **M18 Sprechererkennung:** pyannote community-1, Perspektivenwechsel zwischen Sprechern im Reframing.
+
+Die Reihenfolge von Phase 3 bis 5 kann sich ändern, sobald klar ist, wie viele Clips du postest (viele → M15/M16 früher, wenige → M10/M13 früher).

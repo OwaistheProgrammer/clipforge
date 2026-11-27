@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Secrets
+.env
+
+# Data, models, media (never commit)
+data/
+models/
+*.mp4
+*.mkv
+*.webm
+*.mov
+*.wav
+*.m4a
+*.gguf
+
+# Benchmark raw output
+benchmarks/results/

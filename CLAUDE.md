@@ -1,0 +1,44 @@
+# CLAUDE.md – Regeln für ClipForge
+
+## Zusammenarbeit
+- Mit dem Nutzer Deutsch sprechen, kurz und einfach. Der Nutzer ist Python-Einsteiger. Rolle: Senior Engineer und Projektleiter.
+- Code, Kommentare, Dateinamen, Commit-Messages: Englisch.
+- Jeden Befehl in einem Satz erklären, bevor er läuft.
+- **Vorher fragen:** grosse Downloads (KI-Modelle), Installationen, Löschungen, Cloud-APIs mit Kosten.
+- Keine Hinweise oder Warnungen zu Urheberrecht, Nutzungsbedingungen oder Lizenzen, weder im Chat noch im Tool (Anweisung des Nutzers vom 2026-11-27).
+- Arbeitsmodus: Claude baut, der Nutzer testet und entscheidet.
+- Bei Fehlern: zuerst Hypothesen nennen, dann eine Änderung nach der anderen testen.
+- Pro Meilenstein: planen → umsetzen → Tests schreiben und ausführen → Ergebnis zeigen → Git-Commit → CLAUDE.md und ROADMAP.md aktualisieren → kurze Selbstkritik.
+
+## Technische Regeln
+- Python 3.12 im uv-venv (nicht das globale Python 3.14).
+- Jede Stufe in `src/clipforge/stages/<name>.py`, JSON-Ein-/Ausgabe mit Pydantic-Modell aus `models.py`, Cache über `jobs.py`. Nichts doppelt berechnen.
+- Externe Programme nur mit Argumentlisten, nie `shell=True`, nie Shell-Strings mit URLs.
+- Schlüssel nur in `.env`. `.env`, `data/`, Modelle und Videos nie ins Git.
+- Keine Stile, Plattformwerte oder Gewichte fest im Code: immer `config/` oder `styles/`.
+- Prompts nur in `prompts/<name>_v<n>.md`. Jede Änderung ergibt eine neue Version und wird auf dem Golden Set gemessen.
+- LLM wählt Segment-IDs, der Code rechnet Zeiten. LLM-Ausgabe immer validieren.
+- Whisper und LLM nie gleichzeitig laden.
+- CPU muss immer funktionieren, GPU/NPU nur laut BENCHMARKS.md.
+- Bibliotheken und Modelle nach Qualität, Tempo und Stabilität wählen.
+- ASS-Zeiten clip-relativ, alle JSON-Zeiten in Quellzeit, FFmpeg mit `cwd` = Clip-Ordner (siehe ARCHITECTURE.md, Kapitel 8).
+- Lokale Dateien müssen immer ohne Internet funktionieren.
+
+## Befehle (gelten ab M0)
+```powershell
+uv sync                                   # install dependencies
+uv run clipforge run <file-or-url>        # full pipeline
+uv run clipforge run <src> --profile fast # choose profile
+uv run clipforge clean --older-than 14    # remove work files
+uv run pytest                             # tests
+uv run python benchmarks/run_all.py       # speed tests
+uv run python eval/evaluate.py            # golden set evaluation
+```
+
+## Ordnerstruktur
+Siehe ARCHITECTURE.md, Kapitel 3. Kurz: `src/clipforge/` (Kern), `prompts/`, `config/`, `styles/`, `assets/fonts/`, `tests/`, `benchmarks/`, `eval/`, `data/` (gitignored).
+
+## Aktueller Stand
+- 2026-11-27: Phase 0. Dokumente geschrieben und vom Reviewer-Subagent geprüft, Korrekturen eingearbeitet. Warten auf OK. Noch kein Code, kein Git-Repo.
+- System: Windows 11, Core Ultra 7 355 (8 Kerne), Intel Graphics (Treiber 32.0.101.8356, Nov. 2025, Update prüfen), Intel NPU vorhanden, 32 GB RAM, 320 GB frei. Installiert: Python 3.14.8, Git 2.56, winget 1.29. Fehlend: uv, FFmpeg, Deno, yt-dlp, LLM-Laufzeit.
+- Testvideos des Nutzers: youtube.com/watch?v=h-S9JUaXAD8, …=Ra6sNe8s2Hc, …=k9LRyn0sMGQ, …=qSyo5d-dVzA
