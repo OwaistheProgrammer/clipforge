@@ -1,0 +1,91 @@
+"""Run all stages in order with caching. Each stage only reruns when its inputs changed."""
+
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+from .config import ROOT, Settings
+from .jobs import Job, file_key, json_key, make_cache_key
+from .models import Plan, SourceInfo, SourceRef
+from .stages import audio, boundaries, captions, export, ingest, probe, render, reframe, select, track
+from .stages import transcribe as transcribe_stage
+
+
+def _style_key(name: str) -> str:
+    return json_key(ROOT / "styles" / f"{name}.json")
+
+
+def run(source: str, settings: Settings, cookies_from_browser: str | None = None,
+        llm_fn: select.LlmFn | None = None, force: bool = False, log=print) -> Path:
+    t_start = time.perf_counter()
+    p, prof = settings.pipeline, settings.profile
+    if ingest.is_url(source):
+        ref = SourceRef(kind="url", value=source.strip(), platform=ingest.platform_of(source))
+    else:
+        ref = SourceRef(kind="file", value=str(Path(source).expanduser().resolve()))
+
+    job = None if force else Job.find_existing(settings.jobs_dir, ref)
+    if job is None:
+        job = Job.create(settings.jobs_dir, ref, settings.profile_name)
+    log(f"Job {job.manifest.job_id}  ({job.dir})")
+    all_warnings: list[str] = []
+
+    def stage(name, version, key, fn):
+        rec = job.run_stage(name, version, key, fn, log)
+        all_warnings.extend(rec.warnings)
+        return rec
+
+    # ingest: for files the key includes size+mtime, for URLs the URL itself
+    ing_key = file_key(Path(ref.value)) if ref.kind == "file" else ref.value
+    stage("ingest", ingest.VERSION, make_cache_key("ingest", ingest.VERSION, src=ing_key),
+          lambda: ingest.run(job, source, settings.devices["render"]["encoders"], cookies_from_browser,
+                             settings.data_dir / "downloads"))
+    video = Path(job.load_model("source.json", SourceInfo).path)
+    vkey = file_key(video)
+
+    stage("probe", probe.VERSION, make_cache_key("probe", probe.VERSION, video=vkey), lambda: probe.run(job))
+    stage("audio", audio.VERSION, make_cache_key("audio", audio.VERSION, video=vkey), lambda: audio.run(job))
+    stage("transcribe", transcribe_stage.VERSION,
+          make_cache_key("transcribe", transcribe_stage.VERSION, audio=file_key(job.path("audio.wav")),
+                         cfg=prof["transcribe"], seg=p["segments"], tr=p["transcribe"]),
+          lambda: transcribe_stage.run(job, prof, settings.devices, p, log))
+    stage("select", select.VERSION,
+          make_cache_key("select", select.VERSION, transcript=json_key(job.path("transcript.json")),
+                         llm=prof["llm"], prompt=select.prompt_hash(p["select"]["prompt"]),
+                         cfg=p["select"], clips=p["clips"], mocked=llm_fn is not None),
+          lambda: select.run(job, settings, llm_fn, log))
+    stage("boundaries", boundaries.VERSION,
+          make_cache_key("boundaries", boundaries.VERSION, cands=json_key(job.path("candidates.json")),
+                         cfg=p["boundaries"]),
+          lambda: boundaries.run(job, p))
+
+    plan = job.load_model("plan.json", Plan)
+    fonts_dir = captions.ensure_job_fonts(job, p["output"]["style"])
+    tkey = json_key(job.path("transcript.json"))
+    for clip in plan.clips:
+        cid = clip.clip_id
+        log(f" clip {cid}: {clip.start:.1f}-{clip.end:.1f}s ({clip.end - clip.start:.0f}s) score {clip.score} - {clip.title}")
+        win = {"start": clip.start, "end": clip.end}
+        stage(f"track:{cid}", track.VERSION,
+              make_cache_key("track", track.VERSION, video=vkey, win=win, faces=prof["faces"], cfg=p["faces"]),
+              lambda: track.run(job, clip, settings))
+        stage(f"reframe:{cid}", reframe.VERSION,
+              make_cache_key("reframe", reframe.VERSION, tracks=json_key(job.path(f"clips/{cid}/tracks.json")),
+                             out=p["output"]),
+              lambda: reframe.run(job, clip, p))
+        stage(f"captions:{cid}", captions.VERSION,
+              make_cache_key("captions", captions.VERSION, transcript=tkey, win=win, style=_style_key(p["output"]["style"]),
+                             out=p["output"], fonts=fonts_dir is not None),
+              lambda: captions.run(job, clip, p))
+        stage(f"render:{cid}", render.VERSION,
+              make_cache_key("render", render.VERSION, video=vkey, win=win,
+                             reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
+                             ass=json_key(job.path(f"clips/{cid}/captions.ass")),
+                             prof=prof["render"], cfg=p["render"], enc=settings.devices["render"]),
+              lambda: render.run(job, clip, settings, fonts_dir))
+
+    # export always reruns (cheap) so results.json reflects all warnings of this run
+    job.run_stage("export", export.VERSION, f"run:{time.time()}", lambda: export.run(job, settings.profile_name, all_warnings), log)
+    log(f"Fertig in {time.perf_counter() - t_start:.0f}s -> {job.path('export')}")
+    return job.dir

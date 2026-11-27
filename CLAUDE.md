@@ -41,6 +41,8 @@ Siehe ARCHITECTURE.md, Kapitel 3. Kurz: `src/clipforge/` (Kern), `prompts/`, `co
 
 ## Aktueller Stand
 - 2026-11-27: Phase 0 und M0 fertig. Dokumente freigegeben, Tools installiert, Tempotests in BENCHMARKS.md, Standardwerte in `config/profiles.toml` und `config/devices.toml`. Nächster Schritt: M1 MVP.
+- 2026-11-27: M1 fast fertig. Pipeline läuft end to end (ingest → probe → audio → transcribe → select → boundaries → track → reframe → captions → render → export). Testvideo 18 min: 418 s total (Whisper GPU 72 s, LLM 323 s, Render 3–4 s/Clip). 16 Unit-Tests + E2E-Test (Mock-LLM) grün. Offen für M1: 3 weitere Testvideos (Nutzer will sie später laden) und ein Lauf direkt mit YouTube-Link. Ausgabe: `data/jobs/<job-id>/export/`.
+- Bekannte M1-Schwächen: LLM-Auswahl dauert 5 min (RAM fast voll, JSON-Schema), Gesichter nur YuNet auf CPU per OpenCV (NPU später), eingebrannte Original-Untertitel bleiben sichtbar (R31), Wörter werden mit Leerzeichen verbunden (für Chinesisch/Japanisch falsch).
 - System: Windows 11, Core Ultra 7 355 (8 Kerne), Intel Graphics (Treiber 32.0.101.9175), Intel NPU (32.0.100.4841), 32 GB RAM. Installiert: uv 0.13.10 (Python 3.12.16 im `.venv`), FFmpeg 9.1 (gyan, mit h264_qsv), Deno 2.9.8, yt-dlp 2026.11.23, Ollama 0.40.18 (Modell `qwen3.6:35b-a3b`), LM Studio (gleiches Modell per Hardlink), Intel Driver & Support Assistant.
 - Wichtige Befunde: Whisper auf GPU (OpenVINO) am schnellsten, NPU stürzt mit Wortzeiten ab. LLM nur auf CPU (Ollama). RAM ist der Engpass.
 - Modelle: `models/ov/` (OpenVINO-Whisper), `models/faces/` (YuNet, BlazeFace), faster-whisper im Hugging-Face-Cache. Testvideo in `data/bench/`.

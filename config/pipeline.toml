@@ -1,0 +1,46 @@
+# Pipeline settings shared by all profiles (clip rules, splitting, output size).
+
+[clips]
+count = 3                      # clips per job
+min_s = 20                     # min clip length in seconds
+max_s = 60                     # max clip length in seconds
+exact_count_above_minutes = 10 # sources at least this long must give exactly `count` clips
+
+[segments]                     # sentence/pause units built from Whisper words
+split_gap_s = 0.8              # a pause longer than this starts a new unit
+max_unit_s = 15                # units longer than this are split at the next word
+
+[transcribe]
+chunk_minutes = 5              # OpenVINO: audio is cut at quiet points into chunks of about this length
+cut_search_s = 15              # search window around the chunk border for the quietest point
+
+[select]
+prompt = "select_v1"           # prompts/<name>.md
+reason_language = "German"     # language of the "reason" field (title stays in the spoken language)
+max_transcript_tokens = 20000  # longer transcripts are split into windows
+chars_per_token = 3.5
+timeout_s = 1200
+retries = 1
+
+[boundaries]
+pad_before_s = 0.15
+pad_after_s = 0.30
+
+[faces]
+model = "models/faces/face_detection_yunet_2023mar.onnx"
+analysis_height = 720
+score_threshold = 0.6
+iou_match = 0.3
+max_gap_s = 1.0
+
+[output]
+width = 1080
+height = 1920
+style = "default"              # styles/<name>.json
+
+[render]
+loudnorm = "I=-14:TP=-1.5:LRA=11"
+audio_bitrate = "160k"
+audio_rate = 48000
+libx264_preset = "veryfast"
+libx264_crf = 20

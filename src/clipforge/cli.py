@@ -1,11 +1,75 @@
-"""Command line entry point. The pipeline commands arrive in milestone M1."""
+"""Command line: clipforge run <file-or-url> | clipforge clean --older-than <days>."""
 
+from __future__ import annotations
+
+import argparse
+import shutil
 import sys
+import time
+
+from .config import load_settings
 
 
-def main() -> int:
-    print("ClipForge 0.0.1 - pipeline not implemented yet (see ROADMAP.md, M1).")
+def _cmd_run(args) -> int:
+    from . import pipeline
+    from .models import Results
+
+    settings = load_settings(args.profile, args.data_dir)
+    if args.clips:
+        settings.pipeline["clips"]["count"] = args.clips
+    print(f"Profil: {settings.profile_name}")
+    job_dir = pipeline.run(args.source, settings, cookies_from_browser=args.cookies_from_browser, force=args.new_job)
+    res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
+    print()
+    for c in res.clips:
+        print(f"  [{c.score:3d}] {c.duration_s:4.0f}s  {c.title}")
+        print(f"         {job_dir / c.video}")
+    if res.warnings:
+        print(f"\n  {len(res.warnings)} Warnung(en), siehe {job_dir / 'results.json'}")
     return 0
+
+
+def _cmd_clean(args) -> int:
+    settings = load_settings(None, args.data_dir)
+    limit = time.time() - args.older_than * 86400
+    removed = 0
+    if settings.jobs_dir.exists():
+        for folder in settings.jobs_dir.iterdir():
+            if folder.is_dir() and folder.stat().st_mtime < limit:
+                shutil.rmtree(folder)
+                removed += 1
+    print(f"{removed} Job-Ordner geloescht (aelter als {args.older_than} Tage).")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="clipforge", description="Local AI clipping tool")
+    ap.add_argument("--data-dir", default=None, help="work folder (default: data/ or CLIPFORGE_DATA_DIR)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    r = sub.add_parser("run", help="make short clips from a file or URL")
+    r.add_argument("source", help="video file path or URL")
+    r.add_argument("--profile", choices=["fast", "balanced", "quality"], default=None)
+    r.add_argument("--clips", type=int, default=None, help="number of clips (default from config)")
+    r.add_argument("--cookies-from-browser", default=None, help="e.g. chrome, edge, firefox (for own logins)")
+    r.add_argument("--new-job", action="store_true", help="start a fresh job instead of reusing the cache")
+    r.set_defaults(func=_cmd_run)
+
+    c = sub.add_parser("clean", help="delete old job folders")
+    c.add_argument("--older-than", type=int, default=14, help="days")
+    c.set_defaults(func=_cmd_clean)
+
+    args = ap.parse_args(argv)
+    try:
+        return args.func(args)
+    except KeyboardInterrupt:
+        print("abgebrochen")
+        return 130
+    except Exception as e:  # noqa: BLE001 - show a short message to the user, not a traceback
+        print(f"FEHLER: {type(e).__name__}: {e}", file=sys.stderr)
+        if "--debug" in sys.argv or __import__("os").environ.get("CLIPFORGE_DEBUG"):
+            raise
+        return 1
 
 
 if __name__ == "__main__":

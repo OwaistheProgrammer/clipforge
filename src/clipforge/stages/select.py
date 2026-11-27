@@ -1,0 +1,234 @@
+"""Select: the LLM picks segment ranges; code computes times, fixes lengths and overlaps.
+
+Rule: the LLM only returns segment IDs. All times come from the transcript.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Callable
+
+import httpx
+from pydantic import ValidationError
+
+from ..config import PROMPTS_DIR
+from ..models import Candidate, Candidates, LlmCandidate, LlmSelection, Segment, Transcript
+
+VERSION = "1"
+
+LlmFn = Callable[[str], str]  # prompt -> raw JSON text
+
+
+class LlmUnavailable(RuntimeError):
+    pass
+
+
+# --- prompt -----------------------------------------------------------------
+
+def prompt_text(name: str) -> str:
+    return (PROMPTS_DIR / f"{name}.md").read_text(encoding="utf-8")
+
+
+def prompt_hash(name: str) -> str:
+    return hashlib.sha256(prompt_text(name).encode("utf-8")).hexdigest()[:16]
+
+
+def _mmss(t: float) -> str:
+    return f"{int(t // 60):02d}:{int(t % 60):02d}"
+
+
+def format_transcript(segs: list[Segment]) -> str:
+    return "\n".join(f"[{s.id}] {_mmss(s.start)} ({s.end - s.start:.1f}s) {s.text}" for s in segs)
+
+
+def windows(segs: list[Segment], max_chars: int) -> list[list[Segment]]:
+    """Split the transcript into windows that fit the LLM context (with a small overlap)."""
+    out, cur, size = [], [], 0
+    for s in segs:
+        line = len(s.text) + 24
+        if cur and size + line > max_chars:
+            out.append(cur)
+            cur = cur[-5:]  # overlap so a good moment at the border is not lost
+            size = sum(len(x.text) + 24 for x in cur)
+        cur.append(s)
+        size += line
+    if cur:
+        out.append(cur)
+    return out
+
+
+def build_prompt(template: str, segs: list[Segment], n_clips: int, min_s: float, max_s: float,
+                 language: str | None, reason_language: str) -> str:
+    return template.format(n_clips=n_clips, min_s=int(min_s), max_s=int(max_s),
+                           language=language or "same as transcript", reason_language=reason_language,
+                           transcript=format_transcript(segs))
+
+
+# --- Ollama -----------------------------------------------------------------
+
+def ollama_preflight(url: str, model: str) -> None:
+    try:
+        r = httpx.get(f"{url}/api/tags", timeout=5)
+        r.raise_for_status()
+    except httpx.HTTPError as e:
+        raise LlmUnavailable(f"Ollama is not reachable at {url}. Start the Ollama app. ({e})") from e
+    names = {m.get("name") for m in r.json().get("models", [])}
+    if model not in names:
+        raise LlmUnavailable(f"Ollama model '{model}' not installed. Run: ollama pull {model}")
+
+
+def ollama_fn(url: str, llm: dict, timeout_s: float) -> LlmFn:
+    def call(prompt: str) -> str:
+        body = {
+            "model": llm["model"],
+            "messages": [{"role": "user", "content": prompt}],
+            "stream": False,
+            "think": False,
+            "format": LlmSelection.model_json_schema(),
+            "keep_alive": 0,  # unload right after: RAM is the bottleneck
+            "options": {"num_ctx": llm.get("num_ctx", 32768), "temperature": llm.get("temperature", 0.2)},
+        }
+        r = httpx.post(f"{url}/api/chat", json=body, timeout=timeout_s)
+        r.raise_for_status()
+        return r.json()["message"]["content"]
+    return call
+
+
+# --- validation and repair --------------------------------------------------
+
+def parse_selection(raw: str) -> LlmSelection:
+    text = raw.strip()
+    if text.startswith("```"):
+        text = text.strip("`").split("\n", 1)[-1]
+    return LlmSelection.model_validate_json(text)
+
+
+def fit_length(c: LlmCandidate, segs: list[Segment], min_s: float, max_s: float) -> tuple[int, int] | None:
+    """Extend or shrink a segment range to min_s..max_s. Returns (start_idx, end_idx) into segs."""
+    by_id = {s.id: i for i, s in enumerate(segs)}
+    if c.start_seg not in by_id or c.end_seg not in by_id:
+        return None
+    a, b = sorted((by_id[c.start_seg], by_id[c.end_seg]))
+
+    def dur(x: int, y: int) -> float:
+        return segs[y].end - segs[x].start
+
+    # too long: drop segments from the end (keep the hook at the start)
+    while b > a and dur(a, b) > max_s:
+        b -= 1
+    # too short: add segments, prefer after, then before
+    while dur(a, b) < min_s:
+        grow_after = b + 1 < len(segs) and dur(a, b + 1) <= max_s
+        grow_before = a > 0 and dur(a - 1, b) <= max_s
+        if grow_after:
+            b += 1
+        elif grow_before:
+            a -= 1
+        else:
+            break
+    if dur(a, b) < min_s:
+        return None
+    return a, b
+
+
+def resolve(sel: LlmSelection, segs: list[Segment], min_s: float, max_s: float) -> list[Candidate]:
+    """Turn LLM picks into candidates with times; drop invalid ones and overlaps (best score wins)."""
+    fitted: list[Candidate] = []
+    for c in sel.candidates:
+        r = fit_length(c, segs, min_s, max_s)
+        if r is None:
+            continue
+        a, b = r
+        end = min(segs[b].end, segs[a].start + max_s)  # one very long segment: hard cut, fixed later by pads
+        fitted.append(Candidate(id="", start_seg=segs[a].id, end_seg=segs[b].id, title=c.title.strip(),
+                                reason=c.reason.strip(), score=c.score, start=segs[a].start, end=end))
+    fitted.sort(key=lambda x: x.score, reverse=True)
+    kept: list[Candidate] = []
+    for c in fitted:
+        if all(c.end <= k.start or c.start >= k.end for k in kept):
+            kept.append(c)
+    return kept
+
+
+def heuristic(segs: list[Segment], n: int, min_s: float, max_s: float, taken: list[Candidate]) -> list[Candidate]:
+    """Fallback without LLM: the densest speech windows of about (min+max)/2 seconds."""
+    target = (min_s + max_s) / 2
+    options = []
+    for i in range(len(segs)):
+        j = i
+        while j + 1 < len(segs) and segs[j + 1].end - segs[i].start <= target:
+            j += 1
+        d = segs[j].end - segs[i].start
+        if d < min_s:
+            continue
+        words = sum(len(s.words) for s in segs[i:j + 1])
+        options.append((words / d, i, j))
+    options.sort(reverse=True)
+    out: list[Candidate] = []
+    for _, i, j in options:
+        if len(out) >= n:
+            break
+        s, e = segs[i].start, segs[j].end
+        if all(e <= k.start or s >= k.end for k in taken + out):
+            out.append(Candidate(id="", start_seg=segs[i].id, end_seg=segs[j].id, title=segs[i].text[:80],
+                                 reason="Automatische Auswahl ohne KI (dichteste Sprechstelle).", score=0,
+                                 start=s, end=e))
+    return out
+
+
+def select(transcript: Transcript, llm_fn: LlmFn | None, n_clips: int, min_s: float, max_s: float,
+           template: str, reason_language: str, max_chars: int, retries: int, log=print) -> tuple[list[Candidate], list[str], bool]:
+    segs = transcript.segments
+    warnings: list[str] = []
+    picked: list[Candidate] = []
+    if llm_fn is not None:
+        wins = windows(segs, max_chars)
+        per_window = n_clips if len(wins) == 1 else max(2, n_clips)
+        for wi, win in enumerate(wins):
+            prompt = build_prompt(template, win, per_window, min_s, max_s, transcript.language, reason_language)
+            for attempt in range(retries + 1):
+                try:
+                    log(f"          LLM window {wi + 1}/{len(wins)}, try {attempt + 1}")
+                    sel = parse_selection(llm_fn(prompt))
+                    picked += resolve(sel, segs, min_s, max_s)
+                    break
+                except (ValidationError, ValueError, json.JSONDecodeError) as e:
+                    warnings.append(f"invalid LLM answer (window {wi + 1}, try {attempt + 1}): {str(e)[:160]}")
+        # overlaps between windows
+        picked = resolve(LlmSelection(candidates=[LlmCandidate(**c.model_dump(include=set(LlmCandidate.model_fields)))
+                                                  for c in picked]), segs, min_s, max_s)[:n_clips]
+    fallback = False
+    if len(picked) < n_clips:
+        extra = heuristic(segs, n_clips - len(picked), min_s, max_s, picked)
+        if extra:
+            fallback = True
+            warnings.append(f"{len(extra)} clip(s) chosen by fallback rule instead of LLM")
+        picked += extra
+    picked.sort(key=lambda c: c.start)
+    for i, c in enumerate(picked, 1):
+        c.id = f"cand_{i:02d}"
+    return picked, warnings, fallback
+
+
+def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
+    p = settings.pipeline
+    llm = settings.profile["llm"]
+    sel_cfg, clip_cfg = p["select"], p["clips"]
+    transcript = job.load_model("transcript.json", Transcript)
+    warnings: list[str] = []
+    if llm_fn is None:
+        try:
+            ollama_preflight(settings.ollama_url, llm["model"])
+            llm_fn = ollama_fn(settings.ollama_url, llm, sel_cfg["timeout_s"])
+        except LlmUnavailable as e:
+            warnings.append(str(e))
+            log(f"  [warn]  {e}")
+    picked, w2, fallback = select(
+        transcript, llm_fn, clip_cfg["count"], clip_cfg["min_s"], clip_cfg["max_s"],
+        prompt_text(sel_cfg["prompt"]), sel_cfg["reason_language"],
+        int(sel_cfg["max_transcript_tokens"] * sel_cfg["chars_per_token"]), sel_cfg["retries"], log)
+    warnings += w2
+    job.save_model("candidates.json", Candidates(prompt_version=sel_cfg["prompt"], model=llm["model"],
+                                                 fallback_used=fallback, candidates=picked))
+    return {"outputs": ["candidates.json"], "device": "CPU", "warnings": warnings}

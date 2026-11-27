@@ -1,0 +1,207 @@
+"""Pydantic models for every JSON file a job writes.
+
+All times are in SOURCE time (seconds from the start of the original video),
+except inside ASS/SRT files, which are clip-relative.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+SCHEMA_VERSION = 1
+
+
+class StageRecord(BaseModel):
+    status: Literal["done", "failed"] = "done"
+    version: str
+    cache_key: str
+    outputs: list[str] = []
+    device: str | None = None
+    duration_s: float = 0.0
+    warnings: list[str] = []
+
+
+class SourceRef(BaseModel):
+    kind: Literal["file", "url"]
+    value: str
+    platform: str | None = None
+
+
+class Manifest(BaseModel):
+    schema_version: int = SCHEMA_VERSION
+    job_id: str
+    created_at: str
+    source: SourceRef
+    profile: str
+    mode: Literal["A", "B"] = "A"
+    stages: dict[str, StageRecord] = {}
+
+
+# --- ingest / probe ---------------------------------------------------------
+
+class SourceInfo(BaseModel):
+    schema_version: int = SCHEMA_VERSION
+    path: str                      # absolute path of the video used for analysis/render
+    original: str                  # what the user passed in
+    video_id: str | None = None    # for URLs
+    title: str | None = None
+    converted_to_cfr: bool = False
+
+
+class HeatPoint(BaseModel):
+    start: float
+    end: float
+    value: float
+
+
+class ProbeInfo(BaseModel):
+    schema_version: int = SCHEMA_VERSION
+    duration_s: float
+    width: int
+    height: int
+    fps: float
+    has_audio: bool
+    heatmap: list[HeatPoint] = []
+
+
+# --- transcript -------------------------------------------------------------
+
+class Word(BaseModel):
+    w: str
+    start: float
+    end: float
+    p: float | None = None
+
+
+class Segment(BaseModel):
+    """A sentence/pause unit built from words (not a raw Whisper segment)."""
+    id: int
+    start: float
+    end: float
+    text: str
+    words: list[Word]
+
+
+class Transcript(BaseModel):
+    schema_version: int = SCHEMA_VERSION
+    language: str | None = None
+    model: str
+    engine: str
+    device: str
+    segments: list[Segment]
+
+
+# --- selection --------------------------------------------------------------
+
+class LlmCandidate(BaseModel):
+    """Exactly what the LLM must return per clip (validated)."""
+    start_seg: int = Field(ge=0)
+    end_seg: int = Field(ge=0)
+    title: str = Field(min_length=1, max_length=120)
+    reason: str = Field(min_length=1, max_length=600)
+    score: int = Field(ge=0, le=100)
+
+
+class LlmSelection(BaseModel):
+    candidates: list[LlmCandidate]
+
+
+class Candidate(LlmCandidate):
+    id: str
+    start: float   # computed by code from segment ids
+    end: float
+
+
+class Candidates(BaseModel):
+    schema_version: int = SCHEMA_VERSION
+    prompt_version: str
+    model: str
+    fallback_used: bool = False
+    candidates: list[Candidate]
+
+
+class PlannedClip(BaseModel):
+    clip_id: str
+    candidate_id: str
+    start: float
+    end: float
+    title: str
+    reason: str
+    score: int
+    status: Literal["proposed", "accepted", "rejected", "edited", "needs_review"] = "proposed"
+    origin: Literal["ai", "user"] = "ai"
+
+
+class Plan(BaseModel):
+    schema_version: int = SCHEMA_VERSION
+    clips: list[PlannedClip]
+
+
+# --- per clip ---------------------------------------------------------------
+
+class Face(BaseModel):
+    x: float  # normalized 0-1, top-left
+    y: float
+    w: float
+    h: float
+    score: float
+    track_id: int = -1
+
+
+class FaceSample(BaseModel):
+    t: float
+    faces: list[Face]
+
+
+class Tracks(BaseModel):
+    schema_version: int = SCHEMA_VERSION
+    sample_fps: float
+    analysis_height: int
+    dominant_track_id: int | None
+    samples: list[FaceSample]
+
+
+class Keyframe(BaseModel):
+    t: float
+    cx: float  # normalized crop center
+    cy: float
+    zoom: float = 1.0
+
+
+class FormatPlan(BaseModel):
+    layout: Literal["face_center", "center"]
+    out_w: int
+    out_h: int
+    crop_w: int   # in source pixels
+    crop_h: int
+    keyframes: list[Keyframe]
+
+
+class Reframe(BaseModel):
+    schema_version: int = SCHEMA_VERSION
+    formats: dict[str, FormatPlan]
+
+
+class ClipResult(BaseModel):
+    clip_id: str
+    title: str
+    reason: str
+    score: int
+    start: float
+    end: float
+    duration_s: float
+    video: str
+    srt: str
+    layout: str
+
+
+class Results(BaseModel):
+    schema_version: int = SCHEMA_VERSION
+    job_id: str
+    source: str
+    language: str | None
+    profile: str
+    clips: list[ClipResult]
+    warnings: list[str] = []

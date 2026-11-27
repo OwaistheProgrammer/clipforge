@@ -1,0 +1,19 @@
+{
+  "name": "default",
+  "font": "Anton",
+  "font_file": "Anton-Regular.ttf",
+  "fallback_font": "Arial Black",
+  "font_size": 110,
+  "primary": "#FFFFFF",
+  "highlight": "#FFE135",
+  "outline_color": "#000000",
+  "outline": 7,
+  "shadow": 3,
+  "uppercase": true,
+  "words_per_line": 3,
+  "max_line_chars": 16,
+  "break_gap_s": 0.6,
+  "alignment": 2,
+  "margin_v": 560,
+  "margin_h": 80
+}
