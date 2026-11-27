@@ -16,12 +16,27 @@ def _cmd_run(args) -> int:
 
     settings = load_settings(args.profile, args.data_dir)
     if args.clips:
-        settings.pipeline["clips"]["count"] = args.clips
+        settings.pipeline["clips"]["render_max"] = args.clips
+    if args.min_score is not None:
+        settings.pipeline["clips"]["render_min_score"] = args.min_score
+    if args.format:
+        names = [f.strip() for f in args.format.split(",") if f.strip()]
+        unknown = [f for f in names if f not in settings.pipeline["format_sizes"]]
+        if unknown:
+            raise ValueError(f"unknown format {unknown}, choose from {list(settings.pipeline['format_sizes'])}")
+        settings.pipeline["output"]["formats"] = names
+    if args.layout:
+        settings.pipeline["output"]["layout"] = args.layout
+    if args.zoom:
+        settings.pipeline["layout"]["blur_zoom"] = args.zoom
     if args.burned_subs:
         settings.pipeline["burned_subs"]["action"] = args.burned_subs
     print(f"Profil: {settings.profile_name}")
     job_dir = pipeline.run(args.source, settings, cookies_from_browser=args.cookies_from_browser, force=args.new_job)
     res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
+    print(f"\n  {res.moments} Momente gefunden, {len(res.clips)} als Clip gerendert.")
+    if res.overview:
+        print(f"  Übersicht: {job_dir / res.overview}")
     print()
     for c in res.clips:
         print(f"  [{c.score:3d}] {c.duration_s:4.0f}s  {c.title}")
@@ -52,7 +67,13 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run", help="make short clips from a file or URL")
     r.add_argument("source", help="video file path or URL")
     r.add_argument("--profile", choices=["fast", "balanced", "quality"], default=None)
-    r.add_argument("--clips", type=int, default=None, help="number of clips (default from config)")
+    r.add_argument("--clips", type=int, default=None, help="at most this many finished clips (default from config)")
+    r.add_argument("--min-score", type=int, default=None, help="render moments with at least this score (0-100)")
+    r.add_argument("--format", default=None,
+                   help="output sizes, comma separated: 9x16,4x5,1x1,3x4,2x3,16x9,21x9 (default from config)")
+    r.add_argument("--layout", choices=["auto", "crop", "blur", "black"], default=None,
+                   help="crop: fill and follow the face; blur: whole video on a blurred copy; black: black bars")
+    r.add_argument("--zoom", type=float, default=None, help="blur/black: zoom in from the sides, e.g. 1.3")
     r.add_argument("--burned-subs", choices=["keep", "crop", "cover", "delogo", "ignore"], default=None,
                    help="what to do when the video already has subtitles in the picture (default from config)")
     r.add_argument("--cookies-from-browser", default=None, help="e.g. chrome, edge, firefox (for own logins)")

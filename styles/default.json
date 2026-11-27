@@ -14,6 +14,6 @@
   "max_line_chars": 16,
   "break_gap_s": 0.6,
   "alignment": 2,
-  "margin_v": 560,
+  "position_y": 0.68,
   "margin_h": 80
 }

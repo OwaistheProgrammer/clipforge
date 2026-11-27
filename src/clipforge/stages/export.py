@@ -1,14 +1,16 @@
-"""Export: copy finished clips with readable names and write results.json."""
+"""Export: copy finished clips with readable names, write results.json and the overview page."""
 
 from __future__ import annotations
 
 import re
 import shutil
 import unicodedata
+from pathlib import Path
 
-from ..models import ClipResult, Plan, Reframe, Results, SourceInfo, Transcript
+from ..models import Candidates, ClipResult, Plan, ProbeInfo, Reframe, Results, SourceInfo, Transcript
+from . import overview
 
-VERSION = "1"
+VERSION = "3"
 
 
 def slug(text: str, max_len: int = 40) -> str:
@@ -17,25 +19,48 @@ def slug(text: str, max_len: int = 40) -> str:
     return (t[:max_len].rstrip("-")) or "clip"
 
 
-def run(job, profile_name: str, warnings: list[str]) -> dict:
+def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
+        formats: list[str] | None = None) -> dict:
+    formats = formats or ["9x16"]
     plan = job.load_model("plan.json", Plan)
     src = job.load_model("source.json", SourceInfo)
     tr = job.load_model("transcript.json", Transcript)
+    probe = job.load_model("probe.json", ProbeInfo)
+    cands = job.load_model("candidates.json", Candidates)
     out_dir = job.path("export")
-    out_dir.mkdir(exist_ok=True)
-    results, outputs = [], ["results.json"]
+    if out_dir.exists():
+        shutil.rmtree(out_dir)  # our own output folder: rebuilt on every run so no stale clips stay
+    out_dir.mkdir()
+    results, outputs, rendered = [], ["results.json", "export/overview.html"], {}
     ranked = sorted(plan.clips, key=lambda c: c.score, reverse=True)
     for rank, c in enumerate(ranked, 1):
         folder = job.path(f"clips/{c.clip_id}")
         base = f"{rank:02d}_{slug(c.title)}"
-        shutil.copy2(folder / "clip.mp4", out_dir / f"{base}.mp4")
+        videos = {}
+        for fmt in formats:
+            name = f"{base}.mp4" if len(formats) == 1 else f"{base}_{fmt}.mp4"
+            shutil.copy2(folder / f"clip_{fmt}.mp4", out_dir / name)
+            videos[fmt] = f"export/{name}"
+            outputs.append(f"export/{name}")
         shutil.copy2(folder / "captions.srt", out_dir / f"{base}.srt")
-        fp = job.load_model(f"clips/{c.clip_id}/reframe.json", Reframe).formats["9x16"]
+        rendered[c.candidate_id] = videos[formats[0]].removeprefix("export/")
+        plans = job.load_model(f"clips/{c.clip_id}/reframe.json", Reframe).formats
+        fp = plans[formats[0]]
         results.append(ClipResult(clip_id=c.clip_id, title=c.title, reason=c.reason, score=c.score,
                                   start=c.start, end=c.end, duration_s=round(c.end - c.start, 2),
-                                  video=f"export/{base}.mp4", srt=f"export/{base}.srt", layout=fp.layout,
+                                  video=videos[formats[0]], videos=videos, srt=f"export/{base}.srt",
+                                  layout=fp.layout, layouts={f: plans[f].layout for f in formats},
                                   burned_subs=fp.burned_subs_action))
-        outputs += [f"export/{base}.mp4", f"export/{base}.srt"]
+        outputs.append(f"export/{base}.srt")
+
+    # overview page with every moment, rendered or not
+    for c in cands.candidates:
+        overview.thumbnail(Path(src.path), (c.start + c.end) / 2, out_dir / "thumbs" / f"{c.id}.jpg")
+    page = overview.render_html(src.title or Path(src.original).name, probe.duration_s, cands.candidates, rendered,
+                                probe.heatmap, render_min_score, tr.language)
+    (out_dir / "overview.html").write_text(page, encoding="utf-8")
+
     job.save_model("results.json", Results(job_id=job.manifest.job_id, source=src.original, language=tr.language,
-                                           profile=profile_name, clips=results, warnings=warnings))
+                                           profile=profile_name, clips=results, moments=len(cands.candidates),
+                                           overview="export/overview.html", warnings=warnings))
     return {"outputs": outputs}

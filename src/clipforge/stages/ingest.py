@@ -39,7 +39,10 @@ def download(url: str, downloads_dir: Path, cookies_from_browser: str | None = N
         "noplaylist": True,
         "quiet": True,
         "no_warnings": True,
-        "noprogress": False,
+        "noprogress": True,
+        "socket_timeout": 30,      # a stalled connection is retried instead of hanging forever
+        "retries": 10,
+        "fragment_retries": 10,
     }
     if cookies_from_browser:
         opts["cookiesfrombrowser"] = (cookies_from_browser,)

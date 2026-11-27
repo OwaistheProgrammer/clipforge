@@ -1,0 +1,37 @@
+# Output formats. Choose with --format 9x16,1x1 or [output] formats in pipeline.toml.
+# Sizes are the usual upload sizes per platform.
+
+[9x16]
+width = 1080
+height = 1920
+note = "TikTok, YouTube Shorts, Instagram Reels"
+
+[4x5]
+width = 1080
+height = 1350
+note = "Instagram feed"
+
+[1x1]
+width = 1080
+height = 1080
+note = "square"
+
+[3x4]
+width = 1080
+height = 1440
+note = "portrait feed"
+
+[2x3]
+width = 1080
+height = 1620
+note = "Pinterest"
+
+[16x9]
+width = 1920
+height = 1080
+note = "YouTube, landscape"
+
+[21x9]
+width = 2520
+height = 1080
+note = "cinema wide"

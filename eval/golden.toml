@@ -1,0 +1,79 @@
+# Golden set: fixed videos to measure clip quality between versions.
+# Reference 1 (automatic): YouTube "most replayed" heatmap, saved by eval/fetch.py.
+# Reference 2 (manual, later): good moments rated by the user in `good = [[start_s, end_s], ...]`.
+
+[[video]]
+id = "k9LRyn0sMGQ"
+kind = "interview"
+lang = "en"
+
+[[video]]
+id = "h-S9JUaXAD8"
+kind = "test"
+lang = "?"
+
+[[video]]
+id = "Ra6sNe8s2Hc"
+kind = "test"
+lang = "?"
+
+[[video]]
+id = "K_RSZC0s8a4"
+kind = "talk"
+lang = "en"
+
+[[video]]
+id = "_eIhU898UMo"
+kind = "comedy"
+lang = "en"
+
+[[video]]
+id = "c347oYQO57A"
+kind = "tech_review"
+lang = "en"
+
+[[video]]
+id = "z86LGEFyQpo"
+kind = "panel"
+lang = "en"
+
+[[video]]
+id = "aKsu2g5mXz4"
+kind = "stream"
+lang = "en"
+
+[[video]]
+id = "I96cd3iuH5E"
+kind = "stream"
+lang = "de"
+
+[[video]]
+id = "XgPve71Wev8"
+kind = "interview"
+lang = "de"
+
+[[video]]
+id = "Lfoai_nP7lc"
+kind = "street_interview"
+lang = "de"
+
+[[video]]
+id = "HipnIMkBjMY"
+kind = "vlog"
+lang = "de"
+
+[[video]]
+id = "T492BPuRd-M"
+kind = "street_interview"
+lang = "gsw"
+
+[[video]]
+id = "uGyYCWpjO4o"
+kind = "talk"
+lang = "gsw"
+
+[settings]
+max_height = 720           # download size for new golden videos
+ignore_first_s = 30        # YouTube heatmaps often spike at the very start; ignore it
+top_share = 0.10           # a clip "hits" when it overlaps the top 10% heatmap segments
+oracle_window_s = 40       # best possible window length for the normalized score

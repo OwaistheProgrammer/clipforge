@@ -73,6 +73,18 @@ Befunde:
 - Qualität: Gültiges JSON 4/4. Die gewählten Clips waren aber oft nur 1–2 Sätze lang. Der Prompt muss in M1 die Länge (20–60 s) erzwingen, zusätzlich prüft der Code.
 - Hochrechnung 1 h Quelle (ca. 15'000 Tokens): ca. 4–5 Min.
 
+### 5b. Echte Auswahl im Pipeline-Lauf (18-Min-Video, 2026-11-27, `benchmarks/bench_select.py`)
+| Variante | Prompt | Transkript lesen | Antwort | Gesamt | Freier RAM min. | Momente |
+|---|---|---|---|---|---|---|
+| select_v1, jeder Satz einzeln | 10'778 Tok. | 39 Tok/s | 5.8 Tok/s | 351 s | 0.7 GB | 3 |
+| select_v1, `num_thread=4` | 10'778 Tok. | 35 Tok/s | 5.6 Tok/s | 394 s | 0.8 GB | 3 |
+| **select_v2, Blöcke à 8 s** | **5'172 Tok.** | **42 Tok/s** | **9.1 Tok/s** | **232 s** (−34 %) | 1.2 GB | **9** |
+
+Befunde:
+- Die Satz-Liste mit IDs und Zeiten kostet viele Tokens (2.2 Zeichen pro Token). Blöcke à 8 s halbieren den Prompt.
+- Weniger Threads bringen nichts. Ein kleineres `num_ctx` brachte keinen messbaren Gewinn.
+- Mit v2 liefert das LLM auch schwächere Momente mit tiefem Score, dadurch entsteht die Übersicht.
+
 ## 6. Festgelegte Standardwerte
 Siehe `config/profiles.toml` und `config/devices.toml`.
 

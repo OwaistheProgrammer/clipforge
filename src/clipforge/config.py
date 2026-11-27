@@ -51,6 +51,7 @@ def load_settings(profile: str | None = None, data_dir: str | Path | None = None
     profiles = tomllib.loads((CONFIG_DIR / "profiles.toml").read_text(encoding="utf-8"))
     devices = tomllib.loads((CONFIG_DIR / "devices.toml").read_text(encoding="utf-8"))
     pipeline = tomllib.loads((CONFIG_DIR / "pipeline.toml").read_text(encoding="utf-8"))
+    pipeline["format_sizes"] = tomllib.loads((CONFIG_DIR / "formats.toml").read_text(encoding="utf-8"))
 
     name = profile or os.environ.get("CLIPFORGE_PROFILE") or profiles.get("default", "balanced")
     if name not in profiles:

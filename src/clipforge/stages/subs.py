@@ -15,12 +15,19 @@ from pathlib import Path
 from .. import tools
 from ..models import BurnedSubs, OcrHit, PlannedClip, ProbeInfo, SourceInfo, Transcript
 
-VERSION = "2"
+VERSION = "3"
 
 
 def norm(text: str) -> str:
     """Lowercase letters and digits only (OCR often drops spaces)."""
     return "".join(ch for ch in text.lower() if ch.isalnum())
+
+
+def is_wordy(text: str, min_letters: int = 4) -> bool:
+    """Text made of words (not a timer, score or counter like '46:23')."""
+    t = norm(text)
+    letters = sum(ch.isalpha() for ch in t)
+    return letters >= min_letters and letters >= 0.7 * len(t)
 
 
 def match_ratio(ocr_text: str, spoken: str, min_block: int = 3) -> float:
@@ -96,11 +103,15 @@ def decide(samples: list[tuple[float, list[tuple[str, float, float, float, float
     if not hits:
         # subtitles in another language: changing text at a stable height
         groups: dict[int, list[OcrHit]] = {}
+        min_letters = cfg.get("foreign_min_letters", 8)
+        mid_lo, mid_hi = cfg.get("foreign_not_between", [0.2, 0.7])  # game HUD, signs: not subtitle rows
+        need_foreign = max(need, int(round(cfg.get("foreign_min_frames_ratio", 0.5) * n)))
         for h in unmatched:
-            if len(norm(h.text)) >= 4 and h.y1 - h.y0 <= max_h:
+            mid = (h.y0 + h.y1) / 2
+            if is_wordy(h.text, min_letters) and h.y1 - h.y0 <= max_h and not mid_lo < mid < mid_hi:
                 groups.setdefault(int((h.y0 + h.y1) / 2 * 20), []).append(h)
         for g in groups.values():
-            if len({h.t for h in g}) >= need and len({norm(h.text) for h in g}) >= 3:
+            if len({h.t for h in g}) >= need_foreign and len({norm(h.text) for h in g}) >= 3:
                 hits = g
                 break
     frames_with = len({h.t for h in hits})

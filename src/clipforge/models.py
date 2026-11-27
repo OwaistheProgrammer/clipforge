@@ -194,10 +194,12 @@ class Keyframe(BaseModel):
 
 
 class FormatPlan(BaseModel):
-    layout: Literal["face_center", "center"]
+    # face_center/center: the region fills the output (crop)
+    # blur/black: the region is fitted inside the output on a blurred copy / black bars
+    layout: Literal["face_center", "center", "blur", "black"]
     out_w: int
     out_h: int
-    crop_w: int   # in source pixels
+    crop_w: int   # shown source region in source pixels
     crop_h: int
     keyframes: list[Keyframe]
     burned_subs_action: str = "none"   # what was done with burned-in subtitles
@@ -218,9 +220,11 @@ class ClipResult(BaseModel):
     start: float
     end: float
     duration_s: float
-    video: str
+    video: str                       # first format
+    videos: dict[str, str] = {}      # format -> file
     srt: str
     layout: str
+    layouts: dict[str, str] = {}
     burned_subs: str = "none"
 
 
@@ -231,4 +235,6 @@ class Results(BaseModel):
     language: str | None
     profile: str
     clips: list[ClipResult]
+    moments: int = 0            # all moments found (rendered or not)
+    overview: str | None = None  # path of the overview page
     warnings: list[str] = []

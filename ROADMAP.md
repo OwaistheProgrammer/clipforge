@@ -10,20 +10,20 @@ Status: ⬜ offen · 🔄 in Arbeit · ✅ fertig
 ## Phase 1 – Durchstich
 - ✅ **M0 Setup + Tempotests** (2026-11-27, Ergebnisse in BENCHMARKS.md). Installation nach deinem OK: uv, Python 3.12, FFmpeg, Deno, yt-dlp, LLM-Laufzeit, Intel-Treiber prüfen. Dazu Git-Repo und Grundgerüst. Tempotests: Download, Whisper-Grössen (CPU/GPU/NPU), Gesichtserkennung (CPU/GPU/NPU), LLM-Laufzeiten (LM Studio, llama.cpp, Ollama, OpenVINO), Encoder. *Fertig, wenn BENCHMARKS.md die Standardwerte pro Profil festlegt.*
 - 🟡 **M1 MVP** (2026-11-27: läuft mit lokaler MP4 / Testvideo k9LRyn0sMGQ, 3 Clips in 7 min; Tests grün. Offen: die anderen 3 Testvideos und ein YouTube-Link-Lauf. Zusätzlich fertig: Erkennung eingebrannter Untertitel per OCR mit keep/crop/cover/delogo.) `clipforge run <datei|youtube-url>` erzeugt bis zu 3 Clips (1080×1920, 20–60 s) mit Wort-für-Wort-Untertiteln (ASS + SRT), statischem Crop auf die dominante Gesichtsspur und `results.json` (Titel, Begründung, Score). Bewusst einfach: ein LLM-Aufruf für Auswahl und Score, Modus A, keine Signale, minimale `style.json`. Zuerst kommt der Weg über die lokale Datei, danach der YouTube-Link. *Fertig, wenn es mit deinen 4 Testvideos und einer lokalen MP4 läuft und der End-to-End-Test (mit Mock-LLM) grün ist.*
-- ⬜ **M2 Golden Set + Evaluation.** 10–15 kurze Videos (Podcast, Stream, YouTube, eigene Aufnahme, DE/EN/Mundart), Referenzen (Heatmap-Spitzen, Twitch-Clips, deine Bewertung). `eval/evaluate.py` misst die Trefferquote. *Fertig, wenn ein Lauf eine Kennzahl ausgibt, die wir vergleichen können.*
+- 🔄 **M2 Golden Set + Evaluation.** (2026-11-27: 14 Videos in `eval/golden.toml` geladen, Heatmaps gespeichert, `eval/evaluate.py` misst Heatmap-Treffer. Erster Gesamtlauf läuft.) 10–15 kurze Videos (Podcast, Stream, YouTube, eigene Aufnahme, DE/EN/Mundart), Referenzen (Heatmap-Spitzen, Twitch-Clips, deine Bewertung). `eval/evaluate.py` misst die Trefferquote. *Fertig, wenn ein Lauf eine Kennzahl ausgibt, die wir vergleichen können.*
 
 ## Phase 2 – Jede Stufe besser
 - ⬜ **M3 Transkript:** Profile, Gerätewahl, Spracherkennung über mehrere Fenster, Mundart-Test.
 - ⬜ **M4 Signale:** Heatmap, Lautstärke, Lachen, Szenenwechsel. Gewichte in der Konfiguration.
-- ⬜ **M5 Szenenauswahl:** Blöcke, Kontextstart/Höhepunkt/Ende, Varianten, Paarvergleiche, Rubrik. Messung auf dem Golden Set.
-- ⬜ **M6 Reframing:** Tracking, Glättung, Totzone, Zoom bei der Pointe, Layouts (Facecam+Gameplay, 2 Sprecher geteilt, Blur-Fallback).
+- ⬜ **M5 Szenenauswahl:** (Teil fertig 2026-11-27: Prompt select_v2 mit 8-s-Blöcken, −34 % Zeit; Anzahl Clips automatisch nach Score-Schwelle; Übersichtsseite `overview.html` mit allen Momenten.) Blöcke, Kontextstart/Höhepunkt/Ende, Varianten, Paarvergleiche, Rubrik. Messung auf dem Golden Set.
+- ⬜ **M6 Reframing:** Tracking, Glättung, Totzone, Zoom bei der Pointe, Layouts (Facecam+Gameplay, 2 Sprecher geteilt, Blur-Fallback). (Teil fertig 2026-11-27: Layouts auto/crop/blur/black.)
 - ⬜ **M7 Untertitel:** Stilvorlagen als JSON, Safe Zones, nicht über Gesichtern, Schlüsselwörter, Hook-Text.
 - ⬜ **M8 Score + QC:** Teilnoten, technische Prüfungen, LLM-Kritiker, max. 2 Korrekturrunden.
 - ⬜ **M9 Modus B + mehr Quellen:** Metadaten und Audio zuerst, Abschnitte mit Puffer, Nachladen. Twitch, Kick, X, Instagram, TikTok über yt-dlp.
 
 ## Phase 3 – Kontrolle und Export
 - ⬜ **M10 Prüfliste (Gradio):** Vorschläge ansehen, annehmen/ablehnen, Start/Ende verschieben, Text korrigieren, nur geänderte Clips neu rendern, Korrekturen loggen.
-- ⬜ **M11 Multi-Format-Export:** 4:5, 1:1, 16:9, Plattform-Presets (offiziell geprüft), Vorschau mit Safe Zones.
+- 🔄 **M11 Multi-Format-Export:** (Teil fertig 2026-11-27: 7 Formate in `config/formats.toml`, `--format 9x16,1x1`.) 4:5, 1:1, 16:9, Plattform-Presets (offiziell geprüft), Vorschau mit Safe Zones.
 - ⬜ **M12 Teile:** Splitten an Pausen, «Teil 1/2», Cliffhanger.
 
 ## Phase 4 – Editor und Backend

@@ -11,7 +11,7 @@ from pathlib import Path
 from ..config import FONTS_DIR, STYLES_DIR
 from ..models import Plan, PlannedClip, Reframe, Transcript, Word
 
-VERSION = "2"
+VERSION = "3"
 
 
 def load_style(name: str) -> dict:
@@ -82,10 +82,22 @@ def margin_for_center(center_y: float, out_h: int, font_size: int) -> int:
     return max(0, int(round(out_h * (1 - center_y) - font_size / 2)))
 
 
+def scaled_style(style: dict, out_w: int, out_h: int, center_y: float | None) -> dict:
+    """Adapt a style made for 1080x1920 to any output size and caption position."""
+    k = min(out_w, out_h) / 1080
+    s = {**style,
+         "font_size": round(style["font_size"] * k), "outline": max(1, round(style["outline"] * k)),
+         "shadow": round(style["shadow"] * k), "margin_h": round(style["margin_h"] * k),
+         "max_line_chars": int(style["max_line_chars"] * min(max(out_w / 1080, 1.0), 2.0)),
+         "alignment": 2}
+    s["margin_v"] = margin_for_center(style.get("position_y", 0.68) if center_y is None else center_y,
+                                      out_h, s["font_size"])
+    return s
+
+
 def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: float,
               center_y: float | None = None) -> str:
-    if center_y is not None:
-        style = {**style, "alignment": 2, "margin_v": margin_for_center(center_y, out_h, style["font_size"])}
+    style = scaled_style(style, out_w, out_h, center_y)
     up = (lambda s: s.upper()) if style.get("uppercase") else (lambda s: s)
     hi = ass_color(style["highlight"])
     header = [
@@ -126,18 +138,20 @@ def build_srt(words: list[Word], style: dict) -> str:
 
 def run(job, clip: PlannedClip, pipeline: dict) -> dict:
     tr = job.load_model("transcript.json", Transcript)
-    fp = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats["9x16"]
-    o = pipeline["output"]
-    style = load_style(o["style"])
+    formats = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats
+    style = load_style(pipeline["output"]["style"])
     words = clip_words(tr, clip.start, clip.end)
     folder = job.path(f"clips/{clip.clip_id}")
     folder.mkdir(parents=True, exist_ok=True)
     clip_len = clip.end - clip.start
-    (folder / "captions.ass").write_text(
-        build_ass(words, style, o["width"], o["height"], clip_len, fp.caption_center_y), encoding="utf-8")
+    outputs = [f"clips/{clip.clip_id}/captions.srt"]
+    for name, fp in formats.items():
+        (folder / f"captions_{name}.ass").write_text(
+            build_ass(words, style, fp.out_w, fp.out_h, clip_len, fp.caption_center_y), encoding="utf-8")
+        outputs.append(f"clips/{clip.clip_id}/captions_{name}.ass")
     (folder / "captions.srt").write_text(build_srt(words, style), encoding="utf-8")
     warn = [] if style["font_available"] else [f"font file {style['font_file']} missing, using {style['font']}"]
-    return {"outputs": [f"clips/{clip.clip_id}/captions.ass", f"clips/{clip.clip_id}/captions.srt"], "warnings": warn}
+    return {"outputs": outputs, "warnings": warn}
 
 
 def ensure_job_fonts(job, style_name: str) -> Path | None:

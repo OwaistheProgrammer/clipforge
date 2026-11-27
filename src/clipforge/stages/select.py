@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from typing import Callable
 
 import httpx
@@ -15,7 +16,7 @@ from pydantic import ValidationError
 from ..config import PROMPTS_DIR
 from ..models import Candidate, Candidates, LlmCandidate, LlmSelection, Segment, Transcript
 
-VERSION = "1"
+VERSION = "2"
 
 LlmFn = Callable[[str], str]  # prompt -> raw JSON text
 
@@ -38,8 +39,46 @@ def _mmss(t: float) -> str:
     return f"{int(t // 60):02d}:{int(t % 60):02d}"
 
 
-def format_transcript(segs: list[Segment]) -> str:
+def format_transcript(segs: list[Segment], compact: bool = False) -> str:
+    if compact:  # select_v2+: no clock time, whole seconds (numbers are token-expensive)
+        return "\n".join(f"[{s.id}] ({round(s.end - s.start)}s) {s.text}" for s in segs)
     return "\n".join(f"[{s.id}] {_mmss(s.start)} ({s.end - s.start:.1f}s) {s.text}" for s in segs)
+
+
+def make_blocks(segs: list[Segment], block_s: float, max_gap_s: float = 2.0) -> tuple[list[Segment], dict[int, tuple[int, int]]]:
+    """Merge sentence units into blocks of about block_s seconds for the LLM.
+
+    Returns the blocks (ids 0..n) and block id -> (first segment id, last segment id).
+    Blocks only end at unit borders, so clips still start and end at sentence borders.
+    """
+    blocks: list[Segment] = []
+    mapping: dict[int, tuple[int, int]] = {}
+    cur: list[Segment] = []
+
+    def flush() -> None:
+        bid = len(blocks)
+        blocks.append(Segment(id=bid, start=cur[0].start, end=cur[-1].end, text=" ".join(s.text for s in cur),
+                              words=[w for s in cur for w in s.words]))
+        mapping[bid] = (cur[0].id, cur[-1].id)
+
+    for s in segs:
+        if cur and (s.start - cur[-1].end > max_gap_s or cur[-1].end - cur[0].start >= block_s):
+            flush()
+            cur = []
+        cur.append(s)
+    if cur:
+        flush()
+    return blocks, mapping
+
+
+def to_segment_ids(sel: LlmSelection, mapping: dict[int, tuple[int, int]]) -> LlmSelection:
+    """Translate block ids chosen by the LLM back to segment ids (unknown ids are dropped)."""
+    out = []
+    for c in sel.candidates:
+        a, b = sorted((c.start_seg, c.end_seg))
+        if a in mapping and b in mapping:
+            out.append(c.model_copy(update={"start_seg": mapping[a][0], "end_seg": mapping[b][1]}))
+    return LlmSelection(candidates=out)
 
 
 def windows(segs: list[Segment], max_chars: int) -> list[list[Segment]]:
@@ -59,10 +98,10 @@ def windows(segs: list[Segment], max_chars: int) -> list[list[Segment]]:
 
 
 def build_prompt(template: str, segs: list[Segment], n_clips: int, min_s: float, max_s: float,
-                 language: str | None, reason_language: str) -> str:
-    return template.format(n_clips=n_clips, min_s=int(min_s), max_s=int(max_s),
+                 language: str | None, reason_language: str, compact: bool = False) -> str:
+    return template.format(n_clips=n_clips, max_candidates=n_clips, min_s=int(min_s), max_s=int(max_s),
                            language=language or "same as transcript", reason_language=reason_language,
-                           transcript=format_transcript(segs))
+                           transcript=format_transcript(segs, compact))
 
 
 # --- Ollama -----------------------------------------------------------------
@@ -178,19 +217,28 @@ def heuristic(segs: list[Segment], n: int, min_s: float, max_s: float, taken: li
 
 
 def select(transcript: Transcript, llm_fn: LlmFn | None, n_clips: int, min_s: float, max_s: float,
-           template: str, reason_language: str, max_chars: int, retries: int, log=print) -> tuple[list[Candidate], list[str], bool]:
+           template: str, reason_language: str, max_chars: int, retries: int, log=print,
+           block_s: float = 0.0, min_fill: int = 1) -> tuple[list[Candidate], list[str], bool]:
+    """n_clips = most moments the LLM may return. The fallback rule only fills up to min_fill."""
     segs = transcript.segments
     warnings: list[str] = []
     picked: list[Candidate] = []
     if llm_fn is not None:
-        wins = windows(segs, max_chars)
-        per_window = n_clips if len(wins) == 1 else max(2, n_clips)
+        # block_s > 0: the LLM sees blocks of a few seconds instead of every short sentence
+        units, mapping = make_blocks(segs, block_s) if block_s > 0 else (segs, None)
+        wins = windows(units, max_chars)
+        total = max(units[-1].end - units[0].start, 1.0)
         for wi, win in enumerate(wins):
-            prompt = build_prompt(template, win, per_window, min_s, max_s, transcript.language, reason_language)
+            share = (win[-1].end - win[0].start) / total
+            per_window = n_clips if len(wins) == 1 else max(2, math.ceil(n_clips * share))
+            prompt = build_prompt(template, win, per_window, min_s, max_s, transcript.language, reason_language,
+                                  compact=mapping is not None)
             for attempt in range(retries + 1):
                 try:
                     log(f"          LLM window {wi + 1}/{len(wins)}, try {attempt + 1}")
                     sel = parse_selection(llm_fn(prompt))
+                    if mapping is not None:
+                        sel = to_segment_ids(sel, mapping)
                     picked += resolve(sel, segs, min_s, max_s)
                     break
                 except (ValidationError, ValueError, json.JSONDecodeError) as e:
@@ -199,8 +247,8 @@ def select(transcript: Transcript, llm_fn: LlmFn | None, n_clips: int, min_s: fl
         picked = resolve(LlmSelection(candidates=[LlmCandidate(**c.model_dump(include=set(LlmCandidate.model_fields)))
                                                   for c in picked]), segs, min_s, max_s)[:n_clips]
     fallback = False
-    if len(picked) < n_clips:
-        extra = heuristic(segs, n_clips - len(picked), min_s, max_s, picked)
+    if len(picked) < min_fill:
+        extra = heuristic(segs, min_fill - len(picked), min_s, max_s, picked)
         if extra:
             fallback = True
             warnings.append(f"{len(extra)} clip(s) chosen by fallback rule instead of LLM")
@@ -209,6 +257,13 @@ def select(transcript: Transcript, llm_fn: LlmFn | None, n_clips: int, min_s: fl
     for i, c in enumerate(picked, 1):
         c.id = f"cand_{i:02d}"
     return picked, warnings, fallback
+
+
+def max_moments(transcript: Transcript, clip_cfg: dict) -> int:
+    """How many moments the LLM may return: grows with video length, within min/max from config."""
+    minutes = (transcript.segments[-1].end - transcript.segments[0].start) / 60 if transcript.segments else 0
+    n = math.ceil(minutes / 10 * clip_cfg["moments_per_10min"])
+    return max(clip_cfg["min_moments"], min(clip_cfg["max_moments"], n))
 
 
 def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
@@ -225,9 +280,10 @@ def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
             warnings.append(str(e))
             log(f"  [warn]  {e}")
     picked, w2, fallback = select(
-        transcript, llm_fn, clip_cfg["count"], clip_cfg["min_s"], clip_cfg["max_s"],
+        transcript, llm_fn, max_moments(transcript, clip_cfg), clip_cfg["min_s"], clip_cfg["max_s"],
         prompt_text(sel_cfg["prompt"]), sel_cfg["reason_language"],
-        int(sel_cfg["max_transcript_tokens"] * sel_cfg["chars_per_token"]), sel_cfg["retries"], log)
+        int(sel_cfg["max_transcript_tokens"] * sel_cfg["chars_per_token"]), sel_cfg["retries"], log,
+        sel_cfg.get("block_s", 0.0), clip_cfg["fallback_clips"])
     warnings += w2
     job.save_model("candidates.json", Candidates(prompt_version=sel_cfg["prompt"], model=llm["model"],
                                                  fallback_used=fallback, candidates=picked))

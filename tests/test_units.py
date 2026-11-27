@@ -86,7 +86,7 @@ def test_select_with_mock_llm_and_fallback_fill():
     tr = make_transcript()
     answer = '{"candidates": [{"start_seg": 2, "end_seg": 8, "title": "Good", "reason": "r", "score": 80}]}'
     picked, warnings, fallback = select.select(tr, lambda p: answer, 3, 20, 60, select.prompt_text("select_v1"),
-                                               "German", 100000, 0, log=lambda *_: None)
+                                               "German", 100000, 0, log=lambda *_: None, min_fill=3)
     assert len(picked) == 3 and fallback
     spans = sorted((c.start, c.end) for c in picked)
     assert all(spans[i][1] <= spans[i + 1][0] for i in range(len(spans) - 1))
@@ -96,8 +96,33 @@ def test_select_with_mock_llm_and_fallback_fill():
 def test_select_survives_garbage_llm_output():
     tr = make_transcript()
     picked, warnings, fallback = select.select(tr, lambda p: "not json", 3, 20, 60, select.prompt_text("select_v1"),
-                                               "German", 100000, 1, log=lambda *_: None)
+                                               "German", 100000, 1, log=lambda *_: None, min_fill=3)
     assert len(picked) == 3 and fallback and any("invalid LLM answer" in w for w in warnings)
+
+
+def test_blocks_map_back_to_sentence_borders():
+    tr = make_transcript()  # sentences of about 4 s
+    blocks, mapping = select.make_blocks(tr.segments, 8.0)
+    assert len(blocks) < len(tr.segments)
+    assert all(b.end - b.start < 13 for b in blocks)
+    # every segment belongs to exactly one block, in order
+    covered = [i for a, b in mapping.values() for i in range(a, b + 1)]
+    assert covered == [s.id for s in tr.segments]
+    sel = select.to_segment_ids(LlmSelection(candidates=[
+        LlmCandidate(start_seg=2, end_seg=4, title="t", reason="r", score=5),
+        LlmCandidate(start_seg=2, end_seg=999, title="x", reason="r", score=5)]), mapping)
+    assert len(sel.candidates) == 1
+    assert sel.candidates[0].start_seg == mapping[2][0] and sel.candidates[0].end_seg == mapping[4][1]
+
+
+def test_select_v2_with_blocks_and_mock_llm():
+    tr = make_transcript()
+    answer = '{"candidates": [{"start_seg": 1, "end_seg": 4, "title": "Good", "reason": "r", "score": 80}]}'
+    prompts = []
+    picked, _, _ = select.select(tr, lambda p: prompts.append(p) or answer, 3, 20, 60, select.prompt_text("select_v2"),
+                                 "German", 100000, 0, log=lambda *_: None, block_s=8.0)
+    assert "[1] (" in prompts[0] and "00:" not in prompts[0]
+    assert any(c.title == "Good" and 20 <= c.end - c.start <= 60 for c in picked)
 
 
 def test_prompt_formats():

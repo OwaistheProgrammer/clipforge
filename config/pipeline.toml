@@ -1,10 +1,14 @@
 # Pipeline settings shared by all profiles (clip rules, splitting, output size).
 
 [clips]
-count = 3                      # clips per job
 min_s = 20                     # min clip length in seconds
 max_s = 60                     # max clip length in seconds
-exact_count_above_minutes = 10 # sources at least this long must give exactly `count` clips
+moments_per_10min = 5          # the LLM may list up to this many moments per 10 minutes of video ...
+min_moments = 3                # ... but at least this many
+max_moments = 15               # ... and at most this many
+render_min_score = 70          # moments with this score or higher become finished clips
+render_max = 10                # at most this many finished clips per video (the best one is always rendered)
+fallback_clips = 3             # without a working LLM, this many clips are picked by a simple rule
 
 [segments]                     # sentence/pause units built from Whisper words
 split_gap_s = 0.8              # a pause longer than this starts a new unit
@@ -15,10 +19,11 @@ chunk_minutes = 5              # OpenVINO: audio is cut at quiet points into chu
 cut_search_s = 15              # search window around the chunk border for the quietest point
 
 [select]
-prompt = "select_v1"           # prompts/<name>.md
+prompt = "select_v2"           # prompts/<name>.md
+block_s = 8.0                 # >0: LLM sees blocks of about this many seconds (use with select_v2), 0: every sentence
 reason_language = "German"     # language of the "reason" field (title stays in the spoken language)
 max_transcript_tokens = 20000  # longer transcripts are split into windows
-chars_per_token = 3.5
+chars_per_token = 2.2           # measured 2026-11-27: 23.9k chars = 10.8k tokens (ids and times are token-heavy)
 timeout_s = 1200
 retries = 1
 
@@ -44,11 +49,23 @@ min_frames_ratio = 0.3         # share of frames that must show subtitles
 max_line_height = 0.15         # OCR boxes taller than this share of the height are logos/signs, not subtitle lines
 pad = 0.015                   # extra margin around the detected band (share of frame height)
 blur = 25                      # cover: blur radius in source pixels
+foreign_min_letters = 8        # subtitles in another language (no transcript match): lines need this many letters ...
+foreign_not_between = [0.2, 0.7]  # ... must not sit in this height range (game HUD, signs) ...
+foreign_min_frames_ratio = 0.5 # ... and must be seen in at least this share of frames
 
 [output]
-width = 1080
-height = 1920
+formats = ["9x16"]             # one or more names from config/formats.toml
+layout = "auto"                # auto | crop | blur | black
 style = "default"              # styles/<name>.json
+
+[layout]
+blur_zoom = 1.0                # blur/black: 1.0 = whole width visible, 1.3 = cut 23% off the sides (zoom in)
+blur_sigma = 30                # blur strength of the background
+blur_brightness = -0.08        # darken the blurred background a little (-1..1)
+auto_face_share = 0.5          # auto: crop when the main face is visible in at least this share of frames ...
+auto_second_face = 0.5         # ... and no second face is at least this big (share of the main face's weight)
+auto_same_aspect = 0.2         # auto: crop when source and output aspect ratios are this close (log ratio)
+caption_in_video = 0.8         # blur/black: captions sit at this height inside the sharp video (0 top, 1 bottom)
 
 [render]
 loudnorm = "I=-14:TP=-1.5:LRA=11"

@@ -53,6 +53,7 @@ def test_full_pipeline(short_video, tmp_path):
         v = next(s for s in info["streams"] if s["codec_type"] == "video")
         assert (v["width"], v["height"]) == (1080, 1920)
         assert (job_dir / c.srt).read_text(encoding="utf-8").strip()
+    assert res.moments and (job_dir / "export" / "overview.html").exists()
 
     # second run: everything up to export must come from the cache
     logs: list[str] = []

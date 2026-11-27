@@ -9,10 +9,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from .. import tools
-from ..models import BurnedSubs, PlannedClip, ProbeInfo, Reframe, SourceInfo
-from .reframe import crop_xy
+from ..models import BurnedSubs, FormatPlan, PlannedClip, ProbeInfo, Reframe, SourceInfo
+from .reframe import crop_xy, fitted_box
 
-VERSION = "2"
+VERSION = "3"
 
 
 def band_px(bs: BurnedSubs, src_w: int, src_h: int) -> tuple[int, int, int, int]:
@@ -38,12 +38,33 @@ def hide_filter(action: str, band: tuple[int, int, int, int] | None, blur: int) 
             f"[a][bl]overlay={bx}:{by},")
 
 
-def build_args(src: Path, clip: PlannedClip, crop: tuple[int, int, int, int], out_w: int, out_h: int,
+def layout_filter(fp: FormatPlan, x: int, y: int, layout_cfg: dict) -> str:
+    """Filter from the (already cleaned) source to the output picture, without captions."""
+    W, H = fp.out_w, fp.out_h
+    crop = f"crop={fp.crop_w}:{fp.crop_h}:{x}:{y}"
+    if fp.layout in ("face_center", "center"):
+        return f"{crop},scale={W}:{H}:flags=lanczos,setsar=1"
+    bx, by, bw, bh = fitted_box(fp.crop_w, fp.crop_h, W, H)
+    if fp.layout == "black":
+        return f"{crop},scale={bw}:{bh}:flags=lanczos,pad={W}:{H}:{bx}:{by}:black,setsar=1"
+    # blur: background = same picture, filling the frame, blurred at quarter size (fast), darkened a bit
+    qw, qh = max(2, W // 4 // 2 * 2), max(2, H // 4 // 2 * 2)
+    r = max(1, min(int(layout_cfg.get("blur_sigma", 30) / 3), min(qw, qh) // 2 - 1))
+    rc = max(1, min(r, min(qw, qh) // 4 - 1))
+    bright = layout_cfg.get("blur_brightness", -0.08)
+    return (f"{crop},split[bgsrc][fgsrc];"
+            f"[bgsrc]scale={qw}:{qh}:force_original_aspect_ratio=increase,crop={qw}:{qh},"
+            f"boxblur=luma_radius={r}:luma_power=2:chroma_radius={rc}:chroma_power=2,"
+            f"scale={W}:{H},eq=brightness={bright}[bg];"
+            f"[fgsrc]scale={bw}:{bh}:flags=lanczos[fg];"
+            f"[bg][fg]overlay={bx}:{by},setsar=1")
+
+
+def build_args(src: Path, clip: PlannedClip, vf_core: str, ass_name: str, out_name: str,
                encoder: str, profile_render: dict, render_cfg: dict, fonts_rel: str | None,
                pre: str = "", add_captions: bool = True) -> list[str]:
-    cw, ch, x, y = crop
-    sub = (",subtitles=captions.ass" + (f":fontsdir={fonts_rel}" if fonts_rel else "")) if add_captions else ""
-    vf = f"{pre}crop={cw}:{ch}:{x}:{y},scale={out_w}:{out_h}:flags=lanczos,setsar=1{sub}"
+    sub = (f",subtitles={ass_name}" + (f":fontsdir={fonts_rel}" if fonts_rel else "")) if add_captions else ""
+    vf = f"{pre}{vf_core}{sub}"
     if encoder == "h264_qsv":
         venc = ["-c:v", "h264_qsv", "-global_quality", str(profile_render.get("global_quality", 23)),
                 "-look_ahead", "0"]
@@ -57,14 +78,14 @@ def build_args(src: Path, clip: PlannedClip, crop: tuple[int, int, int, int], ou
         *venc,
         "-c:a", "aac", "-b:a", render_cfg["audio_bitrate"],
         "-movflags", "+faststart",
-        "clip.mp4",
+        out_name,
     ]
 
 
-def run(job, clip: PlannedClip, settings, fonts_dir: Path | None) -> dict:
+def run(job, clip: PlannedClip, settings, fonts_dir: Path | None, fmt: str) -> dict:
     src = job.load_model("source.json", SourceInfo)
     probe = job.load_model("probe.json", ProbeInfo)
-    fp = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats["9x16"]
+    fp = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats[fmt]
     bs = job.load_model(f"clips/{clip.clip_id}/burned_subs.json", BurnedSubs)
     x, y = crop_xy(fp, probe.width, probe.height)
     band = band_px(bs, probe.width, probe.height) if bs.detected else None
@@ -79,7 +100,8 @@ def run(job, clip: PlannedClip, settings, fonts_dir: Path | None) -> dict:
         if enc not in available:
             continue
         try:
-            tools.ffmpeg(build_args(Path(src.path), clip, (fp.crop_w, fp.crop_h, x, y), fp.out_w, fp.out_h, enc,
+            tools.ffmpeg(build_args(Path(src.path), clip, layout_filter(fp, x, y, settings.pipeline["layout"]),
+                                    f"captions_{fmt}.ass", f"clip_{fmt}.mp4", enc,
                                     settings.profile["render"], settings.pipeline["render"], fonts_rel,
                                     pre, fp.add_captions), cwd=folder)
             used = enc
@@ -88,4 +110,4 @@ def run(job, clip: PlannedClip, settings, fonts_dir: Path | None) -> dict:
             warnings.append(f"{enc} failed: {str(e)[:200]}")
     if used is None:
         raise RuntimeError(f"render failed for {clip.clip_id}: " + " | ".join(warnings))
-    return {"outputs": [f"clips/{clip.clip_id}/clip.mp4"], "device": used, "warnings": warnings}
+    return {"outputs": [f"clips/{clip.clip_id}/clip_{fmt}.mp4"], "device": used, "warnings": warnings}

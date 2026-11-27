@@ -55,6 +55,18 @@ def test_foreign_language_subtitles_by_changing_text():
     assert subs.decide(samples, TR, CFG).detected
 
 
+def test_game_timer_is_not_a_subtitle():
+    samples = [(t, [(txt, 0.02, 0.06, 0.45, 0.55)])
+               for t, txt in ((1.0, "46:23"), (3.0, "46:19"), (5.0, "46:08"), (7.0, "0:00:00"))]
+    assert not subs.decide(samples, TR, CFG).detected
+
+
+def test_changing_game_text_in_the_middle_is_not_a_subtitle():
+    samples = [(t, [(txt, 0.38, 0.41, 0.3, 0.7)])
+               for t, txt in ((1.0, "Clear Getaway now"), (3.0, "Find the locker room"), (5.0, "Turn off the lights"))]
+    assert not subs.decide(samples, TR, CFG).detected
+
+
 def _tracks():
     face = Face(x=0.45, y=0.2, w=0.1, h=0.2, score=0.9, track_id=0)
     return Tracks(sample_fps=5, analysis_height=720, dominant_track_id=0, samples=[FaceSample(t=0, faces=[face])])

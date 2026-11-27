@@ -57,11 +57,12 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
           lambda: select.run(job, settings, llm_fn, log))
     stage("boundaries", boundaries.VERSION,
           make_cache_key("boundaries", boundaries.VERSION, cands=json_key(job.path("candidates.json")),
-                         cfg=p["boundaries"]),
+                         cfg=p["boundaries"], clips=p["clips"]),
           lambda: boundaries.run(job, p))
 
     plan = job.load_model("plan.json", Plan)
     fonts_dir = captions.ensure_job_fonts(job, p["output"]["style"])
+    caption_y = captions.load_style(p["output"]["style"]).get("position_y", 0.68)
     tkey = json_key(job.path("transcript.json"))
     for clip in plan.clips:
         cid = clip.clip_id
@@ -77,23 +78,27 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
         stage(f"reframe:{cid}", reframe.VERSION,
               make_cache_key("reframe", reframe.VERSION, tracks=json_key(job.path(f"clips/{cid}/tracks.json")),
                              subs=json_key(job.path(f"clips/{cid}/burned_subs.json")),
-                             action=p["burned_subs"]["action"], out=p["output"]),
-              lambda: reframe.run(job, clip, p))
+                             action=p["burned_subs"]["action"], out=p["output"], layout=p["layout"],
+                             sizes={f: p["format_sizes"][f] for f in p["output"]["formats"]},
+                             caption_y=caption_y),
+              lambda: reframe.run(job, clip, p, caption_y))
         stage(f"captions:{cid}", captions.VERSION,
               make_cache_key("captions", captions.VERSION, transcript=tkey, win=win, style=_style_key(p["output"]["style"]),
                              reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
-                             out=p["output"], fonts=fonts_dir is not None),
+                             fonts=fonts_dir is not None),
               lambda: captions.run(job, clip, p))
-        stage(f"render:{cid}", render.VERSION,
-              make_cache_key("render", render.VERSION, video=vkey, win=win,
-                             reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
-                             ass=json_key(job.path(f"clips/{cid}/captions.ass")),
-                             subs=json_key(job.path(f"clips/{cid}/burned_subs.json")),
-                             blur=p["burned_subs"]["blur"],
-                             prof=prof["render"], cfg=p["render"], enc=settings.devices["render"]),
-              lambda: render.run(job, clip, settings, fonts_dir))
+        for fmt in p["output"]["formats"]:
+            stage(f"render:{cid}:{fmt}", render.VERSION,
+                  make_cache_key("render", render.VERSION, video=vkey, win=win, fmt=fmt,
+                                 reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
+                                 ass=json_key(job.path(f"clips/{cid}/captions_{fmt}.ass")),
+                                 subs=json_key(job.path(f"clips/{cid}/burned_subs.json")),
+                                 blur=p["burned_subs"]["blur"], layout=p["layout"],
+                                 prof=prof["render"], cfg=p["render"], enc=settings.devices["render"]),
+                  lambda: render.run(job, clip, settings, fonts_dir, fmt))
 
     # export always reruns (cheap) so results.json reflects all warnings of this run
-    job.run_stage("export", export.VERSION, f"run:{time.time()}", lambda: export.run(job, settings.profile_name, all_warnings), log)
+    job.run_stage("export", export.VERSION, f"run:{time.time()}", lambda: export.run(job, settings.profile_name, all_warnings, p["clips"]["render_min_score"],
+                                     p["output"]["formats"]), log)
     log(f"Fertig in {time.perf_counter() - t_start:.0f}s -> {job.path('export')}")
     return job.dir
