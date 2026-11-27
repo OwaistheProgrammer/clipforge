@@ -35,7 +35,7 @@ max_gap_s = 1.0
 
 [burned_subs]                   # subtitles that are already burned into the source video
 detect = true
-action = "keep"                # keep: keep theirs, add none | crop: zoom past them | cover: blur them | delogo: paint over them | ignore: add ours anyway
+action = "crop"               # keep: keep theirs, add none | crop: zoom past them | cover: blur them | delogo: paint over them | ignore: add ours anyway
 samples_per_clip = 8           # frames read by OCR per clip
 analysis_width = 640
 window_s = 4.0                 # transcript words within +-window_s of a frame are compared with the OCR text
