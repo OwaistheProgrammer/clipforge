@@ -33,6 +33,18 @@ score_threshold = 0.6
 iou_match = 0.3
 max_gap_s = 1.0
 
+[burned_subs]                   # subtitles that are already burned into the source video
+detect = true
+action = "keep"                # keep: keep theirs, add none | crop: zoom past them | cover: blur them | delogo: paint over them | ignore: add ours anyway
+samples_per_clip = 8           # frames read by OCR per clip
+analysis_width = 640
+window_s = 4.0                 # transcript words within +-window_s of a frame are compared with the OCR text
+min_match_ratio = 0.6          # share of OCR characters that must match the transcript
+min_frames_ratio = 0.3         # share of frames that must show subtitles
+max_line_height = 0.15         # OCR boxes taller than this share of the height are logos/signs, not subtitle lines
+pad = 0.015                   # extra margin around the detected band (share of frame height)
+blur = 25                      # cover: blur radius in source pixels
+
 [output]
 width = 1080
 height = 1920

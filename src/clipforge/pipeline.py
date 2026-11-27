@@ -8,7 +8,7 @@ from pathlib import Path
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
 from .models import Plan, SourceInfo, SourceRef
-from .stages import audio, boundaries, captions, export, ingest, probe, render, reframe, select, track
+from .stages import audio, boundaries, captions, export, ingest, probe, render, reframe, select, subs, track
 from .stages import transcribe as transcribe_stage
 
 
@@ -70,18 +70,26 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
         stage(f"track:{cid}", track.VERSION,
               make_cache_key("track", track.VERSION, video=vkey, win=win, faces=prof["faces"], cfg=p["faces"]),
               lambda: track.run(job, clip, settings))
+        bs_cfg = {k: v for k, v in p["burned_subs"].items() if k not in ("action", "blur")}
+        stage(f"subs:{cid}", subs.VERSION,
+              make_cache_key("subs", subs.VERSION, video=vkey, win=win, transcript=tkey, cfg=bs_cfg),
+              lambda: subs.run(job, clip, p))
         stage(f"reframe:{cid}", reframe.VERSION,
               make_cache_key("reframe", reframe.VERSION, tracks=json_key(job.path(f"clips/{cid}/tracks.json")),
-                             out=p["output"]),
+                             subs=json_key(job.path(f"clips/{cid}/burned_subs.json")),
+                             action=p["burned_subs"]["action"], out=p["output"]),
               lambda: reframe.run(job, clip, p))
         stage(f"captions:{cid}", captions.VERSION,
               make_cache_key("captions", captions.VERSION, transcript=tkey, win=win, style=_style_key(p["output"]["style"]),
+                             reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
                              out=p["output"], fonts=fonts_dir is not None),
               lambda: captions.run(job, clip, p))
         stage(f"render:{cid}", render.VERSION,
               make_cache_key("render", render.VERSION, video=vkey, win=win,
                              reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
                              ass=json_key(job.path(f"clips/{cid}/captions.ass")),
+                             subs=json_key(job.path(f"clips/{cid}/burned_subs.json")),
+                             blur=p["burned_subs"]["blur"],
                              prof=prof["render"], cfg=p["render"], enc=settings.devices["render"]),
               lambda: render.run(job, clip, settings, fonts_dir))
 

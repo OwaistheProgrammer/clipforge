@@ -30,10 +30,11 @@ def run(job, profile_name: str, warnings: list[str]) -> dict:
         base = f"{rank:02d}_{slug(c.title)}"
         shutil.copy2(folder / "clip.mp4", out_dir / f"{base}.mp4")
         shutil.copy2(folder / "captions.srt", out_dir / f"{base}.srt")
-        layout = job.load_model(f"clips/{c.clip_id}/reframe.json", Reframe).formats["9x16"].layout
+        fp = job.load_model(f"clips/{c.clip_id}/reframe.json", Reframe).formats["9x16"]
         results.append(ClipResult(clip_id=c.clip_id, title=c.title, reason=c.reason, score=c.score,
                                   start=c.start, end=c.end, duration_s=round(c.end - c.start, 2),
-                                  video=f"export/{base}.mp4", srt=f"export/{base}.srt", layout=layout))
+                                  video=f"export/{base}.mp4", srt=f"export/{base}.srt", layout=fp.layout,
+                                  burned_subs=fp.burned_subs_action))
         outputs += [f"export/{base}.mp4", f"export/{base}.srt"]
     job.save_model("results.json", Results(job_id=job.manifest.job_id, source=src.original, language=tr.language,
                                            profile=profile_name, clips=results, warnings=warnings))

@@ -163,6 +163,29 @@ class Tracks(BaseModel):
     samples: list[FaceSample]
 
 
+class OcrHit(BaseModel):
+    t: float
+    text: str
+    y0: float  # normalized box
+    y1: float
+    x0: float
+    x1: float
+    match: float  # share of characters that match the transcript
+
+
+class BurnedSubs(BaseModel):
+    """Subtitles already burned into the source, found by OCR (normalized source coordinates)."""
+    schema_version: int = SCHEMA_VERSION
+    detected: bool
+    frames: int
+    frames_with_subs: int
+    y0: float | None = None
+    y1: float | None = None
+    x0: float | None = None
+    x1: float | None = None
+    hits: list[OcrHit] = []
+
+
 class Keyframe(BaseModel):
     t: float
     cx: float  # normalized crop center
@@ -177,6 +200,9 @@ class FormatPlan(BaseModel):
     crop_w: int   # in source pixels
     crop_h: int
     keyframes: list[Keyframe]
+    burned_subs_action: str = "none"   # what was done with burned-in subtitles
+    caption_center_y: float | None = None  # output y (0-1) for our captions, None = style default
+    add_captions: bool = True
 
 
 class Reframe(BaseModel):
@@ -195,6 +221,7 @@ class ClipResult(BaseModel):
     video: str
     srt: str
     layout: str
+    burned_subs: str = "none"
 
 
 class Results(BaseModel):

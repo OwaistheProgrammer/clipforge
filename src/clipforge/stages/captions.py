@@ -9,9 +9,9 @@ import json
 from pathlib import Path
 
 from ..config import FONTS_DIR, STYLES_DIR
-from ..models import Plan, PlannedClip, Transcript, Word
+from ..models import Plan, PlannedClip, Reframe, Transcript, Word
 
-VERSION = "1"
+VERSION = "2"
 
 
 def load_style(name: str) -> dict:
@@ -77,7 +77,15 @@ def group_lines(words: list[Word], per_line: int, max_chars: int, gap_s: float) 
     return lines
 
 
-def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: float) -> str:
+def margin_for_center(center_y: float, out_h: int, font_size: int) -> int:
+    """Bottom margin (alignment 2) so one caption line is centred at center_y (0-1 of the output height)."""
+    return max(0, int(round(out_h * (1 - center_y) - font_size / 2)))
+
+
+def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: float,
+              center_y: float | None = None) -> str:
+    if center_y is not None:
+        style = {**style, "alignment": 2, "margin_v": margin_for_center(center_y, out_h, style["font_size"])}
     up = (lambda s: s.upper()) if style.get("uppercase") else (lambda s: s)
     hi = ass_color(style["highlight"])
     header = [
@@ -118,13 +126,15 @@ def build_srt(words: list[Word], style: dict) -> str:
 
 def run(job, clip: PlannedClip, pipeline: dict) -> dict:
     tr = job.load_model("transcript.json", Transcript)
+    fp = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats["9x16"]
     o = pipeline["output"]
     style = load_style(o["style"])
     words = clip_words(tr, clip.start, clip.end)
     folder = job.path(f"clips/{clip.clip_id}")
     folder.mkdir(parents=True, exist_ok=True)
     clip_len = clip.end - clip.start
-    (folder / "captions.ass").write_text(build_ass(words, style, o["width"], o["height"], clip_len), encoding="utf-8")
+    (folder / "captions.ass").write_text(
+        build_ass(words, style, o["width"], o["height"], clip_len, fp.caption_center_y), encoding="utf-8")
     (folder / "captions.srt").write_text(build_srt(words, style), encoding="utf-8")
     warn = [] if style["font_available"] else [f"font file {style['font_file']} missing, using {style['font']}"]
     return {"outputs": [f"clips/{clip.clip_id}/captions.ass", f"clips/{clip.clip_id}/captions.srt"], "warnings": warn}
