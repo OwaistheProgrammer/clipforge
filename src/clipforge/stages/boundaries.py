@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from ..models import Candidates, Plan, PlannedClip, ProbeInfo, Transcript
+from ..models import Candidates, Plan, PlannedClip, ProbeInfo, Signals, Transcript
+from .select import apply_signals
 
-VERSION = "2"
+VERSION = "3"
 
 
 def padded(start: float, end: float, all_words: list, pad_before: float, pad_after: float,
@@ -27,9 +28,23 @@ def to_render(cands: Candidates, min_score: int, max_count: int) -> list:
     return sorted(chosen, key=lambda c: c.start)
 
 
+def scored_moments(cands: Candidates, tr: Transcript, sig: Signals | None, pipeline: dict) -> tuple[Candidates, int]:
+    """LLM candidates + signals (heatmap) -> all moments with final scores. Returns (moments, added)."""
+    heat = (sig.series.get("heat") if sig else None) or []
+    if not heat or cands.fallback_used:
+        return cands, 0
+    cc = pipeline["clips"]
+    mixed, added = apply_signals(cands.candidates, tr.segments, heat, pipeline["signals"], cc["min_s"], cc["max_s"])
+    mixed.sort(key=lambda c: c.start)
+    mixed = [c.model_copy(update={"id": f"cand_{i:02d}"}) for i, c in enumerate(mixed, 1)]
+    return cands.model_copy(update={"candidates": mixed}), added
+
+
 def run(job, pipeline: dict) -> dict:
-    cands = job.load_model("candidates.json", Candidates)
     tr = job.load_model("transcript.json", Transcript)
+    sig = job.load_model("signals.json", Signals) if job.path("signals.json").exists() else None
+    cands, added = scored_moments(job.load_model("candidates.json", Candidates), tr, sig, pipeline)
+    job.save_model("moments.json", cands)
     probe = job.load_model("probe.json", ProbeInfo)
     words = [w for s in tr.segments for w in s.words]
     b = pipeline["boundaries"]
@@ -45,4 +60,5 @@ def run(job, pipeline: dict) -> dict:
         clips.append(PlannedClip(clip_id=f"c{i:02d}", candidate_id=c.id, start=s, end=e,
                                  title=c.title, reason=c.reason, score=c.score))
     job.save_model("plan.json", Plan(clips=clips))
-    return {"outputs": ["plan.json"]}
+    warnings = [f"{added} moment(s) added around heatmap peaks the LLM missed"] if added else []
+    return {"outputs": ["moments.json", "plan.json"], "warnings": warnings}

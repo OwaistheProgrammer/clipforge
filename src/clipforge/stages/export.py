@@ -26,7 +26,8 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
     src = job.load_model("source.json", SourceInfo)
     tr = job.load_model("transcript.json", Transcript)
     probe = job.load_model("probe.json", ProbeInfo)
-    cands = job.load_model("candidates.json", Candidates)
+    # moments.json = candidates with final scores (signals mixed in); older jobs only have candidates.json
+    cands = job.load_model("moments.json" if job.path("moments.json").exists() else "candidates.json", Candidates)
     out_dir = job.path("export")
     if out_dir.exists():
         shutil.rmtree(out_dir)  # our own output folder: rebuilt on every run so no stale clips stay

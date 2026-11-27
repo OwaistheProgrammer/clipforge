@@ -1,0 +1,142 @@
+"""Signals: per-second hints where the interesting moments are.
+
+  heat - YouTube "most replayed" (0-1), only for YouTube sources with a heatmap
+  laugh, applause, shout, music - sound events from YAMNet (Google, 521 classes, 4 MB), 0-1
+
+The select stage shows them to the LLM as marks on the transcript blocks (HOT / WARM)
+and mixes them into the score. All weights live in config/pipeline.toml [signals].
+"""
+
+from __future__ import annotations
+
+import math
+import statistics
+import zipfile
+from pathlib import Path
+
+import numpy as np
+
+from ..config import ROOT
+from ..models import HeatPoint, ProbeInfo, Segment, Signals
+
+VERSION = "2"
+
+
+def heat_per_second(heat: list[HeatPoint], duration_s: float, ignore_first_s: float) -> list[float]:
+    """Heatmap points -> one value per second. The first seconds (everyone watches the start)
+    get the median so they do not look like a highlight."""
+    n = max(1, math.ceil(duration_s))
+    out = [0.0] * n
+    for h in heat:
+        for i in range(max(0, int(h.start)), min(n, math.ceil(h.end))):
+            out[i] = h.value
+    if heat:
+        med = statistics.median(out)
+        for i in range(min(n, int(ignore_first_s))):
+            out[i] = min(out[i], med)
+    return out
+
+
+def mean_in(series: list[float], start: float, end: float, step_s: float = 1.0) -> float:
+    a, b = int(start / step_s), max(int(start / step_s) + 1, math.ceil(end / step_s))
+    part = series[a:b]
+    return sum(part) / len(part) if part else 0.0
+
+
+def block_marks(blocks: list[Segment], series: list[float], hot_share: float, warm_share: float) -> dict[int, str]:
+    """Block id -> "HOT" / "WARM" for the blocks with the highest mean signal."""
+    if not series or not blocks or max(series) <= 0:
+        return {}
+    ranked = sorted(blocks, key=lambda b: mean_in(series, b.start, b.end), reverse=True)
+    n_hot = max(1, round(len(blocks) * hot_share))
+    n_warm = max(n_hot, round(len(blocks) * warm_share))
+    return {b.id: ("HOT" if i < n_hot else "WARM") for i, b in enumerate(ranked[:n_warm])}
+
+
+def window_best(series: list[float], window_s: int) -> float:
+    if len(series) <= window_s:
+        return sum(series) / max(1, len(series))
+    s = sum(series[:window_s])
+    best = s
+    for i in range(window_s, len(series)):
+        s += series[i] - series[i - window_s]
+        best = max(best, s)
+    return best / window_s
+
+
+def signal_score(series: list[float], start: float, end: float, window_s: int = 40) -> int:
+    """0-100: 0 = typical (median) part of the video, 100 = as good as the best window."""
+    if not series or max(series) <= 0:
+        return 0
+    med = statistics.median(series)
+    top = window_best(series, window_s)
+    if top <= med:
+        return 0
+    v = (mean_in(series, start, end) - med) / (top - med)
+    return int(round(100 * min(1.0, max(0.0, v))))
+
+
+def peaks(series: list[float], window_s: int, n: int) -> list[tuple[float, float]]:
+    """Top n non-overlapping windows of window_s seconds by mean signal."""
+    if not series or max(series) <= 0:
+        return []
+    sums = [0.0]
+    for v in series:
+        sums.append(sums[-1] + v)
+    w = min(window_s, len(series))
+    scores = [(sums[i + w] - sums[i]) / w for i in range(len(series) - w + 1)]
+    out: list[tuple[float, float]] = []
+    taken = [False] * len(scores)
+    for _ in range(n):
+        best = max((i for i in range(len(scores)) if not taken[i]), key=lambda i: scores[i], default=None)
+        if best is None:
+            break
+        out.append((float(best), float(best + w)))
+        for i in range(max(0, best - w + 1), min(len(scores), best + w)):
+            taken[i] = True
+    return out
+
+
+def yamnet_labels(model_path: Path) -> list[str]:
+    """The class names are stored inside the .tflite file (it is also a zip)."""
+    with zipfile.ZipFile(model_path) as z:
+        return z.read("yamnet_label_list.txt").decode("utf-8").splitlines()
+
+
+def audio_events(audio: np.ndarray, model_path: Path, groups: dict[str, list[str]], sr: int = 16000) -> dict[str, list[float]]:
+    """YAMNet (OpenVINO, CPU) every 0.5 s on 0.975 s windows -> per second: max probability per group."""
+    import openvino as ov
+
+    labels = yamnet_labels(model_path)
+    idx = {name: [labels.index(c) for c in classes if c in labels] for name, classes in groups.items()}
+    model = ov.Core().compile_model(str(model_path), "CPU")
+    win, hop = 15600, sr // 2
+    n_s = max(1, math.ceil(len(audio) / sr))
+    out = {name: [0.0] * n_s for name in groups}
+    padded = np.concatenate([audio.astype(np.float32), np.zeros(win, dtype=np.float32)])
+    for start in range(0, len(audio), hop):
+        probs = next(iter(model([padded[start:start + win]]).values())).ravel()
+        for second in {start // sr, min(n_s - 1, (start + win // 2) // sr)}:
+            for name, ids in idx.items():
+                if ids:
+                    out[name][second] = max(out[name][second], float(probs[ids].max()))
+    return {k: [round(v, 3) for v in vals] for k, vals in out.items()}
+
+
+def run(job, pipeline: dict) -> dict:
+    cfg = pipeline["signals"]
+    probe = job.load_model("probe.json", ProbeInfo)
+    series: dict[str, list[float]] = {}
+    warnings: list[str] = []
+    if cfg["use_heatmap"] and probe.heatmap:
+        series["heat"] = heat_per_second(probe.heatmap, probe.duration_s, cfg["heat_ignore_first_s"])
+    if cfg.get("audio_events"):
+        model_path = ROOT / cfg["event_model"]
+        if model_path.exists():
+            from .audio import load_wav_16k
+
+            series.update(audio_events(load_wav_16k(job.path("audio.wav")), model_path, cfg["event_classes"]))
+        else:
+            warnings.append(f"sound event model missing ({model_path}), laughter/applause not detected")
+    job.save_model("signals.json", Signals(series=series))
+    return {"outputs": ["signals.json"], "device": "CPU", "warnings": warnings}

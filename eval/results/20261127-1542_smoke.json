@@ -1,0 +1,126 @@
+{
+ "summary": {
+  "label": "smoke",
+  "profile": "balanced",
+  "prompt": "select_v3",
+  "select_only": true,
+  "use_heatmap": true,
+  "videos": 1,
+  "scored": 1,
+  "failed": 0,
+  "mean_norm": 0.727,
+  "mean_hit_rate": 0.667,
+  "random_norm": 0.44,
+  "random_hit_rate": 0.365
+ },
+ "videos": [
+  {
+   "id": "XgPve71Wev8",
+   "kind": "interview",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 17.15,
+     "end": 38.36,
+     "title": "Journalist: Vernünftige Fragen oder abbrechen?",
+     "score": 90,
+     "heat": 0.545,
+     "norm": 0.775,
+     "lift": 1.729,
+     "hit": false
+    },
+    {
+     "start": 113.93,
+     "end": 138.72,
+     "title": "Klopp: Kopf hoch oder klopp hoch?",
+     "score": 100,
+     "heat": 0.689,
+     "norm": 0.981,
+     "lift": 2.188,
+     "hit": true
+    },
+    {
+     "start": 167.61,
+     "end": 209.74,
+     "title": "Schlimmste Frage meines Lebens",
+     "score": 75,
+     "heat": 0.292,
+     "norm": 0.416,
+     "lift": 0.927,
+     "hit": false
+    },
+    {
+     "start": 316.255,
+     "end": 359.845,
+     "title": "Klopp: Auf doofe Fragen doof antworten",
+     "score": 100,
+     "heat": 0.597,
+     "norm": 0.85,
+     "lift": 1.896,
+     "hit": true
+    },
+    {
+     "start": 366.095,
+     "end": 408.465,
+     "title": "Olli, super heute, wir zwei. Das ist klar. Wir sind auch in der Brüche. Wir a...",
+     "score": 73,
+     "heat": 0.547,
+     "norm": 0.779,
+     "lift": 1.738,
+     "hit": true
+    },
+    {
+     "start": 426.875,
+     "end": 452.245,
+     "title": "Klopp: 90 Minuten Zeit für vernünftige Fragen",
+     "score": 81,
+     "heat": 0.393,
+     "norm": 0.559,
+     "lift": 1.246,
+     "hit": true
+    }
+   ],
+   "norm": 0.727,
+   "hit_rate": 0.667,
+   "random_norm": 0.44,
+   "random_hit": 0.365,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.19,
+    "probe": 0.04,
+    "audio": 0.79,
+    "transcribe": 25.27,
+    "select": 119.45,
+    "boundaries": 0.01,
+    "track:c01": 2.61,
+    "subs:c01": 13.61,
+    "reframe:c01": 0.02,
+    "captions:c01": 0.0,
+    "render:c01:9x16": 2.83,
+    "track:c02": 2.44,
+    "subs:c02": 15.8,
+    "reframe:c02": 0.0,
+    "captions:c02": 0.0,
+    "render:c02:9x16": 2.8,
+    "track:c03": 4.28,
+    "subs:c03": 17.48,
+    "reframe:c03": 0.0,
+    "captions:c03": 0.0,
+    "render:c03:9x16": 3.89,
+    "track:c04": 2.23,
+    "subs:c04": 15.97,
+    "reframe:c04": 0.0,
+    "captions:c04": 0.02,
+    "render:c04:9x16": 2.65,
+    "track:c05": 5.16,
+    "subs:c05": 9.01,
+    "reframe:c05": 0.0,
+    "captions:c05": 0.0,
+    "render:c05:9x16": 4.83,
+    "export": 0.47,
+    "signals": 0.0
+   },
+   "wall_s": 119.5
+  }
+ ]
+}

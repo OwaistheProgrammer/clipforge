@@ -72,8 +72,215 @@ id = "uGyYCWpjO4o"
 kind = "talk"
 lang = "gsw"
 
+# added 2026-11-27 by eval/find_candidates.py (audio only is enough for select-only evaluation)
+
+[[video]]
+id = "v3I0YsfMJS8"
+kind = "podcast"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "PGCa1WlXy5k"
+kind = "podcast"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "CSMnWfDM1dM"
+kind = "podcast"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "SwpW4rEzNGM"
+kind = "comedy"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "C1B8nAkYwCg"
+kind = "stream"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "HoXYK9FMj7w"
+kind = "stream"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "RjDtF-Y1Nfk"
+kind = "stream"
+lang = "de"
+audio_only = true
+
+[[video]]
+id = "6qRiWo824Ao"
+kind = "stream"
+lang = "de"
+audio_only = true
+
+[[video]]
+id = "UrhZNySB4fE"
+kind = "stream"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "p0oi_Qc0iBA"
+kind = "stream"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "XdnzigxX6jQ"
+kind = "street_interview"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "FQhIPchN-AQ"
+kind = "street_interview"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "Hkl-IEeo780"
+kind = "interview"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "Y7DHETFVO9k"
+kind = "interview"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "lamVfKaWAbM"
+kind = "debate"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "n-X0YD0tYTw"
+kind = "debate"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "tbnzAVRZ9Xc"
+kind = "talk"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "i8D9gZSTtqI"
+kind = "talk"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "piycfL5aBcs"
+kind = "podcast"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "-LKe0aAL1Oo"
+kind = "podcast"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "d1nIWPQ9yek"
+kind = "podcast"
+lang = "de"
+audio_only = true
+
+[[video]]
+id = "jywSTN9lutM"
+kind = "comedy"
+lang = "de"
+audio_only = true
+
+[[video]]
+id = "BS8T4XVkvto"
+kind = "comedy"
+lang = "de"
+audio_only = true
+
+[[video]]
+id = "QsRikPxhESc"
+kind = "stream"
+lang = "de"
+audio_only = true
+
+[[video]]
+id = "chYJe3NVbUc"
+kind = "stream"
+lang = "de"
+audio_only = true
+
+[[video]]
+id = "wGkbB3yeWeg"
+kind = "reaction"
+lang = "de"
+audio_only = true
+
+[[video]]
+id = "ZGaCgUwID8M"
+kind = "reaction"
+lang = "de"
+audio_only = true
+
+[[video]]
+id = "QuAXRET24q4"
+kind = "comedy"
+lang = "gsw"
+audio_only = true
+
+[[video]]
+id = "mHP2J_7n4WA"
+kind = "comedy"
+lang = "gsw"
+audio_only = true
+
+[[video]]
+id = "pzBi1nwDn8U"
+kind = "challenge"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "TDv56whosPQ"
+kind = "challenge"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "KAWvDsghyc8"
+kind = "tv_show"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "eNrfnHpvPhg"
+kind = "press"
+lang = "en"
+audio_only = true
+
+[[video]]
+id = "oz-Y1Xzx5iQ"
+kind = "documentary"
+lang = "en"
+audio_only = true
+
 [settings]
 # rule (user, 2026-11-27): golden set videos must be at most 45 minutes long
+max_minutes = 45
 max_height = 720           # download size for new golden videos
 ignore_first_s = 30        # YouTube heatmaps often spike at the very start; ignore it
 top_share = 0.10           # a clip "hits" when it overlaps the top 10% heatmap segments

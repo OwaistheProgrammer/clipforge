@@ -28,6 +28,21 @@ def existing_copy(vid: str) -> Path | None:
     return None
 
 
+def download_audio(url: str, target_dir: Path, vid: str) -> tuple[Path, dict]:
+    """Audio only (enough for select-only evaluation, about 10x smaller than video)."""
+    import yt_dlp
+
+    opts = {"format": "ba[ext=m4a]/ba", "outtmpl": str(target_dir / f"{vid}.%(ext)s"), "noplaylist": True,
+            "quiet": True, "no_warnings": True, "noprogress": True, "socket_timeout": 30, "retries": 10,
+            "fragment_retries": 10}
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=True)
+        path = Path(ydl.prepare_filename(info))
+    meta = {"id": vid, "title": info.get("title"), "duration": info.get("duration"),
+            "heatmap": info.get("heatmap") or []}
+    return path, meta
+
+
 def main() -> None:
     import argparse
 
@@ -46,6 +61,20 @@ def main() -> None:
             continue
         url = f"https://www.youtube.com/watch?v={vid}"
         local = existing_copy(vid)
+        if v.get("audio_only") and not local:
+            try:
+                path, meta = download_audio(url, GOLDEN_DIR, vid)
+            except Exception as e:  # noqa: BLE001 - one missing video must not stop the others
+                print(f"{vid}: FAILED {str(e)[:200]}", flush=True)
+                continue
+            max_s = cfg["settings"].get("max_minutes", 45) * 60
+            if (meta.get("duration") or 0) > max_s:
+                print(f"{vid}: longer than the golden-set limit, remove it from golden.toml", flush=True)
+            meta["file"] = str(path)
+            meta_path.write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
+            print(f"{vid}: {path.stat().st_size / 1e6:.0f} MB audio, heatmap points {len(meta['heatmap'])}, "
+                  f"{meta['title']}", flush=True)
+            continue
         if local:
             # reuse the video file, only fetch metadata (heatmap)
             import yt_dlp

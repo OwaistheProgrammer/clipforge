@@ -1,0 +1,76 @@
+{
+ "summary": {
+  "label": "smoke",
+  "profile": "balanced",
+  "prompt": "select_v3",
+  "select_only": true,
+  "use_heatmap": true,
+  "videos": 1,
+  "scored": 1,
+  "failed": 0,
+  "mean_norm": 0.999,
+  "mean_hit_rate": 1.0,
+  "random_norm": 0.444,
+  "random_hit_rate": 0.407
+ },
+ "videos": [
+  {
+   "id": "XgPve71Wev8",
+   "kind": "interview",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 328.405,
+     "end": 368.145,
+     "title": "Klopp: 'Die Sache ist durch' - Journalist nervt",
+     "score": 98,
+     "heat": 0.701,
+     "norm": 0.999,
+     "lift": 2.227,
+     "hit": true
+    }
+   ],
+   "norm": 0.999,
+   "hit_rate": 1.0,
+   "random_norm": 0.444,
+   "random_hit": 0.407,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.19,
+    "probe": 0.04,
+    "audio": 0.79,
+    "transcribe": 25.27,
+    "select": 130.34,
+    "boundaries": 0.0,
+    "track:c01": 2.61,
+    "subs:c01": 13.61,
+    "reframe:c01": 0.02,
+    "captions:c01": 0.0,
+    "render:c01:9x16": 2.83,
+    "track:c02": 2.44,
+    "subs:c02": 15.8,
+    "reframe:c02": 0.0,
+    "captions:c02": 0.0,
+    "render:c02:9x16": 2.8,
+    "track:c03": 4.28,
+    "subs:c03": 17.48,
+    "reframe:c03": 0.0,
+    "captions:c03": 0.0,
+    "render:c03:9x16": 3.89,
+    "track:c04": 2.23,
+    "subs:c04": 15.97,
+    "reframe:c04": 0.0,
+    "captions:c04": 0.02,
+    "render:c04:9x16": 2.65,
+    "track:c05": 5.16,
+    "subs:c05": 9.01,
+    "reframe:c05": 0.0,
+    "captions:c05": 0.0,
+    "render:c05:9x16": 4.83,
+    "export": 0.47,
+    "signals": 0.0
+   },
+   "wall_s": 130.6
+  }
+ ]
+}

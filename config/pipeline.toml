@@ -28,6 +28,24 @@ chars_per_token = 2.2           # measured 2026-11-27: 23.9k chars = 10.8k token
 timeout_s = 1200
 retries = 1
 
+[signals]                      # hints where the interesting moments are (shown to the LLM, mixed into the score)
+use_heatmap = true             # YouTube "most replayed" heatmap, when the source has one
+heat_ignore_first_s = 30       # the start is always watched most: not a highlight
+hot_share = 0.10               # blocks in the top 10% are marked HOT for the LLM ...
+warm_share = 0.25              # ... and the top 25% WARM
+weight = 0.4                   # final score = LLM score + weight * (signal score - neutral), 0-100
+neutral = 30                   # signal score of a typical clip: above gives a bonus, below a penalty
+fill_peaks = 3                 # add clips around this many top signal peaks that the LLM missed
+fill_llm_score = 60            # LLM score assumed for such added clips
+audio_events = true            # detect laughter, applause, shouting, music (YAMNet on CPU, ~0.5 s per minute)
+event_model = "models/audio/yamnet.tflite"
+
+[signals.event_classes]        # YAMNet class names per signal (see the label list inside the model file)
+laugh = ["Laughter", "Giggle", "Snicker", "Belly laugh", "Chuckle, chortle"]
+applause = ["Clapping", "Cheering", "Applause", "Crowd"]
+shout = ["Shout", "Yell", "Children shouting", "Screaming"]
+music = ["Music"]
+
 [boundaries]
 pad_before_s = 0.15
 pad_after_s = 0.30

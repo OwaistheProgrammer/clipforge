@@ -14,9 +14,9 @@ import httpx
 from pydantic import ValidationError
 
 from ..config import PROMPTS_DIR
-from ..models import Candidate, Candidates, LlmCandidate, LlmSelection, Segment, Transcript
+from ..models import Candidate, Candidates, LlmCandidate, LlmSelection, Segment, Signals, SourceInfo, Transcript
 
-VERSION = "2"
+VERSION = "3"
 
 LlmFn = Callable[[str], str]  # prompt -> raw JSON text
 
@@ -39,9 +39,11 @@ def _mmss(t: float) -> str:
     return f"{int(t // 60):02d}:{int(t % 60):02d}"
 
 
-def format_transcript(segs: list[Segment], compact: bool = False) -> str:
+def format_transcript(segs: list[Segment], compact: bool = False, marks: dict[int, str] | None = None) -> str:
     if compact:  # select_v2+: no clock time, whole seconds (numbers are token-expensive)
-        return "\n".join(f"[{s.id}] ({round(s.end - s.start)}s) {s.text}" for s in segs)
+        marks = marks or {}
+        return "\n".join(f"[{s.id}] ({round(s.end - s.start)}s){' ' + marks[s.id] if s.id in marks else ''} {s.text}"
+                         for s in segs)
     return "\n".join(f"[{s.id}] {_mmss(s.start)} ({s.end - s.start:.1f}s) {s.text}" for s in segs)
 
 
@@ -98,10 +100,11 @@ def windows(segs: list[Segment], max_chars: int) -> list[list[Segment]]:
 
 
 def build_prompt(template: str, segs: list[Segment], n_clips: int, min_s: float, max_s: float,
-                 language: str | None, reason_language: str, compact: bool = False) -> str:
+                 language: str | None, reason_language: str, compact: bool = False,
+                 marks: dict[int, str] | None = None, title: str = "") -> str:
     return template.format(n_clips=n_clips, max_candidates=n_clips, min_s=int(min_s), max_s=int(max_s),
                            language=language or "same as transcript", reason_language=reason_language,
-                           transcript=format_transcript(segs, compact))
+                           title=title or "unknown", transcript=format_transcript(segs, compact, marks))
 
 
 # --- Ollama -----------------------------------------------------------------
@@ -216,23 +219,81 @@ def heuristic(segs: list[Segment], n: int, min_s: float, max_s: float, taken: li
     return out
 
 
+def no_overlap(cands: list[Candidate]) -> list[Candidate]:
+    """Keep the best-scored candidates that do not overlap each other."""
+    kept: list[Candidate] = []
+    for c in sorted(cands, key=lambda x: x.score, reverse=True):
+        if all(c.end <= k.start or c.start >= k.end for k in kept):
+            kept.append(c)
+    return kept
+
+
+def around(segs: list[Segment], start: float, end: float, min_s: float, max_s: float) -> tuple[int, int] | None:
+    """Sentence-aligned range (segment indexes) covering [start, end], fitted to min_s..max_s."""
+    inside = [i for i, s in enumerate(segs) if s.end > start and s.start < end]
+    if not inside:
+        return None
+    c = LlmCandidate.model_construct(start_seg=segs[inside[0]].id, end_seg=segs[inside[-1]].id)
+    return fit_length(c, segs, min_s, max_s)
+
+
+def apply_signals(picked: list[Candidate], segs: list[Segment], series: list[float], cfg: dict,
+                  min_s: float, max_s: float) -> tuple[list[Candidate], int]:
+    """Mix the signal into the scores and add clips around strong peaks the LLM missed.
+
+    Returns the candidates and how many were added."""
+    from .signals import peaks, signal_score
+
+    def mix(llm: float, sig: int) -> int:
+        return int(round(min(100.0, max(0.0, llm + cfg["weight"] * (sig - cfg["neutral"])))))
+
+    out = []
+    for c in picked:
+        sig = signal_score(series, c.start, c.end)
+        llm = c.score if c.llm_score is None else c.llm_score
+        out.append(c.model_copy(update={"llm_score": llm, "signal_score": sig, "score": mix(llm, sig)}))
+    added = 0
+    for ps, pe in peaks(series, int((min_s + max_s) / 2), cfg["fill_peaks"]):
+        if any(c.start < pe and c.end > ps for c in out):
+            continue  # the LLM already has a clip there
+        r = around(segs, ps, pe, min_s, max_s)
+        if r is None:
+            continue
+        a, b = r
+        start, end = segs[a].start, min(segs[b].end, segs[a].start + max_s)
+        sig = signal_score(series, start, end)
+        text = " ".join(s.text for s in segs[a:b + 1])
+        out.append(Candidate(id="", start_seg=segs[a].id, end_seg=segs[b].id, title=text[:77] + ("..." if len(text) > 77 else ""),
+                             reason="Zuschauer haben diese Stelle besonders oft angesehen (YouTube-Heatmap).",
+                             score=mix(cfg["fill_llm_score"], sig), start=start, end=end,
+                             llm_score=None, signal_score=sig))
+        added += 1
+    return no_overlap(out), added
+
+
 def select(transcript: Transcript, llm_fn: LlmFn | None, n_clips: int, min_s: float, max_s: float,
            template: str, reason_language: str, max_chars: int, retries: int, log=print,
-           block_s: float = 0.0, min_fill: int = 1) -> tuple[list[Candidate], list[str], bool]:
+           block_s: float = 0.0, min_fill: int = 1, signals: Signals | None = None,
+           sig_cfg: dict | None = None, title: str = "") -> tuple[list[Candidate], list[str], bool]:
     """n_clips = most moments the LLM may return. The fallback rule only fills up to min_fill."""
     segs = transcript.segments
     warnings: list[str] = []
     picked: list[Candidate] = []
+    heat = (signals.series.get("heat") if signals else None) or []
     if llm_fn is not None:
         # block_s > 0: the LLM sees blocks of a few seconds instead of every short sentence
         units, mapping = make_blocks(segs, block_s) if block_s > 0 else (segs, None)
+        marks = {}
+        if heat and sig_cfg and mapping is not None:
+            from .signals import block_marks
+            marks = block_marks(units, heat, sig_cfg["hot_share"], sig_cfg["warm_share"])
         wins = windows(units, max_chars)
         total = max(units[-1].end - units[0].start, 1.0)
         for wi, win in enumerate(wins):
             share = (win[-1].end - win[0].start) / total
             per_window = n_clips if len(wins) == 1 else max(2, math.ceil(n_clips * share))
             prompt = build_prompt(template, win, per_window, min_s, max_s, transcript.language, reason_language,
-                                  compact=mapping is not None)
+                                  compact=mapping is not None, marks=marks, title=title)
             for attempt in range(retries + 1):
                 try:
                     log(f"          LLM window {wi + 1}/{len(wins)}, try {attempt + 1}")
@@ -246,6 +307,9 @@ def select(transcript: Transcript, llm_fn: LlmFn | None, n_clips: int, min_s: fl
         # overlaps between windows
         picked = resolve(LlmSelection(candidates=[LlmCandidate(**c.model_dump(include=set(LlmCandidate.model_fields)))
                                                   for c in picked]), segs, min_s, max_s)[:n_clips]
+        for c in picked:
+            c.llm_score = c.score
+    # signals are mixed into the scores later (boundaries stage), so weights can change without a new LLM run
     fallback = False
     if len(picked) < min_fill:
         extra = heuristic(segs, min_fill - len(picked), min_s, max_s, picked)
@@ -279,11 +343,13 @@ def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
         except LlmUnavailable as e:
             warnings.append(str(e))
             log(f"  [warn]  {e}")
+    signals = job.load_model("signals.json", Signals) if job.path("signals.json").exists() else None
+    source = job.load_model("source.json", SourceInfo)
     picked, w2, fallback = select(
         transcript, llm_fn, max_moments(transcript, clip_cfg), clip_cfg["min_s"], clip_cfg["max_s"],
         prompt_text(sel_cfg["prompt"]), sel_cfg["reason_language"],
         int(sel_cfg["max_transcript_tokens"] * sel_cfg["chars_per_token"]), sel_cfg["retries"], log,
-        sel_cfg.get("block_s", 0.0), clip_cfg["fallback_clips"])
+        sel_cfg.get("block_s", 0.0), clip_cfg["fallback_clips"], signals, p["signals"], source.title)
     warnings += w2
     job.save_model("candidates.json", Candidates(prompt_version=sel_cfg["prompt"], model=llm["model"],
                                                  fallback_used=fallback, candidates=picked))

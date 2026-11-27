@@ -63,6 +63,7 @@ class ProbeInfo(BaseModel):
     height: int
     fps: float
     has_audio: bool
+    has_video: bool = True
     heatmap: list[HeatPoint] = []
 
 
@@ -112,6 +113,15 @@ class Candidate(LlmCandidate):
     id: str
     start: float   # computed by code from segment ids
     end: float
+    llm_score: int | None = None     # score from the LLM before signals were mixed in (None: added by signals)
+    signal_score: int | None = None  # 0-100 from signals (heatmap, audio events)
+
+
+class Signals(BaseModel):
+    """Per-second hints about where interesting moments are (all optional)."""
+    schema_version: int = SCHEMA_VERSION
+    step_s: float = 1.0
+    series: dict[str, list[float]] = {}   # e.g. "heat": YouTube most-replayed 0-1
 
 
 class Candidates(BaseModel):

@@ -7,8 +7,8 @@ from pathlib import Path
 
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
-from .models import Plan, SourceInfo, SourceRef
-from .stages import audio, boundaries, captions, export, ingest, probe, render, reframe, select, subs, track
+from .models import Plan, ProbeInfo, SourceInfo, SourceRef
+from .stages import audio, boundaries, captions, export, ingest, probe, render, reframe, select, signals, subs, track
 from .stages import transcribe as transcribe_stage
 
 
@@ -17,7 +17,10 @@ def _style_key(name: str) -> str:
 
 
 def run(source: str, settings: Settings, cookies_from_browser: str | None = None,
-        llm_fn: select.LlmFn | None = None, force: bool = False, log=print) -> Path:
+        llm_fn: select.LlmFn | None = None, force: bool = False, log=print,
+        heatmap: list[dict] | None = None, stop_after: str | None = None, title: str | None = None) -> Path:
+    """heatmap: known heatmap for a local file. stop_after="boundaries": only choose clips (no render).
+    Audio-only sources always stop after boundaries."""
     t_start = time.perf_counter()
     p, prof = settings.pipeline, settings.profile
     if ingest.is_url(source):
@@ -38,27 +41,43 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
 
     # ingest: for files the key includes size+mtime, for URLs the URL itself
     ing_key = file_key(Path(ref.value)) if ref.kind == "file" else ref.value
-    stage("ingest", ingest.VERSION, make_cache_key("ingest", ingest.VERSION, src=ing_key),
+    stage("ingest", ingest.VERSION, make_cache_key("ingest", ingest.VERSION, src=ing_key, heat=heatmap or [],
+                                                   title=title),
           lambda: ingest.run(job, source, settings.devices["render"]["encoders"], cookies_from_browser,
-                             settings.data_dir / "downloads"))
+                             settings.data_dir / "downloads", heatmap, title))
     video = Path(job.load_model("source.json", SourceInfo).path)
     vkey = file_key(video)
 
-    stage("probe", probe.VERSION, make_cache_key("probe", probe.VERSION, video=vkey), lambda: probe.run(job))
+    stage("probe", probe.VERSION, make_cache_key("probe", probe.VERSION, video=vkey,
+                                                 heat=json_key(job.path("heatmap.json"))), lambda: probe.run(job))
     stage("audio", audio.VERSION, make_cache_key("audio", audio.VERSION, video=vkey), lambda: audio.run(job))
     stage("transcribe", transcribe_stage.VERSION,
           make_cache_key("transcribe", transcribe_stage.VERSION, audio=file_key(job.path("audio.wav")),
                          cfg=prof["transcribe"], seg=p["segments"], tr=p["transcribe"]),
           lambda: transcribe_stage.run(job, prof, settings.devices, p, log))
+    stage("signals", signals.VERSION,
+          make_cache_key("signals", signals.VERSION, probe=json_key(job.path("probe.json")),
+                         audio=file_key(job.path("audio.wav")),
+                         cfg={k: p["signals"][k] for k in ("use_heatmap", "heat_ignore_first_s", "audio_events",
+                                                           "event_model", "event_classes")}),
+          lambda: signals.run(job, p))
     stage("select", select.VERSION,
           make_cache_key("select", select.VERSION, transcript=json_key(job.path("transcript.json")),
                          llm=prof["llm"], prompt=select.prompt_hash(p["select"]["prompt"]),
-                         cfg=p["select"], clips=p["clips"], mocked=llm_fn is not None),
+                         cfg=p["select"], clips=p["clips"],
+                         marks={k: p["signals"][k] for k in ("use_heatmap", "hot_share", "warm_share")},
+                         heat=json_key(job.path("probe.json")), heat_skip=p["signals"]["heat_ignore_first_s"],
+                         source=json_key(job.path("source.json")), mocked=llm_fn is not None),
           lambda: select.run(job, settings, llm_fn, log))
     stage("boundaries", boundaries.VERSION,
           make_cache_key("boundaries", boundaries.VERSION, cands=json_key(job.path("candidates.json")),
+                         sig=json_key(job.path("signals.json")), sig_cfg=p["signals"],
                          cfg=p["boundaries"], clips=p["clips"]),
           lambda: boundaries.run(job, p))
+
+    if stop_after == "boundaries" or not job.load_model("probe.json", ProbeInfo).has_video:
+        log(f"Auswahl fertig in {time.perf_counter() - t_start:.0f}s (ohne Rendern) -> {job.path('plan.json')}")
+        return job.dir
 
     plan = job.load_model("plan.json", Plan)
     fonts_dir = captions.ensure_job_fonts(job, p["output"]["style"])

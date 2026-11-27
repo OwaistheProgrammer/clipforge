@@ -8,7 +8,7 @@ from pathlib import Path
 from .. import tools
 from ..models import HeatPoint, ProbeInfo, SourceInfo
 
-VERSION = "1"
+VERSION = "2"
 
 
 def _rate(x: str) -> float:
@@ -19,9 +19,13 @@ def _rate(x: str) -> float:
 def probe_file(path: Path) -> ProbeInfo:
     data = tools.ffprobe_json(path)
     streams = data.get("streams", [])
-    v = next((s for s in streams if s.get("codec_type") == "video"), None)
+    v = next((s for s in streams if s.get("codec_type") == "video" and
+              not (s.get("disposition") or {}).get("attached_pic")), None)
+    has_audio = any(s.get("codec_type") == "audio" for s in streams)
     if v is None:
-        raise RuntimeError(f"no video stream in {path}")
+        # audio only (e.g. golden-set audio): transcript and selection work, rendering does not
+        duration = float(data.get("format", {}).get("duration") or 0)
+        return ProbeInfo(duration_s=duration, width=0, height=0, fps=0.0, has_audio=has_audio, has_video=False)
     w, h = int(v["width"]), int(v["height"])
     # Respect rotation metadata (phone videos): swap width/height for 90/270 degrees.
     rot = 0

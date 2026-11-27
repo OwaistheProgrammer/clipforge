@@ -84,7 +84,15 @@ def to_cfr(src: Path, dst: Path, rate: str, encoder: str) -> None:
     tools.ffmpeg(["-i", str(src), "-fps_mode", "cfr", "-r", rate, *venc, "-c:a", "copy", str(dst)])
 
 
-def run(job, original: str, encoders: list[str], cookies_from_browser: str | None, downloads_dir: Path) -> dict:
+def heat_points(raw: list[dict]) -> list[HeatPoint]:
+    """yt-dlp heatmap (start_time/end_time) or our own format (start/end) -> HeatPoints."""
+    return [HeatPoint(start=h.get("start_time", h.get("start")), end=h.get("end_time", h.get("end")),
+                      value=h["value"]) for h in raw if "value" in h]
+
+
+def run(job, original: str, encoders: list[str], cookies_from_browser: str | None, downloads_dir: Path,
+        heatmap: list[dict] | None = None, title: str | None = None) -> dict:
+    """heatmap/title: known metadata for a local file (e.g. the golden set); URLs bring their own."""
     warnings: list[str] = []
     meta: dict = {}
     if is_url(original):
@@ -104,9 +112,8 @@ def run(job, original: str, encoders: list[str], cookies_from_browser: str | Non
         path, converted = dst, True
 
     info = SourceInfo(path=str(path), original=original, video_id=meta.get("id"),
-                      title=meta.get("title") or Path(original).stem, converted_to_cfr=converted)
+                      title=meta.get("title") or title or Path(original).stem, converted_to_cfr=converted)
     job.save_model("source.json", info)
-    heat = [HeatPoint(start=h["start_time"], end=h["end_time"], value=h["value"])
-            for h in meta.get("heatmap", []) if "start_time" in h]
+    heat = heat_points(meta.get("heatmap") or heatmap or [])
     job.path("heatmap.json").write_text(json.dumps([h.model_dump() for h in heat]), encoding="utf-8")
     return {"outputs": ["source.json", "heatmap.json"], "warnings": warnings}

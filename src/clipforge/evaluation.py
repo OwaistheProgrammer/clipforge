@@ -72,6 +72,24 @@ def score_clips(clips: list[tuple[float, float]], heat: list[Heat], top_share: f
     return out
 
 
+def random_expectation(heat: list[Heat], durations: list[float], top_share: float, oracle_window_s: float,
+                       n: int = 400, seed: int = 0) -> tuple[float, float] | None:
+    """Mean norm and hit rate of random clips with the same lengths (the bar to beat)."""
+    import random
+
+    if not heat or not durations:
+        return None
+    rng = random.Random(seed)
+    lo, hi = heat[0].start, heat[-1].end
+    clips = []
+    for i in range(n):
+        d = durations[i % len(durations)]
+        s = rng.uniform(lo, max(lo, hi - d))
+        clips.append((s, s + d))
+    sc = score_clips(clips, heat, top_share, oracle_window_s)
+    return sum(c.norm for c in sc) / len(sc), sum(c.hit for c in sc) / len(sc)
+
+
 def recall_good(clips: list[tuple[float, float]], good: list[tuple[float, float]]) -> float | None:
     """Share of user-rated good moments that at least one clip overlaps (None if no ratings)."""
     if not good:
