@@ -17,6 +17,7 @@ max_unit_s = 15                # units longer than this are split at the next wo
 [transcribe]
 chunk_minutes = 5              # OpenVINO: audio is cut at quiet points into chunks of about this length
 cut_search_s = 15              # search window around the chunk border for the quietest point
+fallback_model = "large-v3-turbo"  # faster-whisper (CPU) model for chunks where OpenVINO crashes
 
 [select]
 prompt = "select_v2"           # prompts/<name>.md

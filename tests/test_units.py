@@ -189,3 +189,14 @@ def test_srt_time_format():
 def test_cache_key_changes_with_params():
     assert make_cache_key("x", "1", a=1) != make_cache_key("x", "1", a=2)
     assert make_cache_key("x", "1", a=1) == make_cache_key("x", "1", a=1)
+
+
+def test_worker_output_finds_crashed_chunk():
+    from clipforge.stages.transcribe import chunk_words, read_worker_output
+
+    lines = ['{"start": 0}', '{"done": 0, "language": "en", "words": [["Hi", 0.5, 0.9]]}', '{"start": 1}']
+    done, lang, running = read_worker_output(lines)
+    assert done == {0: [["Hi", 0.5, 0.9]]} and lang == "en" and running == 1
+    done[1] = [["Bye", 1.0, 1.5, 0.9]]  # filled by the fallback engine
+    raw = chunk_words(done, {0: 0, 1: 16000 * 60})
+    assert raw[0] == ("Hi", 0.5, 0.9, None) and raw[1] == ("Bye", 61.0, 61.5, 0.9)

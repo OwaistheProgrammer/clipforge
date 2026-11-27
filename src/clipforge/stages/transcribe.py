@@ -7,6 +7,10 @@ Language is auto-detected; subtitles stay in the spoken language.
 from __future__ import annotations
 
 import gc
+import json
+import subprocess
+import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -72,55 +76,92 @@ def quiet_cuts(audio: np.ndarray, chunk_s: float, search_s: float) -> list[int]:
     return cuts
 
 
-def _lang_code(token: str | None) -> str | None:
-    if not token:
-        return None
-    return token.strip("<|>") or None
+def read_worker_output(lines: list[str]) -> tuple[dict[int, list], str | None, int | None]:
+    """Parse the worker's JSON lines -> (words per finished chunk, language, chunk that was running last)."""
+    done: dict[int, list] = {}
+    language, running = None, None
+    for line in lines:
+        if not line.strip():
+            continue
+        rec = json.loads(line)
+        if "start" in rec:
+            running = rec["start"]
+        else:
+            done[rec["done"]] = rec["words"]
+            language = language or rec.get("language")
+            running = None
+    return done, language, running
 
 
 def transcribe_openvino(audio: np.ndarray, model: str, device: str, chunk_s: float, search_s: float,
-                        log=print) -> tuple[list[Word], str | None]:
-    import openvino_genai as ov_genai
+                        log=print) -> tuple[dict[int, list], str | None, list[tuple[int, int, int]]]:
+    """Run OpenVINO Whisper in a worker process. Returns (raw words per chunk, language, crashed chunks).
 
+    Raises when the worker fails before any chunk starts (e.g. the device does not work)."""
     model_dir = MODELS_DIR / "ov" / model
     if not model_dir.exists():
         raise FileNotFoundError(f"OpenVINO model missing: {model_dir}")
-    pipe = ov_genai.WhisperPipeline(str(model_dir), device, word_timestamps=True)
-    raw: list[tuple[str, float, float, float | None]] = []
-    language: str | None = None
     cuts = quiet_cuts(audio, chunk_s, search_s)
-    try:
-        for i in range(len(cuts) - 1):
-            a, b = cuts[i], cuts[i + 1]
-            offset = a / SR
-            kwargs = dict(return_timestamps=True, word_timestamps=True, task="transcribe")
-            if language:
-                kwargs["language"] = f"<|{language}|>"
-            res = pipe.generate(audio[a:b].tolist(), **kwargs)
-            if language is None:
-                language = _lang_code(getattr(res, "language", None))
-            for w in res.words or []:
-                raw.append((w.word, offset + w.start_ts, offset + w.end_ts, None))
-            log(f"          chunk {i + 1}/{len(cuts) - 1} ({b / SR / 60:.1f} min)")
-    finally:
-        del pipe
-        gc.collect()
-    return _clean_words(raw), language
+    pending = [(i, cuts[i], cuts[i + 1]) for i in range(len(cuts) - 1)]
+    total = len(pending)
+    results: dict[int, list] = {}
+    crashed: list[tuple[int, int, int]] = []
+    language: str | None = None
+    worker = Path(__file__).with_name("ov_worker.py")
+    with tempfile.TemporaryDirectory(prefix="clipforge_ov_") as td:
+        np.save(Path(td) / "audio.npy", audio.astype(np.float32))
+        while pending:
+            out = Path(td) / "out.jsonl"
+            out.unlink(missing_ok=True)
+            args = {"audio": str(Path(td) / "audio.npy"), "model_dir": str(model_dir), "device": device,
+                    "language": language, "out": str(out), "chunks": pending}
+            proc = subprocess.run([sys.executable, str(worker), json.dumps(args)], capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
+            done, lang, running = read_worker_output(out.read_text(encoding="utf-8").splitlines()
+                                                     if out.exists() else [])
+            language = language or lang
+            for i in sorted(done):
+                results[i] = done[i]
+                log(f"          chunk {i + 1}/{total} ({cuts[i + 1] / SR / 60:.1f} min)")
+            pending = [c for c in pending if c[0] not in done]
+            if proc.returncode == 0:
+                break
+            if running is None:
+                raise RuntimeError(f"OpenVINO worker exit {proc.returncode}: {proc.stderr.strip()[-300:]}")
+            bad = next(c for c in pending if c[0] == running)
+            crashed.append(bad)
+            pending.remove(bad)
+            log(f"          chunk {running + 1}/{total} crashed in OpenVINO (exit {proc.returncode}), "
+                "will use faster-whisper for it")
+    return results, language, crashed
 
 
-def transcribe_faster_whisper(audio: np.ndarray, model: str, compute_type: str = "int8",
-                              beam_size: int = 5, vad_filter: bool = True) -> tuple[list[Word], str | None]:
+def chunk_words(results: dict[int, list], cuts: dict[int, int]) -> list[tuple[str, float, float, float | None]]:
+    """Chunk-relative words -> source-time raw words, in chunk order."""
+    raw = []
+    for i in sorted(results):
+        off = cuts[i] / SR
+        raw += [(w[0], off + w[1], off + w[2], w[3] if len(w) > 3 else None) for w in results[i]]
+    return raw
+
+
+def faster_whisper_raw(parts: list[np.ndarray], model: str, compute_type: str = "int8", beam_size: int = 5,
+                       vad_filter: bool = True, language: str | None = None) -> tuple[list[list], str | None]:
+    """Transcribe audio parts with faster-whisper (CPU), loading the model once. Times are part-relative."""
     from faster_whisper import WhisperModel
 
     wm = WhisperModel(model, device="cpu", compute_type=compute_type)
+    out, lang = [], language
     try:
-        segments, info = wm.transcribe(audio, beam_size=beam_size, vad_filter=vad_filter,
-                                       word_timestamps=True, task="transcribe")
-        raw = [(w.word, w.start, w.end, w.probability) for seg in segments for w in (seg.words or [])]
+        for part in parts:
+            segments, info = wm.transcribe(part, beam_size=beam_size, vad_filter=vad_filter, language=lang,
+                                           word_timestamps=True, task="transcribe")
+            out.append([[w.word, w.start, w.end, w.probability] for seg in segments for w in (seg.words or [])])
+            lang = lang or info.language
     finally:
         del wm
         gc.collect()
-    return _clean_words(raw), info.language
+    return out, lang
 
 
 def run(job, profile: dict, devices: dict, pipeline: dict, log=print) -> dict:
@@ -133,23 +174,35 @@ def run(job, profile: dict, devices: dict, pipeline: dict, log=print) -> dict:
     language = None
     engine, model, device = cfg["engine"], cfg["model"], cfg.get("device", "CPU")
 
+    fw_model = tr_cfg.get("fallback_model", "large-v3-turbo")
+    fw_args = dict(compute_type=cfg.get("compute_type", "int8"), beam_size=cfg.get("beam_size", 5),
+                   vad_filter=cfg.get("vad_filter", True))
     if engine == "openvino":
         order = [device] + [d for d in devices["stages"]["transcribe"] if d != device]
         for dev in order:
             try:
-                words, language = transcribe_openvino(audio, model, dev, tr_cfg["chunk_minutes"] * 60,
-                                                      tr_cfg["cut_search_s"], log)
-                device = dev
-                break
+                results, language, crashed = transcribe_openvino(audio, model, dev, tr_cfg["chunk_minutes"] * 60,
+                                                                 tr_cfg["cut_search_s"], log)
             except Exception as e:  # noqa: BLE001 - any engine error means: try the next device
                 warnings.append(f"openvino on {dev} failed: {str(e)[:200]}")
+                continue
+            if crashed:
+                fw, language = faster_whisper_raw([audio[a:b] for _, a, b in crashed], fw_model,
+                                                  language=language, **fw_args)
+                for (i, _, _), part in zip(crashed, fw):
+                    results[i] = part
+                warnings.append(f"OpenVINO crashed on {len(crashed)} chunk(s), used faster-whisper {fw_model} for them")
+            cuts = quiet_cuts(audio, tr_cfg["chunk_minutes"] * 60, tr_cfg["cut_search_s"])
+            words = _clean_words(chunk_words(results, dict(enumerate(cuts))))
+            device = dev
+            break
         if words is None:
-            engine, model, device = "faster-whisper", "large-v3-turbo", "CPU"
-            warnings.append("falling back to faster-whisper large-v3-turbo on CPU")
+            engine, model, device = "faster-whisper", fw_model, "CPU"
+            warnings.append(f"falling back to faster-whisper {fw_model} on CPU")
 
     if words is None:
-        words, language = transcribe_faster_whisper(
-            audio, model, cfg.get("compute_type", "int8"), cfg.get("beam_size", 5), cfg.get("vad_filter", True))
+        fw, language = faster_whisper_raw([audio], model, **fw_args)
+        words = _clean_words([tuple(w) for w in fw[0]])
         device = "CPU"
 
     if not words:

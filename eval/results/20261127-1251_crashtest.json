@@ -1,0 +1,111 @@
+{
+ "summary": {
+  "label": "crashtest",
+  "profile": "balanced",
+  "videos": 1,
+  "failed": 0,
+  "mean_norm": 0.419,
+  "mean_hit_rate": 0.2
+ },
+ "videos": [
+  {
+   "id": "_eIhU898UMo",
+   "kind": "comedy",
+   "lang": "en",
+   "detected_lang": "en",
+   "clips": [
+    {
+     "start": 24.79,
+     "end": 46.4,
+     "title": "Husbands are the white crayon",
+     "llm_score": 92,
+     "heat": 0.428,
+     "norm": 0.738,
+     "lift": 1.585,
+     "hit": true
+    },
+    {
+     "start": 154.41,
+     "end": 185.54,
+     "title": "Die riesige Tochter im Flughafen",
+     "llm_score": 88,
+     "heat": 0.249,
+     "norm": 0.43,
+     "lift": 0.924,
+     "hit": false
+    },
+    {
+     "start": 376.875,
+     "end": 414.785,
+     "title": "Scheidung wie Crack",
+     "llm_score": 85,
+     "heat": 0.157,
+     "norm": 0.27,
+     "lift": 0.581,
+     "hit": false
+    },
+    {
+     "start": 443.015,
+     "end": 468.045,
+     "title": "Warum Frauen sich scheiden lassen",
+     "llm_score": 78,
+     "heat": 0.202,
+     "norm": 0.349,
+     "lift": 0.749,
+     "hit": false
+    },
+    {
+     "start": 547.875,
+     "end": 578.445,
+     "title": "Love Bomber sind ein Traum",
+     "llm_score": 75,
+     "heat": 0.178,
+     "norm": 0.307,
+     "lift": 0.66,
+     "hit": false
+    }
+   ],
+   "norm": 0.419,
+   "hit_rate": 0.2,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.05,
+    "probe": 0.04,
+    "audio": 1.33,
+    "transcribe": 68.08,
+    "select": 141.64,
+    "boundaries": 0.01,
+    "track:c01": 2.9,
+    "subs:c01": 10.27,
+    "reframe:c01": 0.13,
+    "captions:c01": 0.0,
+    "render:c01:9x16": 3.2,
+    "track:c02": 3.66,
+    "subs:c02": 6.92,
+    "reframe:c02": 0.14,
+    "captions:c02": 0.0,
+    "render:c02:9x16": 3.39,
+    "track:c03": 4.47,
+    "subs:c03": 7.08,
+    "reframe:c03": 0.0,
+    "captions:c03": 0.07,
+    "render:c03:9x16": 3.7,
+    "track:c04": 2.97,
+    "subs:c04": 8.0,
+    "reframe:c04": 0.0,
+    "captions:c04": 0.06,
+    "render:c04:9x16": 2.78,
+    "track:c05": 3.56,
+    "subs:c05": 9.79,
+    "reframe:c05": 0.0,
+    "captions:c05": 0.07,
+    "render:c05:9x16": 3.22,
+    "export": 0.54
+   },
+   "wall_s": 0.6,
+   "warnings": [
+    "OpenVINO crashed on 1 chunk(s), used faster-whisper large-v3-turbo for them"
+   ]
+  }
+ ]
+}

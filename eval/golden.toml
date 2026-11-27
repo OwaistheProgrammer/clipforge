@@ -73,6 +73,7 @@ kind = "talk"
 lang = "gsw"
 
 [settings]
+# rule (user, 2026-11-27): golden set videos must be at most 45 minutes long
 max_height = 720           # download size for new golden videos
 ignore_first_s = 30        # YouTube heatmaps often spike at the very start; ignore it
 top_share = 0.10           # a clip "hits" when it overlaps the top 10% heatmap segments
