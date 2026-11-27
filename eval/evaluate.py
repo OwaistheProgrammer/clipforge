@@ -46,6 +46,8 @@ def main() -> None:
     ap.add_argument("--select-only", action="store_true", help="stop after choosing clips (no rendering)")
     ap.add_argument("--use-heatmap", action="store_true", help="give the pipeline the YouTube heatmap")
     ap.add_argument("--prompt", default=None, help="select prompt name, e.g. select_v3")
+    ap.add_argument("--set", nargs="*", default=[], metavar="KEY=VALUE",
+                    help="override config/pipeline.toml, e.g. signals.weights.laugh=1.0")
     args = ap.parse_args()
 
     cfg = tomllib.loads((ROOT / "eval" / "golden.toml").read_text(encoding="utf-8"))
@@ -53,6 +55,13 @@ def main() -> None:
     settings = load_settings(args.profile, ROOT / "data" / "eval")
     if args.prompt:
         settings.pipeline["select"]["prompt"] = args.prompt
+    for item in args.set:
+        key, value = item.split("=", 1)
+        *path, last = key.split(".")
+        node = settings.pipeline
+        for part in path:
+            node = node[part]
+        node[last] = tomllib.loads(f"v = {value}")["v"]
     rows = []
     for v in cfg["video"]:
         vid = v["id"]
@@ -97,7 +106,7 @@ def main() -> None:
     scored = [r for r in rows if r.get("norm") is not None]
     summary = {
         "label": args.label, "profile": settings.profile_name, "prompt": settings.pipeline["select"]["prompt"],
-        "select_only": args.select_only, "use_heatmap": args.use_heatmap,
+        "select_only": args.select_only, "use_heatmap": args.use_heatmap, "overrides": args.set,
         "videos": len(rows), "scored": len(scored), "failed": sum(1 for r in rows if "error" in r),
         "mean_norm": mean([r["norm"] for r in scored]),
         "mean_hit_rate": mean([r["hit_rate"] for r in scored]),

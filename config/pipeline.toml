@@ -40,6 +40,16 @@ fill_llm_score = 60            # LLM score assumed for such added clips
 audio_events = true            # detect laughter, applause, shouting, music (YAMNet on CPU, ~0.5 s per minute)
 event_model = "models/audio/yamnet.tflite"
 
+weight_no_heat = 1.2           # weight used when there is no heatmap (only sound events), best in eval 2026-11-27
+events_with_heat = false       # false: with a heatmap only the heatmap counts (it is much stronger than sound)
+
+[signals.weights]              # how much each signal counts for the score (0 = only stored, not used)
+heat = 1.0
+laugh = 1.0                    # laughter: +0.05 norm over v2 alone on 44 videos (eval 2026-11-27)
+applause = 0.0
+shout = 0.0
+music = 0.0
+
 [signals.event_classes]        # YAMNet class names per signal (see the label list inside the model file)
 laugh = ["Laughter", "Giggle", "Snicker", "Belly laugh", "Chuckle, chortle"]
 applause = ["Clapping", "Cheering", "Applause", "Crowd"]

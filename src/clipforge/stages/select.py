@@ -238,7 +238,9 @@ def around(segs: list[Segment], start: float, end: float, min_s: float, max_s: f
 
 
 def apply_signals(picked: list[Candidate], segs: list[Segment], series: list[float], cfg: dict,
-                  min_s: float, max_s: float) -> tuple[list[Candidate], int]:
+                  min_s: float, max_s: float,
+                  reason: str = "Zuschauer haben diese Stelle besonders oft angesehen (YouTube-Heatmap).",
+                  ) -> tuple[list[Candidate], int]:
     """Mix the signal into the scores and add clips around strong peaks the LLM missed.
 
     Returns the candidates and how many were added."""
@@ -264,8 +266,7 @@ def apply_signals(picked: list[Candidate], segs: list[Segment], series: list[flo
         sig = signal_score(series, start, end)
         text = " ".join(s.text for s in segs[a:b + 1])
         out.append(Candidate(id="", start_seg=segs[a].id, end_seg=segs[b].id, title=text[:77] + ("..." if len(text) > 77 else ""),
-                             reason="Zuschauer haben diese Stelle besonders oft angesehen (YouTube-Heatmap).",
-                             score=mix(cfg["fill_llm_score"], sig), start=start, end=end,
+                             reason=reason, score=mix(cfg["fill_llm_score"], sig), start=start, end=end,
                              llm_score=None, signal_score=sig))
         added += 1
     return no_overlap(out), added

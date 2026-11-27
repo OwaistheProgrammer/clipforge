@@ -97,6 +97,20 @@ def peaks(series: list[float], window_s: int, n: int) -> list[tuple[float, float
     return out
 
 
+def combined(series: dict[str, list[float]], weights: dict[str, float]) -> list[float]:
+    """Weighted sum of the signals, each scaled so its 99th percentile is 1. Empty when nothing counts."""
+    used = {k: v for k, v in series.items() if weights.get(k, 0) > 0 and v and max(v) > 0}
+    if not used:
+        return []
+    n = max(len(v) for v in used.values())
+    out = [0.0] * n
+    for k, v in used.items():
+        top = sorted(v)[min(len(v) - 1, int(len(v) * 0.99))] or max(v)
+        for i, x in enumerate(v):
+            out[i] += weights[k] * min(1.0, x / top)
+    return out
+
+
 def yamnet_labels(model_path: Path) -> list[str]:
     """The class names are stored inside the .tflite file (it is also a zip)."""
     with zipfile.ZipFile(model_path) as z:

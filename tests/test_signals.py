@@ -60,6 +60,30 @@ def test_apply_signals_mixes_score_and_fills_missed_peak():
     assert filled.start <= 200 and filled.end >= 220 and filled.score >= 70
 
 
+def test_heatmap_wins_over_laughter_and_laughter_counts_without_heatmap():
+    from clipforge.models import Candidates, Signals, Transcript
+    from clipforge.stages import boundaries
+
+    segs = segs_every(5, 300)
+    tr = Transcript(language="en", model="test", engine="test", device="CPU", segments=segs)
+    pick = Candidate(id="cand_01", start_seg=2, end_seg=7, title="t", reason="r", score=80, start=10, end=39.8,
+                     llm_score=80)
+    cands = Candidates(prompt_version="test", model="test", candidates=[pick])
+    laugh, heat = [0.0] * 300, [0.1] * 300
+    laugh[100:140] = [1.0] * 40
+    heat[200:240] = [1.0] * 40
+    weights = {"heat": 1.0, "laugh": 1.0}
+    pipe = {"signals": {**CFG, "weight_no_heat": 1.2, "events_with_heat": False, "weights": weights},
+            "clips": {"min_s": 20, "max_s": 60}}
+    with_heat, _ = boundaries.scored_moments(cands, tr, Signals(series={"heat": heat, "laugh": laugh}), pipe)
+    added = [c for c in with_heat.candidates if c.llm_score is None]
+    assert added and all(c.start >= 150 for c in added)          # filled at the heat peak, not the laugh
+    no_heat, _ = boundaries.scored_moments(cands, tr, Signals(series={"laugh": laugh}), pipe)
+    first = next(c for c in no_heat.candidates if c.llm_score == 80)
+    assert first.score == 44                                       # 80 + 1.2 * (0 - 30)
+    assert any(c.llm_score is None and c.start <= 100 <= c.end for c in no_heat.candidates)
+
+
 def test_marks_appear_in_prompt_lines():
     segs = segs_every(8, 24)
     text = select.format_transcript(segs, compact=True, marks={1: "HOT"})

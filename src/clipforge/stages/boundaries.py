@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from ..models import Candidates, Plan, PlannedClip, ProbeInfo, Signals, Transcript
 from .select import apply_signals
+from .signals import combined
 
-VERSION = "3"
+VERSION = "4"
 
 
 def padded(start: float, end: float, all_words: list, pad_before: float, pad_after: float,
@@ -30,11 +31,20 @@ def to_render(cands: Candidates, min_score: int, max_count: int) -> list:
 
 def scored_moments(cands: Candidates, tr: Transcript, sig: Signals | None, pipeline: dict) -> tuple[Candidates, int]:
     """LLM candidates + signals (heatmap) -> all moments with final scores. Returns (moments, added)."""
-    heat = (sig.series.get("heat") if sig else None) or []
-    if not heat or cands.fallback_used:
+    sc = dict(pipeline["signals"])
+    weights = dict(sc["weights"])
+    use_heat = bool(sig and weights.get("heat", 0) > 0 and sig.series.get("heat"))
+    if use_heat and not sc.get("events_with_heat", True):
+        weights = {"heat": weights["heat"]}
+    if not use_heat:
+        sc["weight"] = sc.get("weight_no_heat", sc["weight"])
+    series = combined(sig.series, weights) if sig else []
+    if not series or cands.fallback_used:
         return cands, 0
     cc = pipeline["clips"]
-    mixed, added = apply_signals(cands.candidates, tr.segments, heat, pipeline["signals"], cc["min_s"], cc["max_s"])
+    reason = ("Zuschauer haben diese Stelle besonders oft angesehen (YouTube-Heatmap)." if use_heat
+              else "Starke Reaktion im Ton (Lachen, Applaus oder Rufe).")
+    mixed, added = apply_signals(cands.candidates, tr.segments, series, sc, cc["min_s"], cc["max_s"], reason)
     mixed.sort(key=lambda c: c.start)
     mixed = [c.model_copy(update={"id": f"cand_{i:02d}"}) for i, c in enumerate(mixed, 1)]
     return cands.model_copy(update={"candidates": mixed}), added
@@ -60,5 +70,5 @@ def run(job, pipeline: dict) -> dict:
         clips.append(PlannedClip(clip_id=f"c{i:02d}", candidate_id=c.id, start=s, end=e,
                                  title=c.title, reason=c.reason, score=c.score))
     job.save_model("plan.json", Plan(clips=clips))
-    warnings = [f"{added} moment(s) added around heatmap peaks the LLM missed"] if added else []
+    warnings = [f"{added} moment(s) added around signal peaks (heatmap or laughter) the LLM missed"] if added else []
     return {"outputs": ["moments.json", "plan.json"], "warnings": warnings}
