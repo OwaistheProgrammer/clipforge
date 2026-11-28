@@ -113,6 +113,18 @@ Einzelne Ton-Signale (Top-5-Fenster, ohne LLM, gegen Zufall): Lachen +0.063 ± 0
 
 Bild-Signale (2026-11-28, 45 Videos, Bild 4 fps in 64×36, Top-5-Fenster gegen Zufall): Szenenwechsel +0.049 ± 0.040, Bewegung +0.039 ± 0.045, wenig Schnitte −0.049. Zusammen mit Lachen: Lachen + 0.5 × Schnitte nur +0.016 ± 0.025 über Lachen allein, also nicht sicher. **Entscheid:** nicht eingebaut (kostet Dekodierzeit, kein sicherer Gewinn). Bilddateien in 360p für die Ton-Videos: `uv run python eval/fetch.py --motion` (`data/golden/<id>.motion.mp4`, 0.96 GB).
 
+Trainiertes Auswahl-Modell (Ranker, 2026-11-28): LightGBM (LambdaRank) auf 150 Heatmap-Videos, 40-s-Fenster alle 5 s, günstige Merkmale aus Ton-Ereignissen und Transkript (`eval/ranker.py`, Modell `models/ranker/cheap_v1.txt`). Fenster-Test auf dem Golden Set (Top-5-Fenster ohne LLM): Ranker 0.447 gegen Lachen 0.412, gepaart +0.035 ± 0.027, 27 von 45 Videos besser. Text-Vektoren (e5-small) und HuBERT-Ton-Vektoren lernen mit 150 Videos nur Rauschen (auch mit PCA 8), darum nicht benutzt. Ganze Pipeline (select_v3 ohne Heatmap, 45 Videos, gepaart gegen Lachen):
+
+| Gewichte | norm | gepaart | besser / schlechter |
+|---|---|---|---|
+| Lachen 1.2 (Standard) | **0.402** | – | – |
+| nur Ranker 1.0 | 0.391 | −0.011 ± 0.014 | 21 / 24 |
+| Ranker 1.0 + Lachen 1.0 | 0.406 | +0.004 ± 0.015 | 24 / 20 |
+| Ranker 2.0 + Lachen 0.5 | 0.399 | −0.003 ± 0.014 | 23 / 22 |
+| nur Ranker, Signal-Gewicht 2.0 | 0.393 | −0.010 ± 0.015 | 22 / 22 |
+
+**Entscheid:** In der ganzen Pipeline kein messbarer Gewinn (alles im Rauschen). Der Ranker bleibt eingebaut, aber mit Gewicht 0 (`[signals.weights] ranker`). Vermutung: LLM-Auswahl und Clip-Grenzen verwischen den kleinen Vorteil der Fenster-Wertung. Nächster Versuch wären deutlich mehr Trainingsvideos (500+). Ergebnisse: `eval/results/20261128-1324_*.json`.
+
 ## 6. Festgelegte Standardwerte
 Siehe `config/profiles.toml` und `config/devices.toml`.
 

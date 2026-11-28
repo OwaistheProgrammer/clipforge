@@ -21,7 +21,8 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
         llm_fn: select.LlmFn | None = None, force: bool = False, log=print,
         heatmap: list[dict] | None = None, stop_after: str | None = None, title: str | None = None) -> Path:
     """heatmap: known heatmap for a local file. stop_after="boundaries": only choose clips (no render),
-    stop_after="signals": transcript and signals only (no LLM).
+    stop_after="signals": transcript and signals only (no LLM), stop_after="scores": like boundaries
+    but without the titles LLM call (for evaluation).
     Audio-only sources always stop after boundaries."""
     t_start = time.perf_counter()
     p, prof = settings.pipeline, settings.profile
@@ -83,6 +84,9 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                          sig=json_key(job.path("signals.json")), sig_cfg=p["signals"],
                          cfg=p["boundaries"], clips=p["clips"]),
           lambda: boundaries.run(job, p))
+    if stop_after == "scores":    # evaluation: clip times and scores are final, titles do not matter
+        log(f"stop after boundaries, no titles ({time.perf_counter() - t_start:.0f} s)")
+        return job.dir
     stage("titles", titles.VERSION,
           make_cache_key("titles", titles.VERSION, boundaries=boundaries.VERSION,
                          cands=json_key(job.path("candidates.json")), sig=json_key(job.path("signals.json")),

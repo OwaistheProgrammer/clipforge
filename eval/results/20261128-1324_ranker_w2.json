@@ -1,0 +1,3193 @@
+{
+ "summary": {
+  "label": "ranker_w2",
+  "profile": "balanced",
+  "prompt": "select_v3",
+  "select_only": true,
+  "use_heatmap": false,
+  "overrides": [
+   "signals.weights.ranker=1.0",
+   "signals.weights.laugh=0.0",
+   "signals.weight_no_heat=2.0"
+  ],
+  "videos": 48,
+  "scored": 45,
+  "failed": 0,
+  "mean_norm": 0.393,
+  "mean_hit_rate": 0.33,
+  "random_norm": 0.344,
+  "random_hit_rate": 0.31
+ },
+ "videos": [
+  {
+   "id": "k9LRyn0sMGQ",
+   "kind": "interview",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 492.375,
+     "end": 532.985,
+     "title": "We are about to start a little coffee activation. Super excited. We're just a...",
+     "score": 100
+    },
+    {
+     "start": 797.9,
+     "end": 838.75,
+     "title": "Right. Second Hills party. Second Hills party. Let's go. New location. Behind...",
+     "score": 100
+    },
+    {
+     "start": 884.62,
+     "end": 928.255,
+     "title": "I don't have herpes on my face tomorrow. Here we have some more flying sungla...",
+     "score": 100
+    }
+   ],
+   "norm": null,
+   "hit_rate": null,
+   "random_norm": null,
+   "random_hit": null,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 1.0,
+    "transcribe": 59.84,
+    "select": 166.61,
+    "boundaries": 0.01,
+    "track:c01": 4.78,
+    "subs:c01": 13.13,
+    "reframe:c01": 0.0,
+    "captions:c01": 0.31,
+    "render:c01:9x16": 4.34,
+    "track:c02": 8.78,
+    "subs:c02": 9.65,
+    "reframe:c02": 0.07,
+    "captions:c02": 0.14,
+    "render:c02:9x16": 7.87,
+    "track:c03": 6.91,
+    "subs:c03": 11.42,
+    "reframe:c03": 0.0,
+    "captions:c03": 0.01,
+    "render:c03:9x16": 6.24,
+    "track:c04": 5.2,
+    "subs:c04": 9.11,
+    "reframe:c04": 0.0,
+    "captions:c04": 0.04,
+    "render:c04:9x16": 4.95,
+    "track:c05": 4.96,
+    "subs:c05": 8.01,
+    "reframe:c05": 0.0,
+    "captions:c05": 0.03,
+    "render:c05:9x16": 4.89,
+    "export": 0.92,
+    "signals": 6.95,
+    "titles": 51.86
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "h-S9JUaXAD8",
+   "kind": "test",
+   "lang": "?",
+   "clips": [
+    {
+     "start": 51.99,
+     "end": 106.38,
+     "title": "Gorilla vs Bär: Wer gewinnt?",
+     "score": 100
+    },
+    {
+     "start": 412.855,
+     "end": 459.285,
+     "title": "Supertrees in Singapur",
+     "score": 82
+    },
+    {
+     "start": 1036.585,
+     "end": 1064.675,
+     "title": "Pelikan frisst Tennisball?",
+     "score": 84
+    },
+    {
+     "start": 1958.01,
+     "end": 2010.66,
+     "title": "Teleskop wird aber sehr groß sein, wahrscheinlich. Das wird viel größer sein....",
+     "score": 100
+    }
+   ],
+   "norm": null,
+   "hit_rate": null,
+   "random_norm": null,
+   "random_hit": null,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 4.22,
+    "transcribe": 84.76,
+    "select": 330.77,
+    "boundaries": 0.01,
+    "track:c01": 5.84,
+    "subs:c01": 12.84,
+    "reframe:c01": 0.0,
+    "captions:c01": 0.13,
+    "render:c01:9x16": 9.67,
+    "track:c02": 7.01,
+    "subs:c02": 19.93,
+    "reframe:c02": 0.0,
+    "captions:c02": 0.05,
+    "render:c02:9x16": 12.62,
+    "track:c03": 7.86,
+    "subs:c03": 19.71,
+    "reframe:c03": 0.02,
+    "captions:c03": 0.02,
+    "render:c03:9x16": 13.26,
+    "track:c04": 6.67,
+    "subs:c04": 18.04,
+    "reframe:c04": 0.0,
+    "captions:c04": 0.03,
+    "render:c04:9x16": 12.06,
+    "track:c05": 7.93,
+    "subs:c05": 17.62,
+    "reframe:c05": 0.0,
+    "captions:c05": 0.05,
+    "render:c05:9x16": 13.93,
+    "track:c06": 7.2,
+    "subs:c06": 16.71,
+    "reframe:c06": 0.0,
+    "captions:c06": 0.02,
+    "render:c06:9x16": 12.68,
+    "track:c07": 7.6,
+    "subs:c07": 17.27,
+    "reframe:c07": 0.0,
+    "captions:c07": 0.04,
+    "render:c07:9x16": 12.15,
+    "track:c08": 6.07,
+    "subs:c08": 16.72,
+    "reframe:c08": 0.0,
+    "captions:c08": 0.01,
+    "render:c08:9x16": 11.34,
+    "track:c09": 5.94,
+    "subs:c09": 17.71,
+    "reframe:c09": 0.0,
+    "captions:c09": 0.04,
+    "render:c09:9x16": 9.88,
+    "track:c10": 7.01,
+    "subs:c10": 19.49,
+    "reframe:c10": 0.01,
+    "captions:c10": 0.01,
+    "render:c10:9x16": 11.14,
+    "export": 1.71,
+    "signals": 10.97,
+    "titles": 35.6
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "Ra6sNe8s2Hc",
+   "kind": "test",
+   "lang": "?",
+   "clips": [
+    {
+     "start": 130.12,
+     "end": 159.76,
+     "title": "Er stirbt beim ersten Heist!",
+     "score": 100
+    },
+    {
+     "start": 573.945,
+     "end": 614.53,
+     "title": "Where are you going? I don't know, I'm just going directions now. Dude! Stop ...",
+     "score": 100
+    },
+    {
+     "start": 892.24,
+     "end": 934.505,
+     "title": "You don't have any plan? I genuinely, I'm just freaking out. Oh, that's a big...",
+     "score": 100
+    },
+    {
+     "start": 972.045,
+     "end": 1001.105,
+     "title": "Sicheres Geld vs. Das Traumauto",
+     "score": 100
+    },
+    {
+     "start": 1050.275,
+     "end": 1104.165,
+     "title": "NPCs rauben ihn aus!",
+     "score": 100
+    }
+   ],
+   "norm": null,
+   "hit_rate": null,
+   "random_norm": null,
+   "random_hit": null,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 2.63,
+    "transcribe": 77.78,
+    "select": 256.83,
+    "boundaries": 0.01,
+    "track:c01": 5.01,
+    "subs:c01": 8.31,
+    "reframe:c01": 0.0,
+    "captions:c01": 0.08,
+    "render:c01:9x16": 7.7,
+    "track:c02": 5.39,
+    "subs:c02": 9.53,
+    "reframe:c02": 0.0,
+    "captions:c02": 0.11,
+    "render:c02:9x16": 8.34,
+    "track:c03": 7.99,
+    "subs:c03": 10.23,
+    "reframe:c03": 0.0,
+    "captions:c03": 0.33,
+    "render:c03:9x16": 12.84,
+    "track:c04": 5.86,
+    "subs:c04": 9.92,
+    "reframe:c04": 0.0,
+    "captions:c04": 0.01,
+    "render:c04:9x16": 7.45,
+    "track:c05": 5.6,
+    "subs:c05": 11.5,
+    "reframe:c05": 0.0,
+    "captions:c05": 0.08,
+    "render:c05:9x16": 8.35,
+    "track:c06": 9.88,
+    "subs:c06": 29.36,
+    "reframe:c06": 0.07,
+    "captions:c06": 0.17,
+    "render:c06:9x16": 31.48,
+    "track:c07": 9.55,
+    "subs:c07": 13.11,
+    "reframe:c07": 0.0,
+    "captions:c07": 0.09,
+    "render:c07:9x16": 14.79,
+    "track:c08": 9.26,
+    "subs:c08": 12.18,
+    "reframe:c08": 0.0,
+    "captions:c08": 0.08,
+    "render:c08:9x16": 12.27,
+    "export": 2.33,
+    "signals": 6.88,
+    "titles": 34.26
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "K_RSZC0s8a4",
+   "kind": "talk",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 207.17,
+     "end": 241.8,
+     "title": "Die Lehrer-Methode: Hilfe, Umarmung oder Zuhören?",
+     "score": 86,
+     "heat": 0.603,
+     "norm": 1.0,
+     "lift": 2.731,
+     "hit": true
+    },
+    {
+     "start": 385.525,
+     "end": 442.165,
+     "title": "we're gonna do a biopsy every two years and if the tumor seems to change we'l...",
+     "score": 100,
+     "heat": 0.111,
+     "norm": 0.194,
+     "lift": 0.502,
+     "hit": false
+    },
+    {
+     "start": 457.645,
+     "end": 517.945,
+     "title": "Der Chirurg, der keine OP machte",
+     "score": 96,
+     "heat": 0.169,
+     "norm": 0.295,
+     "lift": 0.766,
+     "hit": false
+    }
+   ],
+   "norm": 0.496,
+   "hit_rate": 0.333,
+   "random_norm": 0.384,
+   "random_hit": 0.273,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.22,
+    "probe": 0.04,
+    "audio": 1.03,
+    "transcribe": 37.27,
+    "select": 136.67,
+    "boundaries": 0.0,
+    "track:c01": 4.61,
+    "subs:c01": 8.51,
+    "reframe:c01": 0.0,
+    "captions:c01": 0.13,
+    "render:c01:9x16": 3.89,
+    "track:c02": 4.58,
+    "subs:c02": 9.57,
+    "reframe:c02": 0.0,
+    "captions:c02": 0.07,
+    "render:c02:9x16": 4.21,
+    "track:c03": 5.92,
+    "subs:c03": 9.0,
+    "reframe:c03": 0.0,
+    "captions:c03": 0.06,
+    "render:c03:9x16": 7.94,
+    "track:c04": 4.65,
+    "subs:c04": 9.27,
+    "reframe:c04": 0.0,
+    "captions:c04": 0.18,
+    "render:c04:9x16": 5.49,
+    "track:c05": 5.49,
+    "subs:c05": 7.66,
+    "reframe:c05": 0.04,
+    "captions:c05": 0.02,
+    "render:c05:9x16": 4.47,
+    "track:c06": 5.87,
+    "subs:c06": 7.58,
+    "reframe:c06": 0.0,
+    "captions:c06": 0.07,
+    "render:c06:9x16": 4.84,
+    "export": 0.5,
+    "signals": 3.8,
+    "titles": 36.18
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "_eIhU898UMo",
+   "kind": "comedy",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 297.575,
+     "end": 338.865,
+     "title": "A horrible woman has done the unthinkable. I'm like, it's thinkable. It's fuc...",
+     "score": 100,
+     "heat": 0.417,
+     "norm": 0.718,
+     "lift": 1.544,
+     "hit": true
+    },
+    {
+     "start": 443.015,
+     "end": 481.565,
+     "title": "Women divorce because nothing changed",
+     "score": 100,
+     "heat": 0.231,
+     "norm": 0.398,
+     "lift": 0.854,
+     "hit": false
+    }
+   ],
+   "norm": 0.558,
+   "hit_rate": 0.5,
+   "random_norm": 0.466,
+   "random_hit": 0.258,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.21,
+    "probe": 0.05,
+    "audio": 1.33,
+    "transcribe": 75.51,
+    "select": 114.35,
+    "boundaries": 0.0,
+    "track:c01": 2.9,
+    "subs:c01": 10.27,
+    "reframe:c01": 0.13,
+    "captions:c01": 0.0,
+    "render:c01:9x16": 3.2,
+    "track:c02": 3.66,
+    "subs:c02": 6.92,
+    "reframe:c02": 0.14,
+    "captions:c02": 0.0,
+    "render:c02:9x16": 3.39,
+    "track:c03": 4.47,
+    "subs:c03": 7.08,
+    "reframe:c03": 0.0,
+    "captions:c03": 0.07,
+    "render:c03:9x16": 3.7,
+    "track:c04": 2.97,
+    "subs:c04": 8.0,
+    "reframe:c04": 0.0,
+    "captions:c04": 0.06,
+    "render:c04:9x16": 2.78,
+    "track:c05": 3.56,
+    "subs:c05": 9.79,
+    "reframe:c05": 0.0,
+    "captions:c05": 0.07,
+    "render:c05:9x16": 3.22,
+    "export": 0.57,
+    "signals": 3.99,
+    "titles": 39.96
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "c347oYQO57A",
+   "kind": "tech_review",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 186.31,
+     "end": 242.6,
+     "title": "Batteriewahn: 7050 mAh im Smartphone?",
+     "score": 71,
+     "heat": 0.081,
+     "norm": 0.247,
+     "lift": 0.805,
+     "hit": true
+    },
+    {
+     "start": 660.34,
+     "end": 719.13,
+     "title": "Linsenzubehör für das Handy? Hilar!",
+     "score": 76,
+     "heat": 0.114,
+     "norm": 0.349,
+     "lift": 1.137,
+     "hit": true
+    }
+   ],
+   "norm": 0.298,
+   "hit_rate": 1.0,
+   "random_norm": 0.315,
+   "random_hit": 0.588,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.04,
+    "audio": 1.3,
+    "transcribe": 39.64,
+    "select": 135.17,
+    "boundaries": 0.0,
+    "track:c01": 6.32,
+    "subs:c01": 9.55,
+    "reframe:c01": 0.13,
+    "captions:c01": 0.01,
+    "render:c01:9x16": 6.2,
+    "track:c02": 5.32,
+    "subs:c02": 8.0,
+    "reframe:c02": 0.0,
+    "captions:c02": 0.01,
+    "render:c02:9x16": 5.81,
+    "track:c03": 4.59,
+    "subs:c03": 6.79,
+    "reframe:c03": 0.0,
+    "captions:c03": 0.07,
+    "render:c03:9x16": 5.04,
+    "track:c04": 5.6,
+    "subs:c04": 7.98,
+    "reframe:c04": 0.0,
+    "captions:c04": 0.11,
+    "render:c04:9x16": 6.14,
+    "export": 0.42,
+    "signals": 4.56,
+    "titles": 35.74
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "z86LGEFyQpo",
+   "kind": "panel",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 39.99,
+     "end": 77.54,
+     "title": "Ask the machine operator: How is this process stupid?",
+     "score": 100,
+     "heat": 0.051,
+     "norm": 0.065,
+     "lift": 0.124,
+     "hit": false
+    },
+    {
+     "start": 657.97,
+     "end": 700.49,
+     "title": "Of course, people don't want to adopt things which they're not sure about. Bu...",
+     "score": 100,
+     "heat": 0.518,
+     "norm": 0.651,
+     "lift": 1.251,
+     "hit": false
+    }
+   ],
+   "norm": 0.358,
+   "hit_rate": 0.0,
+   "random_norm": 0.528,
+   "random_hit": 0.295,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.22,
+    "probe": 0.05,
+    "audio": 2.03,
+    "transcribe": 60.07,
+    "select": 216.1,
+    "boundaries": 0.01,
+    "track:c01": 3.35,
+    "subs:c01": 10.86,
+    "reframe:c01": 0.0,
+    "captions:c01": 0.1,
+    "render:c01:9x16": 3.16,
+    "track:c02": 2.69,
+    "subs:c02": 9.88,
+    "reframe:c02": 0.0,
+    "captions:c02": 0.07,
+    "render:c02:9x16": 2.83,
+    "track:c03": 4.2,
+    "subs:c03": 9.92,
+    "reframe:c03": 0.0,
+    "captions:c03": 0.02,
+    "render:c03:9x16": 3.87,
+    "track:c04": 6.0,
+    "subs:c04": 9.34,
+    "reframe:c04": 0.0,
+    "captions:c04": 0.01,
+    "render:c04:9x16": 5.06,
+    "track:c05": 3.71,
+    "subs:c05": 10.59,
+    "reframe:c05": 0.0,
+    "captions:c05": 0.06,
+    "render:c05:9x16": 3.54,
+    "export": 0.58,
+    "signals": 7.4,
+    "titles": 0.0
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "aKsu2g5mXz4",
+   "kind": "stream",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 453.235,
+     "end": 475.205,
+     "title": "Raad Lost His Mind: The Scream",
+     "score": 100,
+     "heat": 0.255,
+     "norm": 0.463,
+     "lift": 1.216,
+     "hit": false
+    }
+   ],
+   "norm": 0.463,
+   "hit_rate": 0.0,
+   "random_norm": 0.367,
+   "random_hit": 0.253,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 1.13,
+    "transcribe": 41.91,
+    "select": 136.67,
+    "boundaries": 0.0,
+    "track:c01": 2.86,
+    "subs:c01": 10.85,
+    "reframe:c01": 0.0,
+    "captions:c01": 0.13,
+    "render:c01:9x16": 4.69,
+    "track:c02": 2.56,
+    "subs:c02": 10.64,
+    "reframe:c02": 0.0,
+    "captions:c02": 0.04,
+    "render:c02:9x16": 4.25,
+    "track:c03": 2.45,
+    "subs:c03": 13.69,
+    "reframe:c03": 0.0,
+    "captions:c03": 0.04,
+    "render:c03:9x16": 4.05,
+    "export": 0.81,
+    "signals": 4.38,
+    "titles": 36.79
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "I96cd3iuH5E",
+   "kind": "stream",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 298.945,
+     "end": 357.265,
+     "title": "Big Spin reißt die Latte um 💥 Hochsprung Chaos",
+     "score": 100,
+     "heat": 0.151,
+     "norm": 0.323,
+     "lift": 1.088,
+     "hit": true
+    },
+    {
+     "start": 496.335,
+     "end": 538.325,
+     "title": "Ja, da ist wirklich der Anlauf, das A und O. Perfekt abgesprungen aber eigent...",
+     "score": 100,
+     "heat": 0.309,
+     "norm": 0.66,
+     "lift": 2.22,
+     "hit": true
+    },
+    {
+     "start": 652.37,
+     "end": 696.86,
+     "title": "Die Technik ist echt schwer. Wann fängt es an hier zu bröckeln? Oh, da bröcke...",
+     "score": 100,
+     "heat": 0.057,
+     "norm": 0.122,
+     "lift": 0.41,
+     "hit": false
+    },
+    {
+     "start": 1146.805,
+     "end": 1191.2,
+     "title": "Ohne Kuba das Ganze, der natürlich die 60 Meter hier nicht mehr gegangen ist ...",
+     "score": 100,
+     "heat": 0.124,
+     "norm": 0.264,
+     "lift": 0.89,
+     "hit": false
+    }
+   ],
+   "norm": 0.342,
+   "hit_rate": 0.5,
+   "random_norm": 0.287,
+   "random_hit": 0.287,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.21,
+    "probe": 0.05,
+    "audio": 2.29,
+    "transcribe": 68.73,
+    "select": 202.47,
+    "boundaries": 0.01,
+    "track:c01": 6.56,
+    "subs:c01": 9.27,
+    "reframe:c01": 0.0,
+    "captions:c01": 0.01,
+    "render:c01:9x16": 10.61,
+    "track:c02": 5.8,
+    "subs:c02": 12.56,
+    "reframe:c02": 0.0,
+    "captions:c02": 0.07,
+    "render:c02:9x16": 9.1,
+    "track:c03": 3.51,
+    "subs:c03": 8.03,
+    "reframe:c03": 0.0,
+    "captions:c03": 0.06,
+    "render:c03:9x16": 5.87,
+    "track:c04": 5.63,
+    "subs:c04": 7.82,
+    "reframe:c04": 0.0,
+    "captions:c04": 0.06,
+    "render:c04:9x16": 9.44,
+    "track:c05": 6.99,
+    "subs:c05": 11.06,
+    "reframe:c05": 0.0,
+    "captions:c05": 0.14,
+    "render:c05:9x16": 11.39,
+    "track:c06": 5.67,
+    "subs:c06": 9.78,
+    "reframe:c06": 0.0,
+    "captions:c06": 0.01,
+    "render:c06:9x16": 9.66,
+    "export": 0.89,
+    "signals": 8.28,
+    "titles": 39.88
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "XgPve71Wev8",
+   "kind": "interview",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 167.61,
+     "end": 209.74,
+     "title": "Die schlimmste Frage meines Lebens",
+     "score": 100,
+     "heat": 0.292,
+     "norm": 0.416,
+     "lift": 0.927,
+     "hit": false
+    },
+    {
+     "start": 297.675,
+     "end": 336.365,
+     "title": "Wie gesagt, zum Ende hin hat er auch verdient gewonnen. Alles andere, ich leg...",
+     "score": 100,
+     "heat": 0.267,
+     "norm": 0.38,
+     "lift": 0.848,
+     "hit": true
+    },
+    {
+     "start": 380.165,
+     "end": 425.685,
+     "title": "und ich wäre Ihnen dankbar, wenn Sie auf so Flosseln verzichten würden. Wir J...",
+     "score": 80,
+     "heat": 0.424,
+     "norm": 0.603,
+     "lift": 1.345,
+     "hit": false
+    }
+   ],
+   "norm": 0.466,
+   "hit_rate": 0.333,
+   "random_norm": 0.445,
+   "random_hit": 0.417,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.04,
+    "audio": 0.79,
+    "transcribe": 29.86,
+    "select": 102.82,
+    "boundaries": 0.0,
+    "track:c01": 2.61,
+    "subs:c01": 13.61,
+    "reframe:c01": 0.02,
+    "captions:c01": 0.0,
+    "render:c01:9x16": 2.83,
+    "track:c02": 2.44,
+    "subs:c02": 15.8,
+    "reframe:c02": 0.0,
+    "captions:c02": 0.0,
+    "render:c02:9x16": 2.8,
+    "track:c03": 4.28,
+    "subs:c03": 17.48,
+    "reframe:c03": 0.0,
+    "captions:c03": 0.0,
+    "render:c03:9x16": 3.89,
+    "track:c04": 2.23,
+    "subs:c04": 15.97,
+    "reframe:c04": 0.0,
+    "captions:c04": 0.02,
+    "render:c04:9x16": 2.65,
+    "track:c05": 5.16,
+    "subs:c05": 9.01,
+    "reframe:c05": 0.0,
+    "captions:c05": 0.0,
+    "render:c05:9x16": 4.83,
+    "export": 0.47,
+    "signals": 2.98,
+    "titles": 0.0
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "Lfoai_nP7lc",
+   "kind": "street_interview",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 294.865,
+     "end": 338.415,
+     "title": "Ja, da war ich jünger und es war sehr schön. Da hatten wir in den 80er Jahren...",
+     "score": 100,
+     "heat": 0.328,
+     "norm": 0.428,
+     "lift": 0.803,
+     "hit": false
+    },
+    {
+     "start": 620.88,
+     "end": 675.53,
+     "title": "Geld kann man sich kaufen? Nein, aber...",
+     "score": 92,
+     "heat": 0.375,
+     "norm": 0.489,
+     "lift": 0.919,
+     "hit": false
+    }
+   ],
+   "norm": 0.459,
+   "hit_rate": 0.0,
+   "random_norm": 0.536,
+   "random_hit": 0.23,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.04,
+    "audio": 1.21,
+    "transcribe": 39.45,
+    "select": 132.95,
+    "boundaries": 0.01,
+    "track:c01": 3.77,
+    "subs:c01": 15.09,
+    "reframe:c01": 0.0,
+    "captions:c01": 0.02,
+    "render:c01:9x16": 3.28,
+    "track:c02": 6.0,
+    "subs:c02": 15.34,
+    "reframe:c02": 0.0,
+    "captions:c02": 0.05,
+    "render:c02:9x16": 4.39,
+    "track:c03": 5.5,
+    "subs:c03": 13.53,
+    "reframe:c03": 0.0,
+    "captions:c03": 0.04,
+    "render:c03:9x16": 4.31,
+    "track:c04": 5.77,
+    "subs:c04": 14.3,
+    "reframe:c04": 0.0,
+    "captions:c04": 0.01,
+    "render:c04:9x16": 4.35,
+    "export": 0.69,
+    "signals": 4.48,
+    "titles": 35.04
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "HipnIMkBjMY",
+   "kind": "vlog",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 564.975,
+     "end": 610.83,
+     "title": "Ziege streicheln & Konjugation",
+     "score": 80,
+     "heat": 0.54,
+     "norm": 0.842,
+     "lift": 1.453,
+     "hit": true
+    },
+    {
+     "start": 611.36,
+     "end": 640.65,
+     "title": "Käse probieren",
+     "score": 100,
+     "heat": 0.223,
+     "norm": 0.347,
+     "lift": 0.599,
+     "hit": false
+    },
+    {
+     "start": 668.26,
+     "end": 702.03,
+     "title": "Miffi Fan Moment",
+     "score": 100,
+     "heat": 0.281,
+     "norm": 0.438,
+     "lift": 0.755,
+     "hit": true
+    }
+   ],
+   "norm": 0.542,
+   "hit_rate": 0.667,
+   "random_norm": 0.596,
+   "random_hit": 0.41,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 1.47,
+    "transcribe": 34.11,
+    "select": 109.86,
+    "boundaries": 0.0,
+    "track:c01": 5.93,
+    "subs:c01": 14.27,
+    "reframe:c01": 0.02,
+    "captions:c01": 0.0,
+    "render:c01:9x16": 5.22,
+    "track:c02": 5.02,
+    "subs:c02": 13.4,
+    "reframe:c02": 0.0,
+    "captions:c02": 0.04,
+    "render:c02:9x16": 8.25,
+    "track:c03": 5.41,
+    "subs:c03": 11.05,
+    "reframe:c03": 0.13,
+    "captions:c03": 0.0,
+    "render:c03:9x16": 5.01,
+    "export": 0.7,
+    "signals": 4.65,
+    "titles": 34.71
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "T492BPuRd-M",
+   "kind": "street_interview",
+   "lang": "gsw",
+   "clips": [
+    {
+     "start": 124.32,
+     "end": 176.26,
+     "title": "Frühstück? Gar nichts! 😱",
+     "score": 74,
+     "heat": 0.309,
+     "norm": 0.487,
+     "lift": 0.946,
+     "hit": false
+    },
+    {
+     "start": 177.33,
+     "end": 217.58,
+     "title": "Warum nicht? Weil ich nie zum Morgen esse. Aber du hast sicher zum Morgen geh...",
+     "score": 100,
+     "heat": 0.34,
+     "norm": 0.536,
+     "lift": 1.041,
+     "hit": false
+    },
+    {
+     "start": 233.63,
+     "end": 271.82,
+     "title": "Frühstück auf Diät? Unbegrenzte Zeit!",
+     "score": 100,
+     "heat": 0.326,
+     "norm": 0.514,
+     "lift": 1.0,
+     "hit": false
+    },
+    {
+     "start": 312.095,
+     "end": 353.665,
+     "title": "Nur Wasser? Nur Wasser. Und du? Meistens Tee oder auch einfach Wasser. Und wa...",
+     "score": 100,
+     "heat": 0.298,
+     "norm": 0.469,
+     "lift": 0.911,
+     "hit": false
+    }
+   ],
+   "norm": 0.502,
+   "hit_rate": 0.0,
+   "random_norm": 0.509,
+   "random_hit": 0.25,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.04,
+    "audio": 0.84,
+    "transcribe": 29.86,
+    "select": 94.6,
+    "boundaries": 0.0,
+    "track:c01": 3.43,
+    "subs:c01": 16.32,
+    "reframe:c01": 0.01,
+    "captions:c01": 0.0,
+    "render:c01:9x16": 3.15,
+    "track:c02": 2.81,
+    "subs:c02": 16.79,
+    "reframe:c02": 0.0,
+    "captions:c02": 0.0,
+    "render:c02:9x16": 2.83,
+    "export": 0.39,
+    "signals": 3.01,
+    "titles": 34.56
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "uGyYCWpjO4o",
+   "kind": "talk",
+   "lang": "gsw",
+   "clips": [
+    {
+     "start": 263.97,
+     "end": 317.965,
+     "title": "Darum gibt es ja auch die Disglossie, dass man sagt, Schweizerdeutsche wird g...",
+     "score": 100,
+     "heat": 0.118,
+     "norm": 0.173,
+     "lift": 0.745,
+     "hit": false
+    },
+    {
+     "start": 754.44,
+     "end": 806.03,
+     "title": "Ich kriege ein Bier: Warum Schweizer so höflich sind",
+     "score": 100,
+     "heat": 0.342,
+     "norm": 0.505,
+     "lift": 2.169,
+     "hit": true
+    },
+    {
+     "start": 841.98,
+     "end": 883.91,
+     "title": "Und frecher sind sie überhaupt nicht. Das ist einfach eine Art und Weise. Abe...",
+     "score": 100,
+     "heat": 0.578,
+     "norm": 0.853,
+     "lift": 3.667,
+     "hit": true
+    }
+   ],
+   "norm": 0.51,
+   "hit_rate": 0.667,
+   "random_norm": 0.245,
+   "random_hit": 0.207,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.22,
+    "probe": 0.05,
+    "audio": 1.28,
+    "transcribe": 49.22,
+    "select": 174.31,
+    "boundaries": 0.01,
+    "track:c01": 6.59,
+    "subs:c01": 8.15,
+    "reframe:c01": 0.15,
+    "captions:c01": 0.01,
+    "render:c01:9x16": 5.44,
+    "track:c02": 4.82,
+    "subs:c02": 7.56,
+    "reframe:c02": 0.04,
+    "captions:c02": 0.06,
+    "render:c02:9x16": 4.13,
+    "track:c03": 3.37,
+    "subs:c03": 7.78,
+    "reframe:c03": 0.0,
+    "captions:c03": 0.18,
+    "render:c03:9x16": 3.12,
+    "track:c04": 6.22,
+    "subs:c04": 8.86,
+    "reframe:c04": 0.0,
+    "captions:c04": 0.17,
+    "render:c04:9x16": 4.87,
+    "export": 0.73,
+    "signals": 4.94,
+    "titles": 36.7
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "v3I0YsfMJS8",
+   "kind": "podcast",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 319.615,
+     "end": 365.425,
+     "title": "ADHD Cleaning: Naked & Meth?",
+     "score": 100,
+     "heat": 0.226,
+     "norm": 0.371,
+     "lift": 0.894,
+     "hit": false
+    },
+    {
+     "start": 657.86,
+     "end": 715.59,
+     "title": "This chick has got brain freeze and purple lips and is doing arts and crafts ...",
+     "score": 96,
+     "heat": 0.21,
+     "norm": 0.346,
+     "lift": 0.832,
+     "hit": false
+    },
+    {
+     "start": 771.42,
+     "end": 815.05,
+     "title": "Ho-ho-ho-ho-ho-ho-ho-ho-pah! She unfurls the ladder. And I swear to God, the ...",
+     "score": 100,
+     "heat": 0.15,
+     "norm": 0.246,
+     "lift": 0.593,
+     "hit": false
+    }
+   ],
+   "norm": 0.321,
+   "hit_rate": 0.0,
+   "random_norm": 0.414,
+   "random_hit": 0.477,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.19,
+    "probe": 0.04,
+    "audio": 0.89,
+    "transcribe": 36.25,
+    "signals": 5.14,
+    "select": 131.76,
+    "boundaries": 0.01,
+    "titles": 37.03
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "PGCa1WlXy5k",
+   "kind": "podcast",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 517.185,
+     "end": 558.945,
+     "title": "He always wears black. Yeah, you never really see his face too much, man. Yea...",
+     "score": 100,
+     "heat": 0.076,
+     "norm": 0.095,
+     "lift": 0.494,
+     "hit": false
+    },
+    {
+     "start": 682.19,
+     "end": 726.94,
+     "title": "Damn, bro. Yeah, I'm going to show you some ocean on my own, guys. Oh, shit. ...",
+     "score": 100,
+     "heat": 0.169,
+     "norm": 0.211,
+     "lift": 1.1,
+     "hit": false
+    },
+    {
+     "start": 1117.855,
+     "end": 1159.755,
+     "title": "You guys smelled good. Yeah. Yeah, dude. What do we smell like when we walk i...",
+     "score": 100,
+     "heat": 0.287,
+     "norm": 0.359,
+     "lift": 1.871,
+     "hit": true
+    }
+   ],
+   "norm": 0.222,
+   "hit_rate": 0.333,
+   "random_norm": 0.192,
+   "random_hit": 0.3,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.19,
+    "probe": 0.05,
+    "audio": 1.28,
+    "transcribe": 67.91,
+    "signals": 7.67,
+    "select": 232.46,
+    "boundaries": 0.01,
+    "titles": 44.49
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "CSMnWfDM1dM",
+   "kind": "podcast",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 202.33,
+     "end": 244.04,
+     "title": "Like, I have weird strength. It used to be called something different. Now we...",
+     "score": 100,
+     "heat": 0.058,
+     "norm": 0.112,
+     "lift": 0.652,
+     "hit": false
+    },
+    {
+     "start": 260.27,
+     "end": 307.175,
+     "title": "Why You Shouldn't Cry in Fights",
+     "score": 100,
+     "heat": 0.036,
+     "norm": 0.069,
+     "lift": 0.403,
+     "hit": false
+    },
+    {
+     "start": 1048.535,
+     "end": 1094.595,
+     "title": "Shane Gillis' Resume: D1 Football & Veteran",
+     "score": 88,
+     "heat": 0.247,
+     "norm": 0.479,
+     "lift": 2.798,
+     "hit": true
+    }
+   ],
+   "norm": 0.22,
+   "hit_rate": 0.333,
+   "random_norm": 0.179,
+   "random_hit": 0.237,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.21,
+    "probe": 0.05,
+    "audio": 1.42,
+    "transcribe": 73.64,
+    "signals": 8.36,
+    "select": 250.95,
+    "boundaries": 0.01,
+    "titles": 35.49
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "SwpW4rEzNGM",
+   "kind": "comedy",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 255.25,
+     "end": 277.6,
+     "title": "Taylor Swift vs Michael Jackson",
+     "score": 70,
+     "heat": 0.199,
+     "norm": 0.325,
+     "lift": 0.868,
+     "hit": false
+    },
+    {
+     "start": 338.515,
+     "end": 392.805,
+     "title": "YouTube Ad Cleft Palate",
+     "score": 100,
+     "heat": 0.206,
+     "norm": 0.337,
+     "lift": 0.899,
+     "hit": false
+    },
+    {
+     "start": 537.455,
+     "end": 561.825,
+     "title": "Marriage as Fascism",
+     "score": 76,
+     "heat": 0.338,
+     "norm": 0.551,
+     "lift": 1.472,
+     "hit": true
+    }
+   ],
+   "norm": 0.404,
+   "hit_rate": 0.333,
+   "random_norm": 0.371,
+   "random_hit": 0.265,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 0.81,
+    "transcribe": 39.67,
+    "signals": 4.96,
+    "select": 131.4,
+    "boundaries": 0.01,
+    "titles": 0.0
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "C1B8nAkYwCg",
+   "kind": "stream",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 381.075,
+     "end": 419.665,
+     "title": "I'm gonna kill you I'm gonna kill you I can't all of you.",
+     "score": 100,
+     "heat": 0.299,
+     "norm": 0.466,
+     "lift": 1.416,
+     "hit": false
+    },
+    {
+     "start": 422.555,
+     "end": 473.185,
+     "title": "The Painful Scream & The Arabic Yell",
+     "score": 82,
+     "heat": 0.357,
+     "norm": 0.557,
+     "lift": 1.692,
+     "hit": true
+    },
+    {
+     "start": 827.0,
+     "end": 876.57,
+     "title": "If anyone is palace now, I'm going to fucking shit in a... in there. No! No, ...",
+     "score": 100,
+     "heat": 0.096,
+     "norm": 0.15,
+     "lift": 0.454,
+     "hit": false
+    },
+    {
+     "start": 904.88,
+     "end": 960.055,
+     "title": "Exterminate! Goofy Waterboarding Donald",
+     "score": 100,
+     "heat": 0.243,
+     "norm": 0.38,
+     "lift": 1.154,
+     "hit": false
+    }
+   ],
+   "norm": 0.388,
+   "hit_rate": 0.25,
+   "random_norm": 0.335,
+   "random_hit": 0.325,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 0.9,
+    "transcribe": 59.2,
+    "signals": 5.53,
+    "select": 223.11,
+    "boundaries": 0.01,
+    "titles": 34.67
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "HoXYK9FMj7w",
+   "kind": "stream",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 54.77,
+     "end": 87.34,
+     "title": "Hikes Scammed The Kid",
+     "score": 100,
+     "heat": 0.266,
+     "norm": 0.586,
+     "lift": 1.671,
+     "hit": false
+    },
+    {
+     "start": 119.85,
+     "end": 157.04,
+     "title": "This is the sickest meme you've ever made and I won't kill you. I mean kick y...",
+     "score": 100,
+     "heat": 0.476,
+     "norm": 1.0,
+     "lift": 2.982,
+     "hit": true
+    },
+    {
+     "start": 503.455,
+     "end": 553.605,
+     "title": "INSURGEONS ON THE ROOFTOPS!",
+     "score": 100,
+     "heat": 0.363,
+     "norm": 0.798,
+     "lift": 2.276,
+     "hit": true
+    }
+   ],
+   "norm": 0.795,
+   "hit_rate": 0.667,
+   "random_norm": 0.334,
+   "random_hit": 0.26,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.19,
+    "probe": 0.04,
+    "audio": 0.65,
+    "transcribe": 29.14,
+    "signals": 3.55,
+    "select": 103.68,
+    "boundaries": 0.0,
+    "titles": 35.34
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "RjDtF-Y1Nfk",
+   "kind": "stream",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 56.77,
+     "end": 89.3,
+     "title": "Wir haben Team Rewi gegen Team Trimax. Let's go! Das Spiel ist eröffnet. Und ...",
+     "score": 100,
+     "heat": 0.314,
+     "norm": 0.434,
+     "lift": 1.361,
+     "hit": true
+    },
+    {
+     "start": 469.895,
+     "end": 506.075,
+     "title": "Fritz Meinecke hier mit dem Körpereinsatz, als würde er, das ist, das ist, sa...",
+     "score": 100,
+     "heat": 0.08,
+     "norm": 0.11,
+     "lift": 0.345,
+     "hit": false
+    },
+    {
+     "start": 1058.945,
+     "end": 1080.875,
+     "title": "Finale erreicht! Die Stimmung explodiert",
+     "score": 100,
+     "heat": 0.317,
+     "norm": 0.438,
+     "lift": 1.375,
+     "hit": true
+    }
+   ],
+   "norm": 0.327,
+   "hit_rate": 0.667,
+   "random_norm": 0.307,
+   "random_hit": 0.258,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.19,
+    "probe": 0.04,
+    "audio": 1.02,
+    "transcribe": 41.93,
+    "signals": 6.17,
+    "select": 130.8,
+    "boundaries": 0.01,
+    "titles": 50.35
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "6qRiWo824Ao",
+   "kind": "stream",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 472.315,
+     "end": 525.565,
+     "title": "Cheating? Knie statt Oberschenkel!",
+     "score": 100,
+     "heat": 0.163,
+     "norm": 0.202,
+     "lift": 0.67,
+     "hit": false
+    },
+    {
+     "start": 576.695,
+     "end": 619.01,
+     "title": "Der sieht fit aus, der Junge. Der ist jung, der hat noch ordentlich Testoster...",
+     "score": 100,
+     "heat": 0.373,
+     "norm": 0.462,
+     "lift": 1.533,
+     "hit": true
+    },
+    {
+     "start": 653.48,
+     "end": 712.81,
+     "title": "Schande für das Dojo! Nur 2 Kicks?",
+     "score": 96,
+     "heat": 0.18,
+     "norm": 0.223,
+     "lift": 0.741,
+     "hit": false
+    }
+   ],
+   "norm": 0.296,
+   "hit_rate": 0.333,
+   "random_norm": 0.297,
+   "random_hit": 0.362,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 0.87,
+    "transcribe": 37.73,
+    "signals": 5.28,
+    "select": 128.65,
+    "boundaries": 0.0,
+    "titles": 40.65
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "UrhZNySB4fE",
+   "kind": "stream",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 351.615,
+     "end": 393.545,
+     "title": "That was I showed speed at the World Cup. Wait, did speed have a bunch of jer...",
+     "score": 100,
+     "heat": 0.378,
+     "norm": 0.519,
+     "lift": 1.504,
+     "hit": true
+    },
+    {
+     "start": 824.69,
+     "end": 872.485,
+     "title": "Jason Lewin ist hässlich - Hot Take",
+     "score": 100,
+     "heat": 0.234,
+     "norm": 0.321,
+     "lift": 0.932,
+     "hit": false
+    },
+    {
+     "start": 943.315,
+     "end": 985.345,
+     "title": "Simon Says: Hands on hips, you're out",
+     "score": 74,
+     "heat": 0.686,
+     "norm": 0.942,
+     "lift": 2.73,
+     "hit": true
+    }
+   ],
+   "norm": 0.594,
+   "hit_rate": 0.667,
+   "random_norm": 0.362,
+   "random_hit": 0.325,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 1.15,
+    "transcribe": 56.25,
+    "signals": 7.12,
+    "select": 176.17,
+    "boundaries": 0.01,
+    "titles": 42.41
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "p0oi_Qc0iBA",
+   "kind": "stream",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 67.83,
+     "end": 108.16,
+     "title": "Just at a random second. No matter what you do, someone's unhappy. I want to ...",
+     "score": 100,
+     "heat": 0.014,
+     "norm": 0.023,
+     "lift": 0.33,
+     "hit": false
+    },
+    {
+     "start": 212.2,
+     "end": 271.24,
+     "title": "Who is Joe Bartolosi, and why do you care so deeply about some of the things ...",
+     "score": 100,
+     "heat": 0.066,
+     "norm": 0.108,
+     "lift": 1.525,
+     "hit": true
+    },
+    {
+     "start": 773.84,
+     "end": 831.46,
+     "title": "The Moment Everything Changed",
+     "score": 100,
+     "heat": 0.053,
+     "norm": 0.088,
+     "lift": 1.238,
+     "hit": true
+    }
+   ],
+   "norm": 0.073,
+   "hit_rate": 0.667,
+   "random_norm": 0.065,
+   "random_hit": 0.33,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.04,
+    "audio": 1.56,
+    "transcribe": 78.7,
+    "signals": 10.06,
+    "select": 245.82,
+    "boundaries": 0.01,
+    "titles": 42.48
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "XdnzigxX6jQ",
+   "kind": "street_interview",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 40.45,
+     "end": 64.82,
+     "title": "Dumb NPC answers basic geography & math",
+     "score": 100,
+     "heat": 0.446,
+     "norm": 0.544,
+     "lift": 1.414,
+     "hit": false
+    },
+    {
+     "start": 328.885,
+     "end": 358.735,
+     "title": "Naming countries: China & Europe",
+     "score": 100,
+     "heat": 0.3,
+     "norm": 0.366,
+     "lift": 0.951,
+     "hit": false
+    },
+    {
+     "start": 520.105,
+     "end": 569.255,
+     "title": "NPC names Antarctica as a country",
+     "score": 98,
+     "heat": 0.667,
+     "norm": 0.814,
+     "lift": 2.115,
+     "hit": true
+    }
+   ],
+   "norm": 0.575,
+   "hit_rate": 0.333,
+   "random_norm": 0.372,
+   "random_hit": 0.315,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 0.72,
+    "transcribe": 33.79,
+    "signals": 4.16,
+    "select": 126.17,
+    "boundaries": 0.0,
+    "titles": 34.05
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "FQhIPchN-AQ",
+   "kind": "street_interview",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 185.65,
+     "end": 226.48,
+     "title": "Mean Reversion: Wir sind wieder normal",
+     "score": 100,
+     "heat": 0.102,
+     "norm": 0.146,
+     "lift": 0.363,
+     "hit": false
+    },
+    {
+     "start": 379.285,
+     "end": 433.905,
+     "title": "like you see how like other people are and then you feel blessed yourself and...",
+     "score": 100,
+     "heat": 0.411,
+     "norm": 0.589,
+     "lift": 1.46,
+     "hit": true
+    },
+    {
+     "start": 750.43,
+     "end": 808.58,
+     "title": "Ich habe mich aus der Rat Race ausgeklinkt",
+     "score": 94,
+     "heat": 0.446,
+     "norm": 0.639,
+     "lift": 1.585,
+     "hit": true
+    },
+    {
+     "start": 897.95,
+     "end": 935.205,
+     "title": "Wie kann man in Singapur noch wohnen?",
+     "score": 97,
+     "heat": 0.257,
+     "norm": 0.368,
+     "lift": 0.913,
+     "hit": false
+    },
+    {
+     "start": 948.595,
+     "end": 985.305,
+     "title": "Haustiere als Luxus in Singapur",
+     "score": 100,
+     "heat": 0.337,
+     "norm": 0.484,
+     "lift": 1.199,
+     "hit": false
+    }
+   ],
+   "norm": 0.445,
+   "hit_rate": 0.4,
+   "random_norm": 0.402,
+   "random_hit": 0.388,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 1.09,
+    "transcribe": 49.18,
+    "signals": 6.34,
+    "select": 194.59,
+    "boundaries": 0.01,
+    "titles": 36.17
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "Hkl-IEeo780",
+   "kind": "interview",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 476.585,
+     "end": 521.975,
+     "title": "What are you doing here, man? Well, I'm hosting next week and it's been a whi...",
+     "score": 100,
+     "heat": 0.094,
+     "norm": 0.213,
+     "lift": 0.572,
+     "hit": false
+    },
+    {
+     "start": 635.81,
+     "end": 666.83,
+     "title": "Ryan Gosling's Face on Dish Towels",
+     "score": 100,
+     "heat": 0.082,
+     "norm": 0.186,
+     "lift": 0.499,
+     "hit": false
+    }
+   ],
+   "norm": 0.2,
+   "hit_rate": 0.0,
+   "random_norm": 0.36,
+   "random_hit": 0.4,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.29,
+    "probe": 0.04,
+    "audio": 0.76,
+    "transcribe": 37.48,
+    "signals": 4.26,
+    "select": 137.52,
+    "boundaries": 0.01,
+    "titles": 42.06
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "Y7DHETFVO9k",
+   "kind": "interview",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 45.55,
+     "end": 88.94,
+     "title": "My dad had a- had a, um, retail store, discount women's clothing store called...",
+     "score": 100,
+     "heat": 0.098,
+     "norm": 0.144,
+     "lift": 0.423,
+     "hit": false
+    },
+    {
+     "start": 521.335,
+     "end": 547.385,
+     "title": "Adele Gives Middle Finger to Producers",
+     "score": 100,
+     "heat": 0.433,
+     "norm": 0.632,
+     "lift": 1.861,
+     "hit": true
+    },
+    {
+     "start": 702.04,
+     "end": 759.51,
+     "title": "Jerry Seinfeld Snaps at Larry King",
+     "score": 92,
+     "heat": 0.074,
+     "norm": 0.108,
+     "lift": 0.317,
+     "hit": false
+    },
+    {
+     "start": 856.18,
+     "end": 905.11,
+     "title": "Blake Lively Calls Out Sexist Interviewer",
+     "score": 76,
+     "heat": 0.178,
+     "norm": 0.26,
+     "lift": 0.767,
+     "hit": false
+    },
+    {
+     "start": 905.36,
+     "end": 951.965,
+     "title": "Whoopi Goldberg has famously said that she sometimes has to pass gas during l...",
+     "score": 100,
+     "heat": 0.341,
+     "norm": 0.497,
+     "lift": 1.465,
+     "hit": false
+    },
+    {
+     "start": 1092.435,
+     "end": 1151.705,
+     "title": "Samuel L. Jackson Gets Confused with Lawrence Fishburne",
+     "score": 72,
+     "heat": 0.124,
+     "norm": 0.181,
+     "lift": 0.534,
+     "hit": false
+    }
+   ],
+   "norm": 0.304,
+   "hit_rate": 0.167,
+   "random_norm": 0.335,
+   "random_hit": 0.403,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.04,
+    "audio": 1.09,
+    "transcribe": 56.19,
+    "signals": 6.59,
+    "select": 260.06,
+    "boundaries": 0.01,
+    "titles": 0.0
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "lamVfKaWAbM",
+   "kind": "debate",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 48.97,
+     "end": 107.6,
+     "title": "Die Definition von Faschismus: Wer hat Recht?",
+     "score": 100,
+     "heat": 0.202,
+     "norm": 0.545,
+     "lift": 2.018,
+     "hit": true
+    },
+    {
+     "start": 451.185,
+     "end": 490.215,
+     "title": "Andrew Wilson gets caught with 'Kill the Gays' evidence",
+     "score": 87,
+     "heat": 0.119,
+     "norm": 0.323,
+     "lift": 1.193,
+     "hit": false
+    },
+    {
+     "start": 545.765,
+     "end": 605.195,
+     "title": "Warum nicht mit 35 wählen? Die Logik-Falle",
+     "score": 100,
+     "heat": 0.101,
+     "norm": 0.274,
+     "lift": 1.013,
+     "hit": false
+    },
+    {
+     "start": 611.16,
+     "end": 668.99,
+     "title": "Warum Andrew Wilson immer unterbrochen wird",
+     "score": 91,
+     "heat": 0.044,
+     "norm": 0.12,
+     "lift": 0.445,
+     "hit": false
+    }
+   ],
+   "norm": 0.316,
+   "hit_rate": 0.25,
+   "random_norm": 0.267,
+   "random_hit": 0.263,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.15,
+    "probe": 0.08,
+    "audio": 0.64,
+    "transcribe": 39.22,
+    "signals": 4.46,
+    "select": 135.9,
+    "boundaries": 0.01,
+    "titles": 36.13
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "n-X0YD0tYTw",
+   "kind": "debate",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 57.75,
+     "end": 99.4,
+     "title": "I mean, just things like, you know, we can look into any kind of medication a...",
+     "score": 100,
+     "heat": 0.169,
+     "norm": 0.304,
+     "lift": 1.121,
+     "hit": false
+    }
+   ],
+   "norm": 0.304,
+   "hit_rate": 0.0,
+   "random_norm": 0.258,
+   "random_hit": 0.285,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.19,
+    "probe": 0.04,
+    "audio": 0.74,
+    "transcribe": 42.37,
+    "signals": 4.16,
+    "select": 133.97,
+    "boundaries": 0.01,
+    "titles": 46.15
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "tbnzAVRZ9Xc",
+   "kind": "talk",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 176.21,
+     "end": 235.28,
+     "title": "I Can't Sing: Denzel's Funny Broadway Failure Story",
+     "score": 81,
+     "heat": 0.408,
+     "norm": 0.481,
+     "lift": 1.008,
+     "hit": false
+    },
+    {
+     "start": 285.05,
+     "end": 331.095,
+     "title": "The Ghosts of Unfulfilled Potential",
+     "score": 100,
+     "heat": 0.649,
+     "norm": 0.766,
+     "lift": 1.604,
+     "hit": true
+    },
+    {
+     "start": 536.405,
+     "end": 577.755,
+     "title": "They couldn't see the real me. But I see you today. And I'm encouraged by wha...",
+     "score": 100,
+     "heat": 0.257,
+     "norm": 0.304,
+     "lift": 0.636,
+     "hit": false
+    }
+   ],
+   "norm": 0.517,
+   "hit_rate": 0.333,
+   "random_norm": 0.474,
+   "random_hit": 0.302,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 0.64,
+    "transcribe": 29.41,
+    "signals": 3.49,
+    "select": 87.76,
+    "boundaries": 0.0,
+    "titles": 0.0
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "i8D9gZSTtqI",
+   "kind": "talk",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 51.57,
+     "end": 95.34,
+     "title": "is that which you have an innate ability for and now have educated yourself, ...",
+     "score": 100,
+     "heat": 0.25,
+     "norm": 0.441,
+     "lift": 1.041,
+     "hit": false
+    },
+    {
+     "start": 132.47,
+     "end": 155.28,
+     "title": "Time to become a man.",
+     "score": 100,
+     "heat": 0.25,
+     "norm": 0.442,
+     "lift": 1.043,
+     "hit": false
+    },
+    {
+     "start": 480.035,
+     "end": 517.685,
+     "title": "When extra credit's included, credit doesn't get his due.",
+     "score": 100,
+     "heat": 0.564,
+     "norm": 0.996,
+     "lift": 2.353,
+     "hit": true
+    },
+    {
+     "start": 595.05,
+     "end": 644.16,
+     "title": "How much, and I want to keep hearing studies, I wonder if you have an opinion...",
+     "score": 100,
+     "heat": 0.19,
+     "norm": 0.335,
+     "lift": 0.793,
+     "hit": false
+    },
+    {
+     "start": 694.19,
+     "end": 738.7,
+     "title": "And it goes to what you were saying there, you were talking about, be careful...",
+     "score": 100,
+     "heat": 0.144,
+     "norm": 0.254,
+     "lift": 0.6,
+     "hit": false
+    }
+   ],
+   "norm": 0.494,
+   "hit_rate": 0.2,
+   "random_norm": 0.423,
+   "random_hit": 0.255,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.19,
+    "probe": 0.04,
+    "audio": 1.08,
+    "transcribe": 52.44,
+    "signals": 6.35,
+    "select": 181.43,
+    "boundaries": 0.01,
+    "titles": 43.34
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "piycfL5aBcs",
+   "kind": "podcast",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 86.66,
+     "end": 134.64,
+     "title": "We're getting into a case that is extremely interesting because my good frien...",
+     "score": 100,
+     "heat": 0.267,
+     "norm": 0.294,
+     "lift": 1.141,
+     "hit": false
+    },
+    {
+     "start": 1194.605,
+     "end": 1246.25,
+     "title": "The Shocking Bureaucratic Error",
+     "score": 100,
+     "heat": 0.466,
+     "norm": 0.514,
+     "lift": 1.993,
+     "hit": true
+    },
+    {
+     "start": 1699.965,
+     "end": 1756.545,
+     "title": "Thrown Out by Her Stepfather",
+     "score": 100,
+     "heat": 0.231,
+     "norm": 0.254,
+     "lift": 0.987,
+     "hit": false
+    },
+    {
+     "start": 1916.44,
+     "end": 1969.57,
+     "title": "The Brother's Reaction to the Truth",
+     "score": 100,
+     "heat": 0.179,
+     "norm": 0.197,
+     "lift": 0.763,
+     "hit": true
+    },
+    {
+     "start": 2462.26,
+     "end": 2500.11,
+     "title": "Jeder verdient es, nach Hause zu kommen",
+     "score": 96,
+     "heat": 0.005,
+     "norm": 0.006,
+     "lift": 0.022,
+     "hit": false
+    }
+   ],
+   "norm": 0.253,
+   "hit_rate": 0.4,
+   "random_norm": 0.261,
+   "random_hit": 0.26,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 2.0,
+    "transcribe": 98.65,
+    "signals": 13.28,
+    "select": 386.05,
+    "boundaries": 0.02,
+    "titles": 35.78
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "-LKe0aAL1Oo",
+   "kind": "podcast",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 63.01,
+     "end": 106.84,
+     "title": "Passing enough. It's never too late to learn a new language. You can get 60 %...",
+     "score": 100,
+     "heat": 0.085,
+     "norm": 0.127,
+     "lift": 0.849,
+     "hit": false
+    },
+    {
+     "start": 584.16,
+     "end": 616.46,
+     "title": "Friends Knew He Was Bad For Her",
+     "score": 75,
+     "heat": 0.258,
+     "norm": 0.386,
+     "lift": 2.586,
+     "hit": true
+    },
+    {
+     "start": 738.49,
+     "end": 778.62,
+     "title": "Ex Boyfriend Destroys Party Tent",
+     "score": 100,
+     "heat": 0.178,
+     "norm": 0.267,
+     "lift": 1.787,
+     "hit": true
+    },
+    {
+     "start": 1275.58,
+     "end": 1332.73,
+     "title": "Blood in the Crawl Space",
+     "score": 100,
+     "heat": 0.139,
+     "norm": 0.207,
+     "lift": 1.39,
+     "hit": false
+    },
+    {
+     "start": 1408.77,
+     "end": 1429.55,
+     "title": "Chilling Confession to Cousin",
+     "score": 100,
+     "heat": 0.104,
+     "norm": 0.156,
+     "lift": 1.043,
+     "hit": false
+    },
+    {
+     "start": 1885.31,
+     "end": 1915.66,
+     "title": "\"I Will Never Be Called Mom Again\"",
+     "score": 100,
+     "heat": 0.126,
+     "norm": 0.188,
+     "lift": 1.261,
+     "hit": true
+    }
+   ],
+   "norm": 0.222,
+   "hit_rate": 0.5,
+   "random_norm": 0.144,
+   "random_hit": 0.142,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.04,
+    "audio": 2.01,
+    "transcribe": 101.21,
+    "signals": 12.63,
+    "select": 397.71,
+    "boundaries": 0.02,
+    "titles": 35.72
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "d1nIWPQ9yek",
+   "kind": "podcast",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 690.54,
+     "end": 738.27,
+     "title": "Studie: Wald vs Stadt für das Gehirn",
+     "score": 100,
+     "heat": 0.186,
+     "norm": 0.242,
+     "lift": 0.811,
+     "hit": false
+    },
+    {
+     "start": 1046.605,
+     "end": 1086.365,
+     "title": "Wann muss ich zum Psychiater?",
+     "score": 96,
+     "heat": 0.22,
+     "norm": 0.286,
+     "lift": 0.957,
+     "hit": false
+    },
+    {
+     "start": 1391.19,
+     "end": 1439.47,
+     "title": "Aufgrund meiner Erfahrungen möchte ich eure Meinungen zum psychiatrischen Ges...",
+     "score": 100,
+     "heat": 0.211,
+     "norm": 0.274,
+     "lift": 0.916,
+     "hit": false
+    }
+   ],
+   "norm": 0.267,
+   "hit_rate": 0.0,
+   "random_norm": 0.301,
+   "random_hit": 0.273,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 1.68,
+    "transcribe": 87.24,
+    "signals": 10.89,
+    "select": 249.67,
+    "boundaries": 0.02,
+    "titles": 37.71
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "jywSTN9lutM",
+   "kind": "comedy",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 288.575,
+     "end": 313.005,
+     "title": "Klapphülle Handy",
+     "score": 100,
+     "heat": 0.229,
+     "norm": 0.233,
+     "lift": 1.307,
+     "hit": false
+    },
+    {
+     "start": 803.08,
+     "end": 844.37,
+     "title": "Das ist ja total witzig. Sobald mein Vater das hört, das sagt er von mir. Ist...",
+     "score": 100,
+     "heat": 0.2,
+     "norm": 0.204,
+     "lift": 1.142,
+     "hit": false
+    },
+    {
+     "start": 855.4,
+     "end": 911.945,
+     "title": "Der Boden ist Lava",
+     "score": 80,
+     "heat": 0.136,
+     "norm": 0.138,
+     "lift": 0.775,
+     "hit": false
+    },
+    {
+     "start": 951.375,
+     "end": 1011.525,
+     "title": "Tomatensauce im Keller",
+     "score": 100,
+     "heat": 0.185,
+     "norm": 0.189,
+     "lift": 1.06,
+     "hit": false
+    },
+    {
+     "start": 1131.785,
+     "end": 1185.645,
+     "title": "klinkenberg und wir haben online fifa gespielt wer sich mit online spielen au...",
+     "score": 100,
+     "heat": 0.198,
+     "norm": 0.202,
+     "lift": 1.13,
+     "hit": false
+    },
+    {
+     "start": 1431.25,
+     "end": 1488.815,
+     "title": "Eltern Selfies",
+     "score": 100,
+     "heat": 0.165,
+     "norm": 0.168,
+     "lift": 0.941,
+     "hit": false
+    }
+   ],
+   "norm": 0.189,
+   "hit_rate": 0.0,
+   "random_norm": 0.175,
+   "random_hit": 0.158,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.22,
+    "probe": 0.05,
+    "audio": 1.67,
+    "transcribe": 81.51,
+    "signals": 10.76,
+    "select": 332.32,
+    "boundaries": 0.02,
+    "titles": 36.22
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "BS8T4XVkvto",
+   "kind": "comedy",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 30.79,
+     "end": 66.2,
+     "title": "Fitness mit Felix Lobrecht",
+     "score": 86,
+     "heat": 0.08,
+     "norm": 0.217,
+     "lift": 0.854,
+     "hit": false
+    },
+    {
+     "start": 242.59,
+     "end": 268.86,
+     "title": "Niederländischer Dracula",
+     "score": 100,
+     "heat": 0.118,
+     "norm": 0.319,
+     "lift": 1.252,
+     "hit": true
+    },
+    {
+     "start": 425.775,
+     "end": 461.545,
+     "title": "Bekiffte Spermien",
+     "score": 100,
+     "heat": 0.248,
+     "norm": 0.671,
+     "lift": 2.637,
+     "hit": true
+    },
+    {
+     "start": 506.515,
+     "end": 532.845,
+     "title": "Kotzt die Frau oder die Katze?",
+     "score": 84,
+     "heat": 0.042,
+     "norm": 0.113,
+     "lift": 0.443,
+     "hit": false
+    },
+    {
+     "start": 696.05,
+     "end": 720.06,
+     "title": "Erstes Wort des Babys: Öl",
+     "score": 100,
+     "heat": 0.098,
+     "norm": 0.266,
+     "lift": 1.047,
+     "hit": false
+    }
+   ],
+   "norm": 0.317,
+   "hit_rate": 0.4,
+   "random_norm": 0.256,
+   "random_hit": 0.312,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.04,
+    "audio": 0.97,
+    "transcribe": 46.33,
+    "signals": 5.71,
+    "select": 160.8,
+    "boundaries": 0.01,
+    "titles": 34.27
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "QsRikPxhESc",
+   "kind": "stream",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 270.79,
+     "end": 313.535,
+     "title": "Was habe ich denn für Sachen auf der Kopfhaut? Zählt ihr runter. Drei, zwei, ...",
+     "score": 100,
+     "heat": 0.468,
+     "norm": 0.614,
+     "lift": 2.203,
+     "hit": true
+    },
+    {
+     "start": 612.52,
+     "end": 654.47,
+     "title": "So läuft eine Anusuntersuchung. Ein Tag als Proktologe. Jeff, du kriegst irge...",
+     "score": 100,
+     "heat": 0.132,
+     "norm": 0.173,
+     "lift": 0.621,
+     "hit": false
+    },
+    {
+     "start": 1173.495,
+     "end": 1205.95,
+     "title": "Ich bin von der Kronik geboren",
+     "score": 86,
+     "heat": 0.164,
+     "norm": 0.215,
+     "lift": 0.771,
+     "hit": false
+    },
+    {
+     "start": 1464.3,
+     "end": 1523.695,
+     "title": "Ich bin zu alt für die Scheiße",
+     "score": 89,
+     "heat": 0.132,
+     "norm": 0.173,
+     "lift": 0.62,
+     "hit": false
+    }
+   ],
+   "norm": 0.294,
+   "hit_rate": 0.25,
+   "random_norm": 0.275,
+   "random_hit": 0.28,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 1.62,
+    "transcribe": 101.07,
+    "signals": 10.32,
+    "select": 361.11,
+    "boundaries": 0.02,
+    "titles": 48.82
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "chYJe3NVbUc",
+   "kind": "stream",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 1075.395,
+     "end": 1128.485,
+     "title": "Er klettert die Leiter hoch. Ah, zu geil, Digga. Er klettert wirklich die Lei...",
+     "score": 100,
+     "heat": 0.192,
+     "norm": 0.255,
+     "lift": 1.126,
+     "hit": true
+    },
+    {
+     "start": 1241.85,
+     "end": 1283.51,
+     "title": "Wird's mich verarschen, du Dreckszigeuner-Game. Lächerlich, Alter. Och Mann, ...",
+     "score": 100,
+     "heat": 0.23,
+     "norm": 0.305,
+     "lift": 1.347,
+     "hit": false
+    },
+    {
+     "start": 1413.82,
+     "end": 1435.71,
+     "title": "Der Stich-Moment",
+     "score": 100,
+     "heat": 0.104,
+     "norm": 0.138,
+     "lift": 0.608,
+     "hit": false
+    }
+   ],
+   "norm": 0.233,
+   "hit_rate": 0.333,
+   "random_norm": 0.24,
+   "random_hit": 0.253,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 1.28,
+    "transcribe": 63.42,
+    "signals": 7.96,
+    "select": 188.01,
+    "boundaries": 0.01,
+    "titles": 40.39
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "wGkbB3yeWeg",
+   "kind": "reaction",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 36.95,
+     "end": 66.62,
+     "title": "Phoebe vs Montana: Der HIV-Joke",
+     "score": 74,
+     "heat": 0.565,
+     "norm": 0.749,
+     "lift": 2.397,
+     "hit": true
+    },
+    {
+     "start": 725.32,
+     "end": 771.71,
+     "title": "Mutterbeleidigung: Zu weit gegangen?",
+     "score": 100,
+     "heat": 0.323,
+     "norm": 0.428,
+     "lift": 1.368,
+     "hit": false
+    },
+    {
+     "start": 919.375,
+     "end": 963.435,
+     "title": "Im Stream von Phoebe hat man dann auch mitbekommen, dass die anscheinend scho...",
+     "score": 100,
+     "heat": 0.543,
+     "norm": 0.72,
+     "lift": 2.303,
+     "hit": true
+    },
+    {
+     "start": 970.015,
+     "end": 1014.015,
+     "title": "Da ist einfach irgendwas, wird so Lippsynk, Dingsbunks gemacht. Alles cool. I...",
+     "score": 100,
+     "heat": 0.415,
+     "norm": 0.55,
+     "lift": 1.761,
+     "hit": true
+    }
+   ],
+   "norm": 0.612,
+   "hit_rate": 0.75,
+   "random_norm": 0.303,
+   "random_hit": 0.333,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 1.16,
+    "transcribe": 65.7,
+    "signals": 6.79,
+    "select": 238.63,
+    "boundaries": 0.01,
+    "titles": 46.41
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "ZGaCgUwID8M",
+   "kind": "reaction",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 85.28,
+     "end": 143.58,
+     "title": "Carsten Diabetes Schock & Caillou Tod",
+     "score": 83,
+     "heat": 0.332,
+     "norm": 0.406,
+     "lift": 0.924,
+     "hit": false
+    },
+    {
+     "start": 539.055,
+     "end": 595.805,
+     "title": "Schalke Fan Interview - 'Schrei ins Futter'",
+     "score": 72,
+     "heat": 0.656,
+     "norm": 0.801,
+     "lift": 1.823,
+     "hit": true
+    },
+    {
+     "start": 862.07,
+     "end": 904.19,
+     "title": "Alle aus dem Adlerssonnenkreis können saufen bis zum Wunfall. Der egal. Nerv ...",
+     "score": 100,
+     "heat": 0.319,
+     "norm": 0.39,
+     "lift": 0.887,
+     "hit": false
+    }
+   ],
+   "norm": 0.532,
+   "hit_rate": 0.333,
+   "random_norm": 0.443,
+   "random_hit": 0.302,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 1.34,
+    "transcribe": 63.0,
+    "signals": 8.38,
+    "select": 256.27,
+    "boundaries": 0.01,
+    "titles": 42.16
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "QuAXRET24q4",
+   "kind": "comedy",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 127.85,
+     "end": 186.92,
+     "title": "Eiscreme-Namen: Flutschfinger & Leckmuschel",
+     "score": 71,
+     "heat": 0.203,
+     "norm": 0.61,
+     "lift": 1.241,
+     "hit": false
+    },
+    {
+     "start": 390.545,
+     "end": 444.995,
+     "title": "Jacke wie Hose: Ohne Hose = Strafanzeige",
+     "score": 100,
+     "heat": 0.114,
+     "norm": 0.344,
+     "lift": 0.699,
+     "hit": false
+    },
+    {
+     "start": 468.305,
+     "end": 515.475,
+     "title": "Fick den Rochen: Der Friseur-Witz",
+     "score": 84,
+     "heat": 0.086,
+     "norm": 0.26,
+     "lift": 0.529,
+     "hit": false
+    }
+   ],
+   "norm": 0.405,
+   "hit_rate": 0.0,
+   "random_norm": 0.505,
+   "random_hit": 0.547,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.19,
+    "probe": 0.04,
+    "audio": 0.69,
+    "transcribe": 28.71,
+    "signals": 3.91,
+    "select": 132.51,
+    "boundaries": 0.0,
+    "titles": 0.0
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "mHP2J_7n4WA",
+   "kind": "comedy",
+   "lang": "de",
+   "clips": [
+    {
+     "start": 506.725,
+     "end": 565.375,
+     "title": "Spiegelreflex-Syndrom beim Indisch-Bestellen",
+     "score": 100,
+     "heat": 0.212,
+     "norm": 0.452,
+     "lift": 0.943,
+     "hit": false
+    },
+    {
+     "start": 611.725,
+     "end": 666.0,
+     "title": "Yoga-Klasse wird zur Chaos-Zone",
+     "score": 100,
+     "heat": 0.159,
+     "norm": 0.339,
+     "lift": 0.707,
+     "hit": false
+    }
+   ],
+   "norm": 0.396,
+   "hit_rate": 0.0,
+   "random_norm": 0.49,
+   "random_hit": 0.415,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.04,
+    "audio": 0.72,
+    "transcribe": 33.55,
+    "signals": 3.89,
+    "select": 124.47,
+    "boundaries": 0.0,
+    "titles": 0.0
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "pzBi1nwDn8U",
+   "kind": "challenge",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 93.16,
+     "end": 140.26,
+     "title": "Fliegen zum Eishockey-Spiel",
+     "score": 100,
+     "heat": 0.189,
+     "norm": 0.324,
+     "lift": 0.958,
+     "hit": false
+    },
+    {
+     "start": 587.755,
+     "end": 630.1,
+     "title": "Er hat einen Lamborghini abgelehnt!",
+     "score": 100,
+     "heat": 0.53,
+     "norm": 0.907,
+     "lift": 2.682,
+     "hit": true
+    },
+    {
+     "start": 767.78,
+     "end": 823.18,
+     "title": "Schlangen im Jet?!",
+     "score": 100,
+     "heat": 0.326,
+     "norm": 0.558,
+     "lift": 1.65,
+     "hit": true
+    },
+    {
+     "start": 1007.625,
+     "end": 1048.195,
+     "title": "Here's your shirt. Welcome. All right, where are we going, fellas? Let's open...",
+     "score": 100,
+     "heat": 0.479,
+     "norm": 0.82,
+     "lift": 2.426,
+     "hit": true
+    },
+    {
+     "start": 1148.425,
+     "end": 1200.77,
+     "title": "Tränendes Wiedersehen mit seiner Familie",
+     "score": 100,
+     "heat": 0.212,
+     "norm": 0.363,
+     "lift": 1.074,
+     "hit": true
+    },
+    {
+     "start": 1365.2,
+     "end": 1425.33,
+     "title": "Er kauft sich einen Garten am Jet",
+     "score": 100,
+     "heat": 0.25,
+     "norm": 0.428,
+     "lift": 1.267,
+     "hit": false
+    },
+    {
+     "start": 1818.41,
+     "end": 1874.64,
+     "title": "Die finale Entscheidung: Bleiben oder Gehen?",
+     "score": 100,
+     "heat": 0.153,
+     "norm": 0.262,
+     "lift": 0.774,
+     "hit": false
+    }
+   ],
+   "norm": 0.523,
+   "hit_rate": 0.571,
+   "random_norm": 0.347,
+   "random_hit": 0.365,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.04,
+    "audio": 1.52,
+    "transcribe": 75.09,
+    "signals": 9.48,
+    "select": 338.68,
+    "boundaries": 0.02,
+    "titles": 34.73
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "TDv56whosPQ",
+   "kind": "challenge",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 75.44,
+     "end": 105.6,
+     "title": "Cop vs Criminal: Enemies?",
+     "score": 100,
+     "heat": 0.212,
+     "norm": 0.302,
+     "lift": 0.716,
+     "hit": false
+    },
+    {
+     "start": 575.735,
+     "end": 613.61,
+     "title": "Limited to an hour of yard time a day... I can't wait for yard time. They gre...",
+     "score": 100,
+     "heat": 0.614,
+     "norm": 0.874,
+     "lift": 2.071,
+     "hit": true
+    },
+    {
+     "start": 971.035,
+     "end": 1013.045,
+     "title": "And honestly, I am so happy right now. I got clippers for us. I got you the s...",
+     "score": 100,
+     "heat": 0.226,
+     "norm": 0.321,
+     "lift": 0.762,
+     "hit": false
+    },
+    {
+     "start": 1178.095,
+     "end": 1218.17,
+     "title": "Have fun. Oh, man. This is brutal. Come on inside. Liddy's waiting to see you...",
+     "score": 100,
+     "heat": 0.66,
+     "norm": 0.938,
+     "lift": 2.224,
+     "hit": true
+    },
+    {
+     "start": 1877.18,
+     "end": 1921.51,
+     "title": "We Got The Key! $100k Won!",
+     "score": 100,
+     "heat": 0.355,
+     "norm": 0.505,
+     "lift": 1.198,
+     "hit": false
+    },
+    {
+     "start": 2297.705,
+     "end": 2347.215,
+     "title": "The Final Countdown: Betrayal or Split?",
+     "score": 78,
+     "heat": 0.569,
+     "norm": 0.81,
+     "lift": 1.92,
+     "hit": true
+    }
+   ],
+   "norm": 0.625,
+   "hit_rate": 0.5,
+   "random_norm": 0.417,
+   "random_hit": 0.253,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.22,
+    "probe": 0.05,
+    "audio": 1.84,
+    "transcribe": 93.97,
+    "signals": 12.35,
+    "select": 447.56,
+    "boundaries": 0.03,
+    "titles": 48.93
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "KAWvDsghyc8",
+   "kind": "tv_show",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 153.43,
+     "end": 210.04,
+     "title": "Ramsay reveals the $250k prize & Vegas twist",
+     "score": 100,
+     "heat": 0.079,
+     "norm": 0.09,
+     "lift": 0.58,
+     "hit": false
+    },
+    {
+     "start": 472.065,
+     "end": 513.445,
+     "title": "Chef Ramsay, you're not taking my jacket. You're going to have to pull it off...",
+     "score": 100,
+     "heat": 0.285,
+     "norm": 0.326,
+     "lift": 2.093,
+     "hit": true
+    },
+    {
+     "start": 1637.225,
+     "end": 1660.915,
+     "title": "Drew forgot the salt",
+     "score": 100,
+     "heat": 0.154,
+     "norm": 0.176,
+     "lift": 1.13,
+     "hit": false
+    },
+    {
+     "start": 1949.83,
+     "end": 2009.42,
+     "title": "Red Team wins & Blue Team punishment",
+     "score": 100,
+     "heat": 0.131,
+     "norm": 0.149,
+     "lift": 0.959,
+     "hit": true
+    },
+    {
+     "start": 2229.665,
+     "end": 2251.635,
+     "title": "Losing team treats punishment like a party",
+     "score": 100,
+     "heat": 0.074,
+     "norm": 0.085,
+     "lift": 0.544,
+     "hit": false
+    },
+    {
+     "start": 2345.605,
+     "end": 2384.72,
+     "title": "Christina vs Amber: Personal conflict",
+     "score": 100,
+     "heat": 0.173,
+     "norm": 0.198,
+     "lift": 1.273,
+     "hit": false
+    }
+   ],
+   "norm": 0.171,
+   "hit_rate": 0.333,
+   "random_norm": 0.156,
+   "random_hit": 0.207,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.04,
+    "audio": 2.02,
+    "transcribe": 94.23,
+    "signals": 13.61,
+    "select": 365.03,
+    "boundaries": 0.02,
+    "titles": 35.13
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "eNrfnHpvPhg",
+   "kind": "press",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 106.87,
+     "end": 148.86,
+     "title": "He had nine last year that was top three in the SEC. 12 is the record here. I...",
+     "score": 100,
+     "heat": 0.17,
+     "norm": 0.235,
+     "lift": 0.678,
+     "hit": false
+    },
+    {
+     "start": 418.695,
+     "end": 467.515,
+     "title": "Charlie is younger than Trinidad Shambliss? Kiffin's funny realization",
+     "score": 91,
+     "heat": 0.285,
+     "norm": 0.394,
+     "lift": 1.137,
+     "hit": false
+    },
+    {
+     "start": 469.645,
+     "end": 523.815,
+     "title": "Lane Kiffin on Lane O's health: \"He's still not all the way back\"",
+     "score": 100,
+     "heat": 0.66,
+     "norm": 0.914,
+     "lift": 2.635,
+     "hit": true
+    },
+    {
+     "start": 868.98,
+     "end": 915.33,
+     "title": "The other thing was, what do you want to, if anything, to impart to your play...",
+     "score": 100,
+     "heat": 0.253,
+     "norm": 0.35,
+     "lift": 1.008,
+     "hit": false
+    }
+   ],
+   "norm": 0.473,
+   "hit_rate": 0.25,
+   "random_norm": 0.345,
+   "random_hit": 0.37,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 1.08,
+    "transcribe": 50.76,
+    "signals": 7.41,
+    "select": 191.01,
+    "boundaries": 0.01,
+    "titles": 47.42
+   },
+   "wall_s": 0.0
+  },
+  {
+   "id": "oz-Y1Xzx5iQ",
+   "kind": "documentary",
+   "lang": "en",
+   "clips": [
+    {
+     "start": 48.07,
+     "end": 102.52,
+     "title": "What was special finally was the lid opens up and we see the nighttime sky. W...",
+     "score": 100,
+     "heat": 0.341,
+     "norm": 0.489,
+     "lift": 1.209,
+     "hit": false
+    },
+    {
+     "start": 680.0,
+     "end": 725.67,
+     "title": "Because some of these stars likely have planets in orbit. Planets that may st...",
+     "score": 100,
+     "heat": 0.477,
+     "norm": 0.685,
+     "lift": 1.693,
+     "hit": true
+    },
+    {
+     "start": 803.73,
+     "end": 851.77,
+     "title": "Spaghettification: Falling into a Black Hole",
+     "score": 94,
+     "heat": 0.298,
+     "norm": 0.427,
+     "lift": 1.057,
+     "hit": true
+    },
+    {
+     "start": 1291.94,
+     "end": 1325.49,
+     "title": "The End of Stars: A Dark Future",
+     "score": 100,
+     "heat": 0.191,
+     "norm": 0.274,
+     "lift": 0.678,
+     "hit": false
+    },
+    {
+     "start": 1406.66,
+     "end": 1456.21,
+     "title": "I'm here at the start when the universe formed 13 .8 billion years ago during...",
+     "score": 100,
+     "heat": 0.239,
+     "norm": 0.343,
+     "lift": 0.848,
+     "hit": false
+    },
+    {
+     "start": 1827.22,
+     "end": 1854.42,
+     "title": "Parker Solar Probe Launch",
+     "score": 100,
+     "heat": 0.182,
+     "norm": 0.262,
+     "lift": 0.648,
+     "hit": false
+    },
+    {
+     "start": 2191.835,
+     "end": 2234.805,
+     "title": "The Big Bang Wasn't an Explosion",
+     "score": 100,
+     "heat": 0.095,
+     "norm": 0.136,
+     "lift": 0.336,
+     "hit": false
+    }
+   ],
+   "norm": 0.374,
+   "hit_rate": 0.286,
+   "random_norm": 0.4,
+   "random_hit": 0.253,
+   "recall_good": null,
+   "stage_seconds": {
+    "ingest": 0.2,
+    "probe": 0.05,
+    "audio": 1.85,
+    "transcribe": 83.58,
+    "signals": 12.09,
+    "select": 217.05,
+    "boundaries": 0.01,
+    "titles": 34.97
+   },
+   "wall_s": 0.0
+  }
+ ]
+}

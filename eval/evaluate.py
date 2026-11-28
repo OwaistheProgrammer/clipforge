@@ -77,7 +77,7 @@ def main() -> None:
         try:
             job_dir = pipeline.run(meta["file"], settings, log=lambda m: print(m, flush=True),
                                    heatmap=meta.get("heatmap") if args.use_heatmap else None,
-                                   title=meta.get("title"), stop_after="boundaries" if args.select_only else None)
+                                   title=meta.get("title"), stop_after="scores" if args.select_only else None)
         except Exception as e:  # noqa: BLE001 - one bad video must not stop the evaluation
             print(f"  FAILED: {e}")
             rows.append({"id": vid, "kind": v["kind"], "lang": v["lang"], "error": str(e)[:300]})
