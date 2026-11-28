@@ -15,5 +15,11 @@
   "break_gap_s": 0.6,
   "alignment": 2,
   "position_y": 0.68,
-  "margin_h": 80
+  "margin_h": 80,
+  "part_label": {
+    "font_size": 62,
+    "position_y": 0.06,
+    "color": "#FFFFFF",
+    "outline": 5
+  }
 }

@@ -46,9 +46,33 @@ def heat_svg(heat: list[HeatPoint], duration: float) -> str:
 
 
 def render_html(title: str, duration: float, moments: list[Candidate], rendered: dict[str, str],
-                heat: list[HeatPoint], render_min: int, language: str | None) -> str:
-    """moments: all candidates; rendered: candidate id -> clip file name (relative to the page)."""
+                heat: list[HeatPoint], render_min: int, language: str | None, stories: list | None = None,
+                series_files: dict[str, list[str]] | None = None) -> str:
+    """moments: all candidates; rendered: candidate id -> clip file name (relative to the page).
+    stories: longer stories (select_v5+), series_files: story id -> part files in order."""
     bars, cards = [], []
+    series_files = series_files or {}
+    story_cards = []
+    for s in sorted(stories or [], key=lambda m: m.score, reverse=True):
+        cls = score_class(s.score, render_min)
+        files = series_files.get(s.id, [])
+        if files:
+            media = "".join(f'<figure><figcaption>Teil {k}/{len(files)}</figcaption><video controls preload="none" '
+                            f'src="{html.escape(f)}"></video></figure>' for k, f in enumerate(files, 1))
+        else:
+            media = f'<img src="thumbs/{s.id}.jpg" alt="">'
+        parts = len(s.parts) or 1
+        status = f"{len(files)} Teile fertig" if files else f"{parts} Teile, nicht gerendert"
+        story_cards.append(f"""
+<article class="card story {cls}" id="{s.id}">
+  <div class="parts">{media}</div>
+  <div class="info">
+    <div class="top"><span class="score {cls}">{s.score}</span>
+      <span class="time">{_t(s.start)} - {_t(s.end)} ({s.end - s.start:.0f} s)</span><span class="status">{status}</span></div>
+    <h2>{html.escape(s.title)}</h2>
+    <p>{html.escape(s.reason)}</p>
+  </div>
+</article>""")
     for rank, c in enumerate(sorted(moments, key=lambda m: m.score, reverse=True), 1):
         cls = score_class(c.score, render_min)
         left = c.start / duration * 100 if duration else 0
@@ -105,6 +129,12 @@ h1 {{ font-size:22px; margin:0 0 4px; }}
 .score.good {{ background:var(--good); }} .score.ok {{ background:var(--ok); }} .score.weak {{ background:var(--weak); }}
 .status {{ margin-left:auto; }}
 h2 {{ font-size:16px; margin:8px 0 4px; }} p {{ margin:0; color:var(--muted); }}
+h1.series {{ margin:36px 0 12px; }}
+.stories {{ display:grid; gap:16px; }}
+.parts {{ display:flex; gap:8px; overflow-x:auto; background:#000; }}
+.parts figure {{ margin:0; flex:0 0 auto; width:min(240px,70vw); color:#fff; font-size:12px; }}
+.parts figcaption {{ padding:4px 6px; }} .parts video {{ max-height:420px; }}
+.story > .parts img {{ aspect-ratio:16/9; }}
 </style></head><body><main>
 <h1>{html.escape(title)}</h1>
 <p class="sub">{len(moments)} Momente gefunden, {n_good} mit Score ab {render_min} als Clip gerendert ·
@@ -115,5 +145,7 @@ Länge {_t(duration)}{" · Sprache " + html.escape(language) if language else ""
 <span><i style="background:var(--ok)"></i>okay</span><span><i style="background:var(--weak)"></i>schwach</span>
 {"<span><i style='background:var(--heat)'></i>meistgesehen (YouTube)</span>" if heat else ""}</div>
 <section class="cards">{"".join(cards)}</section>
+{('<h1 class="series">Serien (lange Geschichten in Teilen)</h1><section class="stories">' + "".join(story_cards)
+  + "</section>") if story_cards else ""}
 </main></body></html>
 """

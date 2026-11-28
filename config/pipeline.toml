@@ -78,6 +78,24 @@ render = "medium"              # which one becomes the finished clip: short | me
 short_s = 25                   # target length of the short version (starts later, never after the peak)
 long_s = 55                    # target length of the long version (starts earlier, more context)
 
+[series]                       # longer stories cut into parts (Part 1/3 ...), only with prompt select_v5+
+max_stories = 2                # the LLM may list this many stories per video
+story_min_s = 75               # a story lasts at least ...
+story_max_s = 180              # ... and at most this many seconds
+part_min_s = 25                # each part lasts at least ...
+part_max_s = 55                # ... and at most this many seconds
+render_min_score = 70          # stories with this score or higher are rendered as parts
+render_max = 2                 # at most this many stories per video
+
+[series.labels]                # text shown at the top of each part, by transcript language ({part}/{parts})
+de = "Teil {part}/{parts}"
+gsw = "Teil {part}/{parts}"
+en = "Part {part}/{parts}"
+es = "Parte {part}/{parts}"
+fr = "Partie {part}/{parts}"
+it = "Parte {part}/{parts}"
+default = "Part {part}/{parts}"
+
 [boundaries]
 pad_before_s = 0.15
 pad_after_s = 0.30

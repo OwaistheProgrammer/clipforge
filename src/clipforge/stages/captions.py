@@ -13,7 +13,7 @@ from .. import fonts
 from ..models import Plan, PlannedClip, Reframe, Transcript, Word
 from ..text import SENT_END, join_words, script_of, width
 
-VERSION = "5"
+VERSION = "6"
 
 
 def load_style(name: str) -> dict:
@@ -106,7 +106,9 @@ def scaled_style(style: dict, out_w: int, out_h: int, center_y: float | None) ->
 
 
 def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: float,
-              center_y: float | None = None, language: str | None = None) -> str:
+              center_y: float | None = None, language: str | None = None, label: str | None = None) -> str:
+    """label: e.g. "Part 1/3", shown at the top for the whole clip (style "part_label")."""
+    pl = style.get("part_label") if label else None
     style = scaled_style(style, out_w, out_h, center_y)
     up = (lambda s: s.upper()) if style.get("uppercase") else (lambda s: s)
     hi = ass_color(style["highlight"])
@@ -122,9 +124,18 @@ def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: 
         f"{ass_color(style['outline_color'])},{ass_color('#000000', 128)},0,0,0,0,100,100,0,0,1,"
         f"{style['outline']},{style['shadow']},{style['alignment']},{style['margin_h']},{style['margin_h']},"
         f"{style['margin_v']},1",
+        *([f"Style: Part,{style['font']},{round(pl['font_size'] * min(out_w, out_h) / 1080)},{ass_color(pl['color'])},"
+           f"{ass_color(pl['color'])},{ass_color(style['outline_color'])},{ass_color('#000000', 128)},0,0,0,0,"
+           f"100,100,0,0,1,{round(pl['outline'] * min(out_w, out_h) / 1080)},0,8,{style['margin_h']},{style['margin_h']},"
+           f"{round(pl['position_y'] * out_h)},1"] if pl else []),
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
     events = []
+    if pl:
+        text = ass_escape(up(label))
+        fn = line_font(label, style, language)
+        events.append(f"Dialogue: 1,{ass_time(0)},{ass_time(clip_len)},Part,,0,0,0,,"
+                      f"{('{' + chr(92) + 'fn' + fn + '}') if fn else ''}{text}")
     for line in group_lines(words, style["words_per_line"], style["max_line_chars"], style["break_gap_s"]):
         fn = line_font(join_words([x.w for x in line]), style, language)
         font_tag = f"{{\\fn{fn}}}" if fn else ""
@@ -150,6 +161,15 @@ def build_srt(words: list[Word], style: dict) -> str:
     return "\n".join(out)
 
 
+def part_label(pipeline: dict, language: str | None, clip: PlannedClip) -> str | None:
+    """"Part 2/3" in the transcript language for parts of a story, None for normal clips."""
+    if not clip.part or not clip.parts:
+        return None
+    labels = pipeline.get("series", {}).get("labels", {})
+    tmpl = labels.get((language or "").lower(), labels.get("default", "Part {part}/{parts}"))
+    return tmpl.format(part=clip.part, parts=clip.parts)
+
+
 def run(job, clip: PlannedClip, pipeline: dict) -> dict:
     tr = job.load_model("transcript.json", Transcript)
     formats = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats
@@ -158,10 +178,12 @@ def run(job, clip: PlannedClip, pipeline: dict) -> dict:
     folder = job.path(f"clips/{clip.clip_id}")
     folder.mkdir(parents=True, exist_ok=True)
     clip_len = clip.end - clip.start
+    label = part_label(pipeline, tr.language, clip)
     outputs = [f"clips/{clip.clip_id}/captions.srt"]
     for name, fp in formats.items():
         (folder / f"captions_{name}.ass").write_text(
-            build_ass(words, style, fp.out_w, fp.out_h, clip_len, fp.caption_center_y, tr.language), encoding="utf-8")
+            build_ass(words, style, fp.out_w, fp.out_h, clip_len, fp.caption_center_y, tr.language, label),
+            encoding="utf-8")
         outputs.append(f"clips/{clip.clip_id}/captions_{name}.ass")
     (folder / "captions.srt").write_text(build_srt(words, style), encoding="utf-8")
     warn = [] if style["font_available"] else [f"font file {style['font_file']} missing, using {style['font']}"]

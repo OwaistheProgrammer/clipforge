@@ -62,3 +62,27 @@ def test_full_pipeline(short_video, tmp_path):
     logs: list[str] = []
     pipeline.run(str(short_video), settings, llm_fn=mock_llm, log=logs.append)
     assert not any("[run]" in ln and "export" not in ln for ln in logs), logs
+
+
+def mock_llm_v5(prompt: str) -> str:
+    if '"titles"' in prompt:
+        return mock_llm(prompt)
+    return json.dumps({
+        "candidates": [{"start_seg": 1, "peak_seg": 2, "end_seg": 4, "title": "A clip", "reason": "Test",
+                        "hook": 6, "payoff": 7, "standalone": 6, "emotion": 5, "score": 80}],
+        "stories": [{"start_seg": 0, "end_seg": 13, "title": "A story", "reason": "Test", "score": 85}]})
+
+
+@pytest.mark.slow
+def test_story_becomes_parts(short_video, tmp_path):
+    settings = load_settings("fast", tmp_path)
+    settings.pipeline["select"]["prompt"] = "select_v5"
+    job_dir = pipeline.run(str(short_video), settings, llm_fn=mock_llm_v5, log=lambda *_: None)
+    res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
+    parts = sorted((c for c in res.clips if c.series_id), key=lambda c: c.part)
+    assert len(parts) >= 2 and [c.part for c in parts] == list(range(1, len(parts) + 1))
+    assert all(c.parts == len(parts) and 20 <= c.duration_s <= 61 for c in parts)
+    assert all("_p" in c.video and (job_dir / c.video).exists() for c in parts)
+    ass = (job_dir / "clips" / parts[0].clip_id / "captions_9x16.ass").read_text(encoding="utf-8")
+    assert f"PART 1/{len(parts)}" in ass
+    assert "Serien" in (job_dir / "export" / "overview.html").read_text(encoding="utf-8")

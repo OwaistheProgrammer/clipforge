@@ -33,10 +33,11 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
         shutil.rmtree(out_dir)  # our own output folder: rebuilt on every run so no stale clips stay
     out_dir.mkdir()
     results, outputs, rendered = [], ["results.json", "export/overview.html"], {}
+    series_files: dict[str, list[str]] = {}
     ranked = sorted(plan.clips, key=lambda c: c.score, reverse=True)
     for rank, c in enumerate(ranked, 1):
         folder = job.path(f"clips/{c.clip_id}")
-        base = f"{rank:02d}_{slug(c.title)}"
+        base = f"{rank:02d}_{slug(c.title)}" + (f"_p{c.part}of{c.parts}" if c.part else "")
         videos = {}
         for fmt in formats:
             name = f"{base}.mp4" if len(formats) == 1 else f"{base}_{fmt}.mp4"
@@ -44,21 +45,25 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
             videos[fmt] = f"export/{name}"
             outputs.append(f"export/{name}")
         shutil.copy2(folder / "captions.srt", out_dir / f"{base}.srt")
-        rendered[c.candidate_id] = videos[formats[0]].removeprefix("export/")
+        if c.series_id:
+            series_files.setdefault(c.series_id, []).append(videos[formats[0]].removeprefix("export/"))
+        else:
+            rendered[c.candidate_id] = videos[formats[0]].removeprefix("export/")
         plans = job.load_model(f"clips/{c.clip_id}/reframe.json", Reframe).formats
         fp = plans[formats[0]]
         results.append(ClipResult(clip_id=c.clip_id, title=c.title, reason=c.reason, score=c.score,
                                   start=c.start, end=c.end, duration_s=round(c.end - c.start, 2),
                                   video=videos[formats[0]], videos=videos, srt=f"export/{base}.srt",
                                   layout=fp.layout, layouts={f: plans[f].layout for f in formats},
-                                  burned_subs=fp.burned_subs_action))
+                                  burned_subs=fp.burned_subs_action, series_id=c.series_id, part=c.part,
+                                  parts=c.parts))
         outputs.append(f"export/{base}.srt")
 
     # overview page with every moment, rendered or not
-    for c in cands.candidates:
+    for c in [*cands.candidates, *cands.stories]:
         overview.thumbnail(Path(src.path), (c.start + c.end) / 2, out_dir / "thumbs" / f"{c.id}.jpg")
     page = overview.render_html(src.title or Path(src.original).name, probe.duration_s, cands.candidates, rendered,
-                                probe.heatmap, render_min_score, tr.language)
+                                probe.heatmap, render_min_score, tr.language, cands.stories, series_files)
     (out_dir / "overview.html").write_text(page, encoding="utf-8")
 
     job.save_model("results.json", Results(job_id=job.manifest.job_id, source=src.original, language=tr.language,

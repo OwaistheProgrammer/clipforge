@@ -14,8 +14,8 @@ import httpx
 from pydantic import ValidationError
 
 from ..config import PROMPTS_DIR
-from ..models import (RUBRIC, Candidate, Candidates, LlmCandidate, LlmSelection, LlmSelectionV4, Segment, Signals,
-                      SourceInfo, Transcript)
+from ..models import (RUBRIC, Candidate, Candidates, LlmCandidate, LlmSelection, LlmSelectionV4, LlmSelectionV5,
+                      Segment, Signals, SourceInfo, Story, Transcript)
 from ..text import join_words
 
 VERSION = "4"
@@ -34,7 +34,9 @@ def prompt_text(name: str) -> str:
 
 
 def schema_for(template: str) -> type:
-    """select_v4+ prompts ask for a peak and a rubric: use the strict schema for them."""
+    """select_v4+ prompts ask for a peak and a rubric, select_v5+ also for stories: use the strict schema."""
+    if "stories" in template:
+        return LlmSelectionV5
     return LlmSelectionV4 if "peak_seg" in template else LlmSelection
 
 
@@ -89,7 +91,12 @@ def to_segment_ids(sel: LlmSelection, mapping: dict[int, tuple[int, int]]) -> Ll
             # the peak block's first sentence; a peak outside the clip is dropped
             peak = mapping[c.peak_seg][0] if c.peak_seg is not None and a <= c.peak_seg <= b else None
             out.append(c.model_copy(update={"start_seg": mapping[a][0], "end_seg": mapping[b][1], "peak_seg": peak}))
-    return LlmSelection(candidates=out)
+    stories = []
+    for s in sel.stories:
+        a, b = sorted((s.start_seg, s.end_seg))
+        if a in mapping and b in mapping:
+            stories.append(s.model_copy(update={"start_seg": mapping[a][0], "end_seg": mapping[b][1]}))
+    return LlmSelection(candidates=out, stories=stories)
 
 
 def windows(segs: list[Segment], max_chars: int) -> list[list[Segment]]:
@@ -110,8 +117,11 @@ def windows(segs: list[Segment], max_chars: int) -> list[list[Segment]]:
 
 def build_prompt(template: str, segs: list[Segment], n_clips: int, min_s: float, max_s: float,
                  language: str | None, reason_language: str, compact: bool = False,
-                 marks: dict[int, str] | None = None, title: str = "") -> str:
+                 marks: dict[int, str] | None = None, title: str = "", series: dict | None = None) -> str:
+    series = series or {}
     return template.format(n_clips=n_clips, max_candidates=n_clips, min_s=int(min_s), max_s=int(max_s),
+                           max_stories=series.get("max_stories", 0), story_min_s=int(series.get("story_min_s", 0)),
+                           story_max_s=int(series.get("story_max_s", 0)),
                            language=language or "same as transcript", reason_language=reason_language,
                            title=title or "unknown", transcript=format_transcript(segs, compact, marks))
 
@@ -152,7 +162,9 @@ def parse_selection(raw: str, schema: type = LlmSelection) -> LlmSelection:
     text = raw.strip()
     if text.startswith("```"):
         text = text.strip("`").split("\n", 1)[-1]
-    return LlmSelection(candidates=[LlmCandidate(**c.model_dump()) for c in schema.model_validate_json(text).candidates])
+    parsed = schema.model_validate_json(text)
+    return LlmSelection(candidates=[LlmCandidate(**c.model_dump()) for c in parsed.candidates],
+                        stories=list(getattr(parsed, "stories", [])))
 
 
 def fit_length(c: LlmCandidate, segs: list[Segment], min_s: float, max_s: float) -> tuple[int, int] | None:
@@ -201,6 +213,23 @@ def resolve(sel: LlmSelection, segs: list[Segment], min_s: float, max_s: float) 
     for c in fitted:
         if all(c.end <= k.start or c.start >= k.end for k in kept):
             kept.append(c)
+    return kept
+
+
+def resolve_stories(sel: LlmSelection, segs: list[Segment], min_s: float, max_s: float) -> list[Story]:
+    """Stories with times, fitted to min_s..max_s; overlapping stories: the better one wins."""
+    fitted = []
+    for s in sel.stories:
+        r = fit_length(s, segs, min_s, max_s)
+        if r is None:
+            continue
+        a, b = r
+        fitted.append(Story(id="", start_seg=segs[a].id, end_seg=segs[b].id, title=s.title.strip(),
+                            reason=s.reason.strip(), score=s.score, start=segs[a].start, end=segs[b].end))
+    kept: list[Story] = []
+    for s in sorted(fitted, key=lambda x: x.score, reverse=True):
+        if all(s.end <= k.start or s.start >= k.end for k in kept):
+            kept.append(s)
     return kept
 
 
@@ -286,13 +315,16 @@ def apply_signals(picked: list[Candidate], segs: list[Segment], series: list[flo
 def select(transcript: Transcript, llm_fn: LlmFn | None, n_clips: int, min_s: float, max_s: float,
            template: str, reason_language: str, max_chars: int, retries: int, log=print,
            block_s: float = 0.0, min_fill: int = 1, signals: Signals | None = None,
-           sig_cfg: dict | None = None, title: str = "") -> tuple[list[Candidate], list[str], bool]:
-    """n_clips = most moments the LLM may return. The fallback rule only fills up to min_fill."""
+           sig_cfg: dict | None = None, title: str = "", series: dict | None = None,
+           stories_out: list[Story] | None = None) -> tuple[list[Candidate], list[str], bool]:
+    """n_clips = most moments the LLM may return. The fallback rule only fills up to min_fill.
+    series + stories_out: with a select_v5+ prompt, the stories found are appended to stories_out."""
     segs = transcript.segments
     warnings: list[str] = []
     picked: list[Candidate] = []
     heat = (signals.series.get("heat") if signals else None) or []
     schema = schema_for(template)
+    stories: list[Story] = []
     if llm_fn is not None:
         # block_s > 0: the LLM sees blocks of a few seconds instead of every short sentence
         units, mapping = make_blocks(segs, block_s) if block_s > 0 else (segs, None)
@@ -306,7 +338,7 @@ def select(transcript: Transcript, llm_fn: LlmFn | None, n_clips: int, min_s: fl
             share = (win[-1].end - win[0].start) / total
             per_window = n_clips if len(wins) == 1 else max(2, math.ceil(n_clips * share))
             prompt = build_prompt(template, win, per_window, min_s, max_s, transcript.language, reason_language,
-                                  compact=mapping is not None, marks=marks, title=title)
+                                  compact=mapping is not None, marks=marks, title=title, series=series)
             for attempt in range(retries + 1):
                 try:
                     log(f"          LLM window {wi + 1}/{len(wins)}, try {attempt + 1}")
@@ -314,6 +346,8 @@ def select(transcript: Transcript, llm_fn: LlmFn | None, n_clips: int, min_s: fl
                     if mapping is not None:
                         sel = to_segment_ids(sel, mapping)
                     picked += resolve(sel, segs, min_s, max_s)
+                    if series:
+                        stories += resolve_stories(sel, segs, series["story_min_s"], series["story_max_s"])
                     break
                 except (ValidationError, ValueError, json.JSONDecodeError) as e:
                     warnings.append(f"invalid LLM answer (window {wi + 1}, try {attempt + 1}): {str(e)[:160]}")
@@ -322,6 +356,11 @@ def select(transcript: Transcript, llm_fn: LlmFn | None, n_clips: int, min_s: fl
                                                   for c in picked]), segs, min_s, max_s)[:n_clips]
         for c in picked:
             c.llm_score = c.score
+        if stories and stories_out is not None:   # overlaps between windows, then the best ones
+            again = LlmSelection(candidates=[], stories=stories)
+            best = resolve_stories(again, segs, series["story_min_s"], series["story_max_s"])
+            best = sorted(best[:series["max_stories"]], key=lambda s: s.start)
+            stories_out += [s.model_copy(update={"id": f"story_{i:02d}"}) for i, s in enumerate(best, 1)]
     # signals are mixed into the scores later (boundaries stage), so weights can change without a new LLM run
     fallback = False
     if len(picked) < min_fill:
@@ -358,12 +397,14 @@ def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
             log(f"  [warn]  {e}")
     signals = job.load_model("signals.json", Signals) if job.path("signals.json").exists() else None
     source = job.load_model("source.json", SourceInfo)
+    series = p["series"] if "stories" in prompt_text(sel_cfg["prompt"]) else None
+    stories: list[Story] = []
     picked, w2, fallback = select(
         transcript, llm_fn, max_moments(transcript, clip_cfg), clip_cfg["min_s"], clip_cfg["max_s"],
         prompt_text(sel_cfg["prompt"]), sel_cfg["reason_language"],
         int(sel_cfg["max_transcript_tokens"] * sel_cfg["chars_per_token"]), sel_cfg["retries"], log,
-        sel_cfg.get("block_s", 0.0), clip_cfg["fallback_clips"], signals, p["signals"], source.title)
+        sel_cfg.get("block_s", 0.0), clip_cfg["fallback_clips"], signals, p["signals"], source.title, series, stories)
     warnings += w2
     job.save_model("candidates.json", Candidates(prompt_version=sel_cfg["prompt"], model=llm["model"],
-                                                 fallback_used=fallback, candidates=picked))
+                                                 fallback_used=fallback, candidates=picked, stories=stories))
     return {"outputs": ["candidates.json"], "device": "CPU", "warnings": warnings}

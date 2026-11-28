@@ -114,8 +114,18 @@ class LlmCandidate(BaseModel):
 RUBRIC = ("hook", "payoff", "standalone", "emotion")
 
 
+class LlmStory(BaseModel):
+    """select_v5+: a longer story that only works as a whole; code cuts it into parts (Part 1/3 ...)."""
+    start_seg: int = Field(ge=0)
+    end_seg: int = Field(ge=0)
+    title: str = Field(min_length=1, max_length=120)
+    reason: str = Field(min_length=1, max_length=600)
+    score: int = Field(ge=0, le=100)
+
+
 class LlmSelection(BaseModel):
     candidates: list[LlmCandidate]
+    stories: list[LlmStory] = []
 
 
 class LlmCandidateV4(BaseModel):
@@ -135,6 +145,11 @@ class LlmCandidateV4(BaseModel):
 
 class LlmSelectionV4(BaseModel):
     candidates: list[LlmCandidateV4]
+
+
+class LlmSelectionV5(BaseModel):
+    candidates: list[LlmCandidateV4]
+    stories: list[LlmStory]
 
 
 class LlmTitle(BaseModel):
@@ -177,12 +192,20 @@ class Signals(BaseModel):
     series: dict[str, list[float]] = {}   # e.g. "heat": YouTube most-replayed 0-1
 
 
+class Story(LlmStory):
+    id: str
+    start: float
+    end: float
+    parts: list[tuple[float, float]] = []   # filled by boundaries (sentence-aligned)
+
+
 class Candidates(BaseModel):
     schema_version: int = SCHEMA_VERSION
     prompt_version: str
     model: str
     fallback_used: bool = False
     candidates: list[Candidate]
+    stories: list[Story] = []
 
 
 class PlannedClip(BaseModel):
@@ -195,6 +218,9 @@ class PlannedClip(BaseModel):
     score: int
     variant: str = "medium"           # short | medium | long (see [variants] in config/pipeline.toml)
     peak: float | None = None         # source time of the key moment, if the LLM named one
+    series_id: str | None = None      # story id when this clip is one part of a story
+    part: int | None = None           # 1-based part number
+    parts: int | None = None          # number of parts of the story
     status: Literal["proposed", "accepted", "rejected", "edited", "needs_review"] = "proposed"
     origin: Literal["ai", "user"] = "ai"
 
@@ -291,6 +317,9 @@ class ClipResult(BaseModel):
     layout: str
     layouts: dict[str, str] = {}
     burned_subs: str = "none"
+    series_id: str | None = None
+    part: int | None = None
+    parts: int | None = None
 
 
 class Results(BaseModel):

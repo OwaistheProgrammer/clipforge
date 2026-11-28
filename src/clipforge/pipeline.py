@@ -7,7 +7,7 @@ from pathlib import Path
 
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
-from .models import Plan, ProbeInfo, SourceInfo, SourceRef
+from .models import Plan, ProbeInfo, SourceInfo, SourceRef, Transcript
 from .stages import (audio, boundaries, captions, export, ingest, probe, render, reframe, select, signals, subs,
                      titles, track)
 from .stages import transcribe as transcribe_stage
@@ -77,12 +77,16 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                          cfg=p["select"], clips=p["clips"],
                          marks={k: p["signals"][k] for k in ("use_heatmap", "hot_share", "warm_share")},
                          heat=json_key(job.path("probe.json")), heat_skip=p["signals"]["heat_ignore_first_s"],
-                         source=json_key(job.path("source.json")), mocked=llm_fn is not None),
+                         source=json_key(job.path("source.json")), mocked=llm_fn is not None,
+                         # stories only for select_v5+ prompts (older prompts keep their cache keys)
+                         **({"series": {k: p["series"][k] for k in ("max_stories", "story_min_s", "story_max_s")}}
+                            if "stories" in select.prompt_text(p["select"]["prompt"]) else {})),
           lambda: select.run(job, settings, llm_fn, log))
     stage("boundaries", boundaries.VERSION,
           make_cache_key("boundaries", boundaries.VERSION, cands=json_key(job.path("candidates.json")),
                          sig=json_key(job.path("signals.json")), sig_cfg=p["signals"],
-                         cfg=p["boundaries"], clips=p["clips"], scoring=p.get("scoring"), variants=p["variants"]),
+                         cfg=p["boundaries"], clips=p["clips"], scoring=p.get("scoring"), variants=p["variants"],
+                         series=p["series"]),
           lambda: boundaries.run(job, p))
     if stop_after == "scores":    # evaluation: clip times and scores are final, titles do not matter
         log(f"stop after boundaries, no titles ({time.perf_counter() - t_start:.0f} s)")
@@ -105,6 +109,7 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
     caption_y = captions.load_style(p["output"]["style"]).get("position_y", 0.68)
     script_fonts = sorted(captions.load_style(p["output"]["style"])["script_fonts"].items())
     tkey = json_key(job.path("transcript.json"))
+    lang = job.load_model("transcript.json", Transcript).language
     for clip in plan.clips:
         cid = clip.clip_id
         log(f" clip {cid}: {clip.start:.1f}-{clip.end:.1f}s ({clip.end - clip.start:.0f}s) score {clip.score} - {clip.title}")
@@ -126,7 +131,8 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
         stage(f"captions:{cid}", captions.VERSION,
               make_cache_key("captions", captions.VERSION, transcript=tkey, win=win, style=_style_key(p["output"]["style"]),
                              reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
-                             fonts=fonts_dir is not None, script_fonts=script_fonts),
+                             fonts=fonts_dir is not None, script_fonts=script_fonts,
+                             label=captions.part_label(p, lang, clip)),
               lambda: captions.run(job, clip, p))
         for fmt in p["output"]["formats"]:
             stage(f"render:{cid}:{fmt}", render.VERSION,
