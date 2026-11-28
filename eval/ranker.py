@@ -206,6 +206,33 @@ def feature_path(vid: str, golden: bool) -> Path:
     return (TRAIN / "features_golden" if golden else TRAIN / "features") / f"{vid}.npz"
 
 
+def max_temp_c() -> float | None:
+    """Hottest Windows thermal zone in degrees C (None if it cannot be read)."""
+    import subprocess
+
+    ps = ("Get-CimInstance Win32_PerfFormattedData_Counters_ThermalZoneInformation | "
+          "ForEach-Object { $_.HighPrecisionTemperature }")
+    try:
+        out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                             timeout=30).stdout
+        vals = [int(x) / 10 - 273.15 for x in out.split() if x.strip().isdigit()]
+        return max(vals) if vals else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def wait_cool(hot_c: float, cool_c: float) -> None:
+    """Pause between videos while the laptop is too hot."""
+    t = max_temp_c()
+    if t is None or t < hot_c:
+        return
+    print(f"  {t:.0f} C: cooling down until below {cool_c:.0f} C", flush=True)
+    while t is not None and t >= cool_c:
+        time.sleep(30)
+        t = max_temp_c()
+    print(f"  {t} C: going on", flush=True)
+
+
 def cmd_prepare(args) -> None:
     from clipforge import pipeline
     from clipforge.config import load_settings
@@ -220,12 +247,16 @@ def cmd_prepare(args) -> None:
     t_all = time.perf_counter()
     if args.only:
         metas = [m for m in metas if m[0] in args.only]
+    if args.list:   # only videos in this list (a curated list may drop some already fetched)
+        keep = {v["id"] for v in tomllib.loads(Path(args.list).read_text(encoding="utf-8"))["video"]}
+        metas = [m for m in metas if m[0] in keep]
     for i, (vid, mp, kind) in enumerate(metas, 1):
         out = feature_path(vid, args.golden)
         if not mp.exists():
             continue
         if out.exists() and int(np.load(out)["version"]) == FEAT_VERSION:
             continue
+        wait_cool(args.hot, args.cool)
         meta = rj(mp)
         t0 = time.perf_counter()
         try:
@@ -325,6 +356,9 @@ def fit(Xs: list[np.ndarray], ys: list[np.ndarray], seed: int = 0):
 
 def cmd_train(args) -> None:
     train, gold = load_set(False), load_set(True)
+    if args.list:
+        keep = {v["id"] for v in tomllib.loads(Path(args.list).read_text(encoding="utf-8"))["video"]}
+        train = [v for v in train if v["vid"] in keep]
     print(f"training videos {len(train)} ({sum(len(v['y']) for v in train)} windows), golden {len(gold)}")
     if not train or not gold:
         return
@@ -386,9 +420,13 @@ def main() -> None:
     p.add_argument("--golden", action="store_true")
     p.add_argument("--profile", default=None)
     p.add_argument("--only", nargs="*", default=None, help="video ids")
+    p.add_argument("--list", default=None, help="toml list: only these training videos")
+    p.add_argument("--hot", type=float, default=90, help="pause before the next video above this temperature (C)")
+    p.add_argument("--cool", type=float, default=75, help="go on below this temperature (C)")
     p.set_defaults(func=cmd_prepare)
     t = sub.add_parser("train")
     t.add_argument("--pca", type=int, default=32)
+    t.add_argument("--list", default=None, help="toml list: only these training videos")
     t.set_defaults(func=cmd_train)
     c = sub.add_parser("clean-audio")
     c.set_defaults(func=cmd_clean_audio)
