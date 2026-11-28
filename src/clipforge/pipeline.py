@@ -20,7 +20,8 @@ def _style_key(name: str) -> str:
 def run(source: str, settings: Settings, cookies_from_browser: str | None = None,
         llm_fn: select.LlmFn | None = None, force: bool = False, log=print,
         heatmap: list[dict] | None = None, stop_after: str | None = None, title: str | None = None) -> Path:
-    """heatmap: known heatmap for a local file. stop_after="boundaries": only choose clips (no render).
+    """heatmap: known heatmap for a local file. stop_after="boundaries": only choose clips (no render),
+    stop_after="signals": transcript and signals only (no LLM).
     Audio-only sources always stop after boundaries."""
     t_start = time.perf_counter()
     p, prof = settings.pipeline, settings.profile
@@ -62,6 +63,9 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                          cfg={k: p["signals"][k] for k in ("use_heatmap", "heat_ignore_first_s", "audio_events",
                                                            "event_model", "event_classes")}),
           lambda: signals.run(job, p))
+    if stop_after == "signals":   # e.g. training data: transcript and signals only, no LLM
+        log(f"stop after signals ({time.perf_counter() - t_start:.0f} s)")
+        return job.dir
     stage("select", select.VERSION,
           make_cache_key("select", select.VERSION, transcript=json_key(job.path("transcript.json")),
                          llm=prof["llm"], prompt=select.prompt_hash(p["select"]["prompt"]),
