@@ -125,6 +125,18 @@ Trainiertes Auswahl-Modell (Ranker, 2026-11-28): LightGBM (LambdaRank) auf 150 H
 
 **Entscheid:** In der ganzen Pipeline kein messbarer Gewinn (alles im Rauschen). Der Ranker bleibt eingebaut, aber mit Gewicht 0 (`[signals.weights] ranker`). Vermutung: LLM-Auswahl und Clip-Grenzen verwischen den kleinen Vorteil der Fenster-Wertung. Nächster Versuch wären deutlich mehr Trainingsvideos (500+). Ergebnisse: `eval/results/20261128-1324_*.json`.
 
+Prompt select_v4 (2026-11-28, 45 Videos ohne Heatmap, mit Lachen, gepaart gegen select_v3 = 0.402; Bereich = 95-%-Bootstrap): v4 sagt zusätzlich Höhepunkt (`peak_seg`) und Rubrik (Hook, Auflösung, verständlich allein, Emotion, je 0–10).
+
+| Lauf | norm | gepaart (95 %) | Trefferquote gepaart | besser / schlechter |
+|---|---|---|---|---|
+| v4, mittlere Länge (Standard) | 0.400 | −0.002 (−0.024 … +0.019) | −0.012 | 21 / 16 |
+| v4, Rubrik-Mischung 0.5 | 0.401 | −0.002 (−0.023 … +0.020) | −0.011 | 20 / 18 |
+| v4, nur Rubrik (1.0) | 0.397 | −0.006 (−0.026 … +0.013) | −0.028 | 20 / 19 |
+| v4, kurze Variante (25 s) | 0.401 | −0.002 (−0.025 … +0.021) | −0.072 | 21 / 19 |
+| v4, lange Variante (55 s) | 0.397 | −0.006 (−0.029 … +0.016) | +0.011 | 21 / 20 |
+
+LLM-Zeit: v3 Median 179 s, v4 198 s (+11 %). **Entscheid:** v4 wird Standard: gleich gut wie v3, liefert aber Höhepunkt (für den Zoom) und die drei Längen. Rubrik-Mischung bleibt 0, gerendert wird die mittlere Variante. Ergebnisse: `eval/results/20261128-1646_v4*.json`.
+
 ## 6. Festgelegte Standardwerte
 Siehe `config/profiles.toml` und `config/devices.toml`.
 

@@ -5,10 +5,10 @@ from __future__ import annotations
 import math
 
 from ..models import RUBRIC, Candidate, Candidates, Plan, PlannedClip, ProbeInfo, Segment, Signals, Story, Transcript
-from .select import apply_signals
+from .select import apply_signals, clean_story_title
 from .signals import combined
 
-VERSION = "6"
+VERSION = "7"
 
 
 def padded(start: float, end: float, all_words: list, pad_before: float, pad_after: float,
@@ -72,6 +72,33 @@ def variants(segs: list[Segment], c: Candidate, others: list[Candidate], vcfg: d
             "long": variant_range(segs, c, vcfg["long_s"], min_s, max_s, not_before, shorter=False)}
 
 
+def _cuts(inside: list[Segment], story: Story, n: int, part_min_s: float, part_max_s: float,
+          window_s: float) -> list[float] | None:
+    """n - 1 cut times at sentence ends, or None. Every cut leaves a rest that still fits the remaining parts."""
+    total = story.end - story.start
+    cuts, start = [], story.start
+    for k in range(1, n):
+        ideal = story.start + total * k / n
+        left = n - k                       # parts still to come after this cut
+        best, best_cost = None, None
+        for i, s in enumerate(inside[:-1]):
+            rest = story.end - inside[i + 1].start     # the next part starts with the next sentence
+            if not (part_min_s <= s.end - start <= part_max_s):
+                continue
+            if not (part_min_s * left <= rest <= part_max_s * left):
+                continue
+            gap = inside[i + 1].start - s.end
+            bonus = (3.0 if s.text.rstrip().endswith("?") else 0.0) + min(gap, 1.0) * 2.0
+            cost = abs(s.end - ideal) - (bonus if abs(s.end - ideal) <= window_s else 0.0)
+            if best_cost is None or cost < best_cost:
+                best, best_cost, nxt = s, cost, inside[i + 1].start
+        if best is None:
+            return None
+        cuts.append(best.end)
+        start = nxt
+    return cuts
+
+
 def split_parts(segs: list[Segment], story: Story, part_min_s: float, part_max_s: float,
                  window_s: float = 6.0) -> list[tuple[float, float]]:
     """Cut a story into parts at sentence borders: as many parts as needed so each is at most part_max_s,
@@ -80,23 +107,13 @@ def split_parts(segs: list[Segment], story: Story, part_min_s: float, part_max_s
     if not inside:
         return [(story.start, story.end)]
     total = story.end - story.start
-    n = max(1, math.ceil(total / part_max_s))
-    cuts, start = [], story.start
-    for k in range(1, n):
-        ideal = story.start + total * k / n
-        best, best_cost = None, None
-        for i, s in enumerate(inside[:-1]):
-            if not (part_min_s <= s.end - start <= part_max_s) or story.end - s.end < part_min_s:
-                continue
-            gap = inside[i + 1].start - s.end
-            bonus = (3.0 if s.text.rstrip().endswith("?") else 0.0) + min(gap, 1.0) * 2.0
-            cost = abs(s.end - ideal) - (bonus if abs(s.end - ideal) <= window_s else 0.0)
-            if best_cost is None or cost < best_cost:
-                best, best_cost = s, cost
-        if best is None:
+    n0 = max(1, math.ceil(total / part_max_s))
+    for n in range(n0, n0 + 3):            # one more part when the sentences do not allow n
+        cuts = _cuts(inside, story, n, part_min_s, part_max_s, window_s)
+        if cuts is not None:
             break
-        cuts.append(best.end)
-        start = best.end
+    else:
+        cuts = []
     edges = [story.start] + cuts + [story.end]
     out = []
     for a, b in zip(edges, edges[1:]):
@@ -151,7 +168,8 @@ def run(job, pipeline: dict) -> dict:
         c.model_copy(update={"variants": variants(tr.segments, c, cands.candidates, vcfg, cc["min_s"], cc["max_s"])})
         for c in cands.candidates]})
     sc = pipeline["series"]
-    stories = [s.model_copy(update={"parts": split_parts(tr.segments, s, sc["part_min_s"], sc["part_max_s"])})
+    stories = [s.model_copy(update={"parts": split_parts(tr.segments, s, sc["part_min_s"], sc["part_max_s"]),
+                                    "title": clean_story_title(s.title)})
                for s in cands.stories]
     cands = cands.model_copy(update={"stories": stories})
     job.save_model("moments.json", cands)

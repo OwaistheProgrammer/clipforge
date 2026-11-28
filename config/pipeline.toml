@@ -22,7 +22,7 @@ language = "auto"              # auto, or a fixed code like "de", "en" (CLI: --l
 language_windows = 5           # auto: listen to this many 30 s spots over the video, the majority wins
 
 [select]
-prompt = "select_v3"           # prompts/<name>.md (v3: title + heatmap marks, eval 2026-11-28 in BENCHMARKS.md 5c)
+prompt = "select_v4"           # prompts/<name>.md (v4: + peak and rubric, eval 2026-11-28 in BENCHMARKS.md 5c)
 block_s = 8.0                 # >0: LLM sees blocks of about this many seconds (use with select_v2), 0: every sentence
 reason_language = "German"     # language of the "reason" field (title stays in the spoken language)
 max_transcript_tokens = 20000  # longer transcripts are split into windows
@@ -78,7 +78,9 @@ render = "medium"              # which one becomes the finished clip: short | me
 short_s = 25                   # target length of the short version (starts later, never after the peak)
 long_s = 55                    # target length of the long version (starts earlier, more context)
 
-[series]                       # longer stories cut into parts (Part 1/3 ...), only with prompt select_v5+
+[series]                       # longer stories cut into parts (Part 1/3 ...)
+enabled = false                # on: use the prompt below, which also asks for stories (CLI: --series on)
+prompt = "select_v5"           # select prompt with stories (eval 2026-11-28: about as good as v4, a bit slower)
 max_stories = 2                # the LLM may list this many stories per video
 story_min_s = 75               # a story lasts at least ...
 story_max_s = 180              # ... and at most this many seconds

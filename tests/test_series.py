@@ -118,3 +118,32 @@ def test_captions_switch_keeps_label_and_srt(tmp_path):
         words = [ln for ln in ass.splitlines() if ln.startswith("Dialogue: 0,")]
         assert bool(words) == burn and "Style: Part," in ass
         assert (tmp_path / "clips/s01p1/captions.srt").read_text(encoding="utf-8").strip()
+
+
+def test_story_titles_lose_part_numbers():
+    c = select.clean_story_title
+    assert c("Teil 1: Prostitution & Moral") == "Prostitution & Moral"
+    assert c("The Cleaning Chain Reaction (Part 1)") == "The Cleaning Chain Reaction"
+    assert c("Part 2/3 - Robots") == "Robots"
+    assert c("Partygeschichte") == "Partygeschichte"
+    assert c("Teil 1:") == "Teil 1:"          # nothing left: keep the original
+
+
+def test_series_switch_picks_the_story_prompt():
+    p = load_settings("fast").pipeline
+    assert select.active_prompt(p) == p["select"]["prompt"]
+    p["series"]["enabled"] = True
+    assert select.active_prompt(p) == "select_v5"
+
+
+def test_every_part_fits_even_with_questions_everywhere():
+    tr = make_transcript(80)
+    for s in tr.segments[::3]:                    # many questions pull cuts early
+        s.text = s.text.rstrip(".") + "?"
+    for a in range(0, 40, 3):
+        for b in range(a + 18, min(a + 45, 79)):
+            st = make_story(tr, a, b)
+            if st.end - st.start < 60:
+                continue
+            parts = boundaries.split_parts(tr.segments, st, 25, 55)
+            assert all(q - p <= 55 + 1e-6 for p, q in parts), (a, b, parts)

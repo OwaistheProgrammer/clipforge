@@ -81,7 +81,8 @@ def test_story_becomes_parts(short_video, tmp_path):
     res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
     parts = sorted((c for c in res.clips if c.series_id), key=lambda c: c.part)
     assert len(parts) >= 2 and [c.part for c in parts] == list(range(1, len(parts) + 1))
-    assert all(c.parts == len(parts) and 20 <= c.duration_s <= 61 for c in parts)
+    assert all(c.parts == len(parts) and 20 <= c.duration_s <= 61 for c in parts), \
+        [(c.clip_id, c.part, c.parts, c.duration_s) for c in res.clips]
     assert all("_p" in c.video and (job_dir / c.video).exists() for c in parts)
     ass = (job_dir / "clips" / parts[0].clip_id / "captions_9x16.ass").read_text(encoding="utf-8")
     assert f"PART 1/{len(parts)}" in ass

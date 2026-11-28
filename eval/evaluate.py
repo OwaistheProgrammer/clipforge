@@ -26,7 +26,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
-from clipforge import pipeline  # noqa: E402
+from clipforge import pipeline, safe_console  # noqa: E402
 from clipforge.config import load_settings  # noqa: E402
 from clipforge.evaluation import clean_heatmap, random_expectation, recall_good, score_clips  # noqa: E402
 from clipforge.models import Manifest, Plan  # noqa: E402
@@ -39,6 +39,7 @@ def mean(xs: list[float]) -> float | None:
 
 
 def main() -> None:
+    safe_console()
     ap = argparse.ArgumentParser()
     ap.add_argument("--profile", default=None)
     ap.add_argument("--label", default="run")

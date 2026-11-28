@@ -73,14 +73,14 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
         return job.dir
     stage("select", select.VERSION,
           make_cache_key("select", select.VERSION, transcript=json_key(job.path("transcript.json")),
-                         llm=prof["llm"], prompt=select.prompt_hash(p["select"]["prompt"]),
+                         llm=prof["llm"], prompt=select.prompt_hash(select.active_prompt(p)),
                          cfg=p["select"], clips=p["clips"],
                          marks={k: p["signals"][k] for k in ("use_heatmap", "hot_share", "warm_share")},
                          heat=json_key(job.path("probe.json")), heat_skip=p["signals"]["heat_ignore_first_s"],
                          source=json_key(job.path("source.json")), mocked=llm_fn is not None,
                          # stories only for select_v5+ prompts (older prompts keep their cache keys)
                          **({"series": {k: p["series"][k] for k in ("max_stories", "story_min_s", "story_max_s")}}
-                            if "stories" in select.prompt_text(p["select"]["prompt"]) else {})),
+                            if "stories" in select.prompt_text(select.active_prompt(p)) else {})),
           lambda: select.run(job, settings, llm_fn, log))
     stage("boundaries", boundaries.VERSION,
           make_cache_key("boundaries", boundaries.VERSION, cands=json_key(job.path("candidates.json")),

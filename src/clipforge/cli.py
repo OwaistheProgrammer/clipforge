@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from . import safe_console
+
 import argparse
 import shutil
 import sys
@@ -21,6 +23,8 @@ def _cmd_run(args) -> int:
         settings.pipeline["clips"]["render_min_score"] = args.min_score
     if args.captions is not None:
         settings.pipeline["output"]["captions"] = args.captions == "on"
+    if args.series is not None:
+        settings.pipeline["series"]["enabled"] = args.series == "on"
     if args.variant:
         settings.pipeline["variants"]["render"] = args.variant
     if args.format:
@@ -77,6 +81,7 @@ def _cmd_fonts(args) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    safe_console()
     ap = argparse.ArgumentParser(prog="clipforge", description="Local AI clipping tool")
     ap.add_argument("--data-dir", default=None, help="work folder (default: data/ or CLIPFORGE_DATA_DIR)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -85,6 +90,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("source", help="video file path or URL")
     r.add_argument("--profile", choices=["fast", "balanced", "quality"], default=None)
     r.add_argument("--clips", type=int, default=None, help="at most this many finished clips (default from config)")
+    r.add_argument("--series", choices=["on", "off"], default=None,
+                   help="also find longer stories and cut them into parts (Part 1/3 ...)")
     r.add_argument("--captions", choices=["on", "off"], default=None,
                    help="burn captions into the clips (on) or not (off); default from config/pipeline.toml")
     r.add_argument("--variant", choices=["short", "medium", "long"], default=None,

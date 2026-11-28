@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from typing import Callable
 
 import httpx
@@ -216,6 +217,22 @@ def resolve(sel: LlmSelection, segs: list[Segment], min_s: float, max_s: float) 
     return kept
 
 
+_PART_TAG = re.compile(r"^\s*(?:teil|part|parte|partie)\s*\d+\s*(?:/\s*\d+)?\s*[:.\-–—]\s*"
+                       r"|\s*[(\[]\s*(?:teil|part|parte|partie)\s*\d*(?:\s*/\s*\d+)?\s*[)\]]\s*$", re.I)
+
+
+def active_prompt(pipeline: dict) -> str:
+    """The select prompt in use: the series prompt when [series] enabled, else [select] prompt."""
+    s = pipeline.get("series", {})
+    return s["prompt"] if s.get("enabled") and s.get("prompt") else pipeline["select"]["prompt"]
+
+
+def clean_story_title(title: str) -> str:
+    """Drop part numbers the LLM puts into a story title ("Teil 1: ...", "... (Part 1)"): the label adds them."""
+    out = _PART_TAG.sub("", title.strip()).strip()
+    return out or title.strip()
+
+
 def resolve_stories(sel: LlmSelection, segs: list[Segment], min_s: float, max_s: float) -> list[Story]:
     """Stories with times, fitted to min_s..max_s; overlapping stories: the better one wins."""
     fitted = []
@@ -224,7 +241,7 @@ def resolve_stories(sel: LlmSelection, segs: list[Segment], min_s: float, max_s:
         if r is None:
             continue
         a, b = r
-        fitted.append(Story(id="", start_seg=segs[a].id, end_seg=segs[b].id, title=s.title.strip(),
+        fitted.append(Story(id="", start_seg=segs[a].id, end_seg=segs[b].id, title=clean_story_title(s.title),
                             reason=s.reason.strip(), score=s.score, start=segs[a].start, end=segs[b].end))
     kept: list[Story] = []
     for s in sorted(fitted, key=lambda x: x.score, reverse=True):
@@ -391,20 +408,20 @@ def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
     if llm_fn is None:
         try:
             ollama_preflight(settings.ollama_url, llm["model"])
-            llm_fn = ollama_fn(settings.ollama_url, llm, sel_cfg["timeout_s"], schema_for(prompt_text(sel_cfg["prompt"])))
+            llm_fn = ollama_fn(settings.ollama_url, llm, sel_cfg["timeout_s"], schema_for(prompt_text(active_prompt(p))))
         except LlmUnavailable as e:
             warnings.append(str(e))
             log(f"  [warn]  {e}")
     signals = job.load_model("signals.json", Signals) if job.path("signals.json").exists() else None
     source = job.load_model("source.json", SourceInfo)
-    series = p["series"] if "stories" in prompt_text(sel_cfg["prompt"]) else None
+    series = p["series"] if "stories" in prompt_text(active_prompt(p)) else None
     stories: list[Story] = []
     picked, w2, fallback = select(
         transcript, llm_fn, max_moments(transcript, clip_cfg), clip_cfg["min_s"], clip_cfg["max_s"],
-        prompt_text(sel_cfg["prompt"]), sel_cfg["reason_language"],
+        prompt_text(active_prompt(p)), sel_cfg["reason_language"],
         int(sel_cfg["max_transcript_tokens"] * sel_cfg["chars_per_token"]), sel_cfg["retries"], log,
         sel_cfg.get("block_s", 0.0), clip_cfg["fallback_clips"], signals, p["signals"], source.title, series, stories)
     warnings += w2
-    job.save_model("candidates.json", Candidates(prompt_version=sel_cfg["prompt"], model=llm["model"],
+    job.save_model("candidates.json", Candidates(prompt_version=active_prompt(p), model=llm["model"],
                                                  fallback_used=fallback, candidates=picked, stories=stories))
     return {"outputs": ["candidates.json"], "device": "CPU", "warnings": warnings}
