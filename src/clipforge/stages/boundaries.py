@@ -41,7 +41,7 @@ def with_rubric(cands: Candidates, scoring: dict) -> Candidates:
 
 
 def variant_range(segs: list[Segment], c: Candidate, target_s: float | None, min_s: float, max_s: float,
-                  not_before: float) -> tuple[float, float]:
+                  not_before: float, shorter: bool = True) -> tuple[float, float]:
     """Clip times for one variant. The end stays (the LLM's punchline end), only the start moves:
     later for short clips (never past the peak), earlier for long ones (never into the previous moment).
     target_s None = the LLM's own range (medium)."""
@@ -52,7 +52,9 @@ def variant_range(segs: list[Segment], c: Candidate, target_s: float | None, min
         return c.start, c.end
     a = idx[c.start_seg]
     peak = idx.get(c.peak_seg, a) if c.peak_seg is not None else a
-    options = [i for i in range(0, peak + 1)
+    # short is never longer and long never shorter than the LLM's own range
+    lo, hi = (a, peak) if shorter else (0, a)
+    options = [i for i in range(lo, hi + 1)
                if segs[i].start >= not_before - 1e-3 and min_s <= c.end - segs[i].start <= max_s]
     if not options:
         return c.start, c.end
@@ -63,8 +65,9 @@ def variant_range(segs: list[Segment], c: Candidate, target_s: float | None, min
 def variants(segs: list[Segment], c: Candidate, others: list[Candidate], vcfg: dict, min_s: float,
              max_s: float) -> dict[str, tuple[float, float]]:
     not_before = max((o.end for o in others if o is not c and o.end <= c.start + 1e-3), default=0.0)
-    targets = {"short": vcfg["short_s"], "medium": None, "long": vcfg["long_s"]}
-    return {k: variant_range(segs, c, t, min_s, max_s, not_before) for k, t in targets.items()}
+    return {"short": variant_range(segs, c, vcfg["short_s"], min_s, max_s, not_before, shorter=True),
+            "medium": (c.start, c.end),
+            "long": variant_range(segs, c, vcfg["long_s"], min_s, max_s, not_before, shorter=False)}
 
 
 def to_render(cands: Candidates, min_score: int, max_count: int) -> list:

@@ -79,3 +79,11 @@ def test_short_variant_never_starts_after_peak():
     segs = tr.segments
     c = cand(tr, 6, 15, peak=segs[7].id)      # peak near the start: short cannot start later than it
     assert boundaries.variants(segs, c, [c], VCFG, 20, 60)["short"][0] <= segs[7].start
+
+
+def test_long_never_shorter_and_short_never_longer_than_medium():
+    tr = make_transcript()
+    c = cand(tr, 3, 16, peak=tr.segments[4].id)        # about 58 s, longer than long_s
+    v = boundaries.variants(tr.segments, c, [c], VCFG, 20, 60)
+    lengths = {k: e - s for k, (s, e) in v.items()}
+    assert lengths["short"] <= lengths["medium"] <= lengths["long"]
