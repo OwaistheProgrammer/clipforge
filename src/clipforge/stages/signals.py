@@ -2,6 +2,7 @@
 
   heat - YouTube "most replayed" (0-1), only for YouTube sources with a heatmap
   laugh, applause, shout, music - sound events from YAMNet (Google, 521 classes, 4 MB), 0-1
+  ranker - trained model (src/clipforge/ranker.py) on sound events and transcript, 0-1
 
 The select stage shows them to the LLM as marks on the transcript blocks (HOT / WARM)
 and mixes them into the score. All weights live in config/pipeline.toml [signals].
@@ -19,7 +20,7 @@ import numpy as np
 from ..config import ROOT
 from ..models import HeatPoint, ProbeInfo, Segment, Signals
 
-VERSION = "2"
+VERSION = "3"
 
 
 def heat_per_second(heat: list[HeatPoint], duration_s: float, ignore_first_s: float) -> list[float]:
@@ -152,5 +153,17 @@ def run(job, pipeline: dict) -> dict:
             series.update(audio_events(load_wav_16k(job.path("audio.wav")), model_path, cfg["event_classes"]))
         else:
             warnings.append(f"sound event model missing ({model_path}), laughter/applause not detected")
+    model = ROOT / cfg["ranker_model"] if cfg.get("ranker_model") else None
+    if model and model.exists() and job.path("transcript.json").exists():
+        import json
+
+        from .. import ranker
+
+        segs = json.loads(job.path("transcript.json").read_text(encoding="utf-8"))["segments"]
+        r = ranker.series(series, segs, probe.duration_s, model, cfg["ranker_ignore_first_s"])
+        if r:
+            series["ranker"] = r
+    elif model:
+        warnings.append(f"ranker model missing ({model}), train it with eval/ranker.py train --save")
     job.save_model("signals.json", Signals(series=series))
     return {"outputs": ["signals.json"], "device": "CPU", "warnings": warnings}

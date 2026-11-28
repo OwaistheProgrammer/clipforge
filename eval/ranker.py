@@ -28,13 +28,13 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from clipforge.evaluation import clean_heatmap, score_clips, window_heat  # noqa: E402
+from clipforge.ranker import EVENTS, STEP, W, cheap_features, window_starts, znorm  # noqa: E402,F401
 
 TRAIN = ROOT / "data" / "train"
 GOLDEN = ROOT / "data" / "golden"
 EMBED = ROOT / "models" / "embed"
 FEAT_VERSION = 1
-W, STEP, K = 40, 5, 5
-EVENTS = ("laugh", "applause", "shout", "music")
+K = 5
 
 
 def golden_cfg() -> dict:
@@ -127,49 +127,6 @@ class Embedders:
         return out
 
 
-def roll(x: np.ndarray, w: int) -> np.ndarray:
-    k = np.ones(w) / w
-    return np.convolve(np.pad(x, (w // 2, w - 1 - w // 2), mode="edge"), k, mode="valid")
-
-
-def cheap_features(sig: dict, segments: list[dict], n: int, starts: np.ndarray) -> tuple[np.ndarray, list[str]]:
-    f = {}
-    for k in EVENTS:
-        a = np.zeros(n)
-        v = np.array(sig.get(k, []), float)[:n]
-        a[:len(v)] = v
-        f[k] = a
-    words, cover, qm, ex, conf, cconf, sst = (np.zeros(n) for _ in range(7))
-    for s in segments:
-        sst[min(n - 1, int(s["start"]))] += 1
-        for w in s.get("words") or []:
-            i = min(n - 1, max(0, int(w["start"])))
-            t = w["w"].strip()
-            words[i] += 1
-            qm[i] += t.endswith(("?", "？"))
-            ex[i] += t.endswith(("!", "！"))
-            if w.get("p") is not None:
-                conf[i] += w["p"]
-                cconf[i] += 1
-            for sec in range(int(w["start"]), min(n, int(w["end"]) + 1)):
-                cover[sec] += max(0.0, min(w["end"], sec + 1) - max(w["start"], sec))
-    f["words"], f["pause"], f["qmark"], f["excl"], f["sent_start"] = words, 1 - np.clip(cover, 0, 1), qm, ex, sst
-    f["lowconf"] = np.where(cconf > 0, 1 - conf / np.maximum(cconf, 1), 0.0)
-    X, names = [], []
-    mid = np.minimum(n - 1, (starts + W // 2).astype(int))
-    for k, arr in f.items():
-        m40, m120, m10 = roll(arr, W), roll(arr, 120), roll(arr, 10)
-        X += [m40[mid], m40[mid] - m120[mid], m10[np.minimum(n - 1, (starts + W).astype(int))],
-              np.array([arr[int(s):int(s) + W].max() for s in starts])]
-        names += [k, f"{k}_rel", f"{k}_after", f"{k}_max"]
-    seg_st = np.array([s["start"] for s in segments]) if segments else np.array([0.0])
-    X.append(np.array([np.abs(seg_st - s).min() for s in starts]))
-    pos = (starts + W / 2) / n
-    X += [pos, pos ** 2]
-    names += ["dist_sent", "pos", "pos2"]
-    return np.stack(X, 1).astype(np.float32), names
-
-
 def window_texts(segments: list[dict], starts: np.ndarray) -> list[str]:
     words = [(w["start"], w["w"]) for s in segments for w in (s.get("words") or [])]
     t = np.array([a for a, _ in words]) if words else np.zeros(0)
@@ -189,7 +146,7 @@ def build_features(job_dir: Path, meta: dict, emb: Embedders) -> dict:
     heat = clean_heatmap(meta.get("heatmap") or [], g["ignore_first_s"])
     wav = load_wav_16k(job_dir / "audio.wav")
     n = int(len(wav) // 16000)
-    starts = np.arange(g["ignore_first_s"], max(g["ignore_first_s"] + 1, n - W), STEP).astype(np.float32)
+    starts = window_starts(n, g["ignore_first_s"])
     X, names = cheap_features(sig, tr["segments"], n, starts)
     hub = emb.embed_audio_per_second(wav)
     cs = np.vstack([np.zeros((1, hub.shape[1]), np.float32), np.cumsum(hub, 0)])
@@ -289,12 +246,6 @@ def load_set(golden: bool) -> list[dict]:
     return out
 
 
-def znorm(X: np.ndarray) -> np.ndarray:
-    mu, sd = X.mean(0), X.std(0)
-    sd[sd == 0] = 1
-    return (X - mu) / sd
-
-
 class Pca:
     def __init__(self, X: np.ndarray, k: int):
         self.mu = X.mean(0)
@@ -347,11 +298,12 @@ def score_video(v: dict, score: np.ndarray, heat_cache: dict) -> float:
 def fit(Xs: list[np.ndarray], ys: list[np.ndarray], seed: int = 0):
     import lightgbm as lgb
 
-    model = lgb.LGBMRanker(objective="lambdarank", n_estimators=300, learning_rate=0.03, num_leaves=15,
-                           min_child_samples=50, subsample=0.8, subsample_freq=1, colsample_bytree=0.5,
-                           reg_lambda=1.0, random_state=seed, verbose=-1)
-    model.fit(np.concatenate(Xs), np.concatenate([labels(y) for y in ys]), group=[len(y) for y in ys])
-    return model
+    # native API (the sklearn wrapper would need scikit-learn)
+    params = {"objective": "lambdarank", "learning_rate": 0.03, "num_leaves": 15, "min_data_in_leaf": 50,
+              "bagging_fraction": 0.8, "bagging_freq": 1, "feature_fraction": 0.5, "lambda_l2": 1.0,
+              "seed": seed, "verbose": -1}
+    data = lgb.Dataset(np.concatenate(Xs), np.concatenate([labels(y) for y in ys]), group=[len(y) for y in ys])
+    return lgb.train(params, data, num_boost_round=300)
 
 
 def cmd_train(args) -> None:
@@ -379,6 +331,12 @@ def cmd_train(args) -> None:
         model = fit(design(train, parts, pcas), [v["y"] for v in train])
         res[name] = [score_video(v, model.predict(X), heat_cache) for v, X in zip(gold, design(gold, parts, pcas))]
         print(f"  {name:12s} done", flush=True)
+    if args.save:
+        model = fit(design(train, ("cheap",), {}), [v["y"] for v in train])
+        dst = ROOT / args.save
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        model.save_model(str(dst))
+        print(f"  model (cheap, {len(train)} videos) saved -> {dst}")
     rnd = np.array(res["random"])
     print(f"\ngolden set ({len(gold)} videos), 5 windows of {W} s per video\nmethod        norm   vs random (95% CI)")
     summary = {}
@@ -427,6 +385,7 @@ def main() -> None:
     t = sub.add_parser("train")
     t.add_argument("--pca", type=int, default=32)
     t.add_argument("--list", default=None, help="toml list: only these training videos")
+    t.add_argument("--save", default=None, help="also save the cheap model, e.g. models/ranker/cheap_v1.txt")
     t.set_defaults(func=cmd_train)
     c = sub.add_parser("clean-audio")
     c.set_defaults(func=cmd_clean_audio)

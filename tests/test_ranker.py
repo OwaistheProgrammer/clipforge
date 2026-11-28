@@ -33,3 +33,22 @@ def test_window_texts_and_cheap_features():
     assert ranker.window_texts(segs, starts) == ["Hello", "why?"]
     X, names = ranker.cheap_features({"laugh": [0.0] * 100}, segs, 100, starts)
     assert X.shape == (2, len(names)) and X[1, names.index("qmark_max")] == 1
+
+
+def test_series_from_saved_model():
+    import pytest
+
+    from clipforge import ranker as core
+
+    model = ROOT / "models" / "ranker" / "cheap_v1.txt"
+    if not model.exists():
+        pytest.skip("ranker model not trained")
+    n = 600
+    laugh = [0.0] * n
+    for i in range(300, 330):
+        laugh[i] = 0.9
+    segs = [{"start": float(t), "end": t + 4.0, "words": [{"w": "word", "start": float(t), "end": t + 0.5}]}
+            for t in range(0, n, 5)]
+    s = core.series({"laugh": laugh}, segs, n, model, 30)
+    assert len(s) == n and 0 <= min(s) and max(s) <= 1 and max(s) > 0.9
+    assert core.series({}, segs, 50, model, 30) == []          # too short

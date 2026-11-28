@@ -59,9 +59,13 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
           lambda: transcribe_stage.run(job, prof, settings.devices, p, log))
     stage("signals", signals.VERSION,
           make_cache_key("signals", signals.VERSION, probe=json_key(job.path("probe.json")),
-                         audio=file_key(job.path("audio.wav")),
-                         cfg={k: p["signals"][k] for k in ("use_heatmap", "heat_ignore_first_s", "audio_events",
-                                                           "event_model", "event_classes")}),
+                         audio=file_key(job.path("audio.wav")), transcript=json_key(job.path("transcript.json")),
+                         ranker=file_key(ROOT / p["signals"]["ranker_model"])
+                         if p["signals"].get("ranker_model") and (ROOT / p["signals"]["ranker_model"]).exists()
+                         else None,
+                         cfg={k: p["signals"].get(k) for k in ("use_heatmap", "heat_ignore_first_s", "audio_events",
+                                                               "event_model", "event_classes", "ranker_model",
+                                                               "ranker_ignore_first_s")}),
           lambda: signals.run(job, p))
     if stop_after == "signals":   # e.g. training data: transcript and signals only, no LLM
         log(f"stop after signals ({time.perf_counter() - t_start:.0f} s)")
