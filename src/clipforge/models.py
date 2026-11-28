@@ -307,6 +307,9 @@ class FormatPlan(BaseModel):
     caption_center_y: float | None = None  # output y (0-1) for our captions, None = style default
     add_captions: bool = True
     panels: list[Panel] = []                 # split/facecam only, top to bottom
+    zoom: list[tuple[float, float]] = []     # crop only: (start, end) clip-relative seconds of a punch-in zoom
+    zoom_factor: float = 1.0
+    zoom_anchor_y: float = 0.4               # zoom centre height in the output (0 top, 1 bottom)
 
 
 class Reframe(BaseModel):

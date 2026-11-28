@@ -144,6 +144,10 @@ facecam_max_move = 0.03        # ... hardly moves (std of its centre) ...
 facecam_min_share = 0.6        # ... and is visible in at least this share of frames
 facecam_share = 0.4            # facecam: the webcam panel takes this share of the output height
 facecam_pad = 3.0              # facecam: the webcam panel shows this many face heights
+peak_zoom = 1.12               # crop: punch in this much at the peak the AI named (1.0 = off)
+peak_zoom_before_s = 0.3       # start the zoom this long before the peak ...
+peak_zoom_hold_s = 2.0         # ... and keep it this long
+peak_zoom_anchor_y = 0.4       # zoom centre height in the output (0 top, 1 bottom; faces sit high)
 follow = true                  # crop: follow the face over time (false: one fixed position per clip)
 follow_deadzone = 0.15         # the face may move this share of the crop width before the crop follows
 follow_smooth_s = 0.6          # smoothing of the face position (seconds)

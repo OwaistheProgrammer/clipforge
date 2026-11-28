@@ -126,7 +126,7 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                              subs=json_key(job.path(f"clips/{cid}/burned_subs.json")),
                              action=p["burned_subs"]["action"], out=p["output"], layout=p["layout"],
                              sizes={f: p["format_sizes"][f] for f in p["output"]["formats"]},
-                             caption_y=caption_y),
+                             caption_y=caption_y, peak=clip.peak),
               lambda: reframe.run(job, clip, p, caption_y))
         stage(f"captions:{cid}", captions.VERSION,
               make_cache_key("captions", captions.VERSION, transcript=tkey, win=win, style=_style_key(p["output"]["style"]),

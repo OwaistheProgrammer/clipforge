@@ -68,6 +68,18 @@ def layout_filter(fp: FormatPlan, x: int | str, y: int, layout_cfg: dict) -> str
             f"[bg][fg]overlay={bx}:{by},setsar=1")
 
 
+def zoom_filter(fp: FormatPlan, ramp_s: float = 0.35) -> str:
+    """Punch-in zoom over time (after the layout, before the captions so they stay sharp and still).
+    Scales the picture up by the factor inside each zoom window (soft ramps) and crops back to the output."""
+    if not fp.zoom or fp.zoom_factor <= 1.0:
+        return ""
+    W, H, k = fp.out_w, fp.out_h, fp.zoom_factor - 1.0
+    ramps = "+".join(f"clip((t-{a:.3f})/{ramp_s},0,1)*clip(({b:.3f}-t)/{ramp_s},0,1)" for a, b in fp.zoom)
+    z = f"(1+{k:.4f}*({ramps}))"
+    return (f",scale=w='trunc({W}*{z}/2)*2':h='trunc({H}*{z}/2)*2':eval=frame:flags=bicubic,"
+            f"crop={W}:{H}:'(iw-{W})/2':'(ih-{H})*{fp.zoom_anchor_y:.3f}'")
+
+
 def build_args(src: Path, clip: PlannedClip, vf_core: str, ass_name: str, out_name: str,
                encoder: str, profile_render: dict, render_cfg: dict, fonts_rel: str | None,
                pre: str = "", add_captions: bool = True) -> list[str]:
@@ -110,7 +122,8 @@ def run(job, clip: PlannedClip, settings, fonts_dir: Path | None, fmt: str) -> d
         if enc not in available:
             continue
         try:
-            tools.ffmpeg(build_args(Path(src.path), clip, layout_filter(fp, x, y, settings.pipeline["layout"]),
+            tools.ffmpeg(build_args(Path(src.path), clip,
+                                    layout_filter(fp, x, y, settings.pipeline["layout"]) + zoom_filter(fp),
                                     f"captions_{fmt}.ass", f"clip_{fmt}.mp4", enc,
                                     settings.profile["render"], settings.pipeline["render"], fonts_rel,
                                     pre, fp.add_captions), cwd=folder)

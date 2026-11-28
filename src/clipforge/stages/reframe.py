@@ -27,7 +27,8 @@ LAYOUTS = ("auto", "crop", "blur", "black", "split", "facecam")
 DEFAULTS = {"blur_zoom": 1.0, "auto_face_share": 0.5, "auto_second_face": 0.5, "auto_same_aspect": 0.2,
             "caption_in_video": 0.8, "split_min_share": 0.5, "split_min_distance": 0.2, "split_zoom_h": 0.8,
             "facecam_max_area": 0.02, "facecam_max_move": 0.03, "facecam_min_share": 0.6, "facecam_share": 0.4,
-            "facecam_pad": 3.0}
+            "facecam_pad": 3.0, "peak_zoom": 1.0, "peak_zoom_before_s": 0.3, "peak_zoom_hold_s": 2.0,
+            "peak_zoom_anchor_y": 0.4}
 MIN_CROP_SHARE = 0.55  # "crop" needs at least this share of the source height, else "cover"
 
 
@@ -183,7 +184,9 @@ def fitted_box(region_w: int, region_h: int, out_w: int, out_h: int) -> tuple[in
 
 def plan(tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int,
          bs: BurnedSubs | None = None, action: str = "keep", layout: str = "crop",
-         layout_cfg: dict | None = None, caption_y: float = 0.68, clip_start: float = 0.0) -> FormatPlan:
+         layout_cfg: dict | None = None, caption_y: float = 0.68, clip_start: float = 0.0,
+         peak: float | None = None, clip_end: float | None = None) -> FormatPlan:
+    """peak: source time of the key moment; with [layout] peak_zoom > 1 the crop punches in there."""
     if action not in ACTIONS:
         raise ValueError(f"unknown burned_subs action '{action}', choose one of {ACTIONS}")
     if layout not in LAYOUTS:
@@ -243,7 +246,17 @@ def plan(tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int,
     if fc and mode == "crop" and cfg.get("follow") and cw < src_w:
         keys = [Keyframe(t=round(t, 3), cx=round(x, 4), cy=round(cy, 4))
                 for t, x in follow_path(tracks, tracks.dominant_track_id, clip_start, cx, cy, half_w, cfg)]
+    zoom = []
+    if mode == "crop" and peak is not None and cfg["peak_zoom"] > 1.0:
+        a = max(peak - clip_start - cfg["peak_zoom_before_s"], 0.0)
+        b = a + cfg["peak_zoom_hold_s"]
+        if clip_end is not None:
+            b = min(b, clip_end - clip_start)
+        if b - a >= 0.5:
+            zoom = [(round(a, 3), round(b, 3))]
     return FormatPlan(layout=name, out_w=out_w, out_h=out_h, crop_w=cw, crop_h=ch, keyframes=keys,
+                      zoom=zoom, zoom_factor=cfg["peak_zoom"] if zoom else 1.0,
+                      zoom_anchor_y=cfg["peak_zoom_anchor_y"],
                       burned_subs_action=act, caption_center_y=round(min(max(cap, 0.05), 0.95), 4),
                       add_captions=act != "keep")
 
@@ -326,7 +339,7 @@ def run(job, clip, pipeline: dict, caption_y: float) -> dict:
             raise ValueError(f"unknown format '{name}', see config/formats.toml")
         formats[name] = plan(tracks, probe.width, probe.height, size["width"], size["height"], bs,
                              pipeline["burned_subs"]["action"], o["layout"], pipeline["layout"], caption_y,
-                             clip.start)
+                             clip.start, getattr(clip, "peak", None), clip.end)
     out = f"clips/{clip.clip_id}/reframe.json"
     job.save_model(out, Reframe(formats=formats))
     return {"outputs": [out]}

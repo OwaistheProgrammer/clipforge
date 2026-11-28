@@ -158,3 +158,60 @@ def test_split_falls_back_when_not_possible():
     assert fp.layout == "face_center" and not fp.panels
     wide = reframe.plan(TWO, 1920, 1080, 1920, 1080, layout="auto", layout_cfg=CFG)
     assert wide.layout != "split"                                 # stacking only for tall formats
+
+
+ZOOM = {**CFG, "peak_zoom": 1.12, "peak_zoom_before_s": 0.3, "peak_zoom_hold_s": 2.0, "peak_zoom_anchor_y": 0.4}
+
+
+def test_peak_zoom_window():
+    fp = reframe.plan(ONE, 1920, 1080, 1080, 1920, layout="crop", layout_cfg=ZOOM, clip_start=100.0,
+                      peak=110.0, clip_end=140.0)
+    assert fp.zoom == [(9.7, 11.7)] and fp.zoom_factor == 1.12
+    assert "eval=frame" in render.zoom_filter(fp) and "crop=1080:1920" in render.zoom_filter(fp)
+    end = reframe.plan(ONE, 1920, 1080, 1080, 1920, layout="crop", layout_cfg=ZOOM, clip_start=100.0,
+                       peak=139.0, clip_end=140.0)
+    assert end.zoom == [(38.7, 40.0)]                      # cut at the clip end
+    assert not reframe.plan(ONE, 1920, 1080, 1080, 1920, layout="crop", layout_cfg=ZOOM).zoom   # no peak
+    blur = reframe.plan(TWO, 1920, 1080, 1080, 1920, layout="blur", layout_cfg=ZOOM, peak=110.0)
+    assert not blur.zoom and render.zoom_filter(blur) == ""
+    off = reframe.plan(ONE, 1920, 1080, 1080, 1920, layout="crop", layout_cfg={**ZOOM, "peak_zoom": 1.0},
+                       peak=110.0, clip_start=100.0)
+    assert not off.zoom
+
+
+def test_peak_zoom_renders_with_ffmpeg(tmp_path):
+    import json
+    import shutil
+    import subprocess
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg missing")
+    fp = reframe.plan(ONE, 1920, 1080, 216, 384, layout="crop", layout_cfg=ZOOM, clip_start=0.0, peak=0.8,
+                      clip_end=2.0)
+    out = tmp_path / "z.mp4"
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
+                    "-i", "testsrc2=s=216x384:r=10:d=2", "-vf", "null" + render.zoom_filter(fp),
+                    "-c:v", "libx264", "-preset", "ultrafast", str(out)], check=True)
+    info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_streams", "-of", "json",
+                                      str(out)], capture_output=True, check=True).stdout)["streams"][0]
+    assert (info["width"], info["height"], int(info["nb_read_frames"])) == (216, 384, 20)
+
+
+def test_moving_crop_renders_with_ffmpeg(tmp_path):
+    import json
+    import shutil
+    import subprocess
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg missing")
+    walk = [0.3 + 0.4 * min(i / 10, 1) for i in range(15)]           # 3 s at 5 fps
+    fp = reframe.plan(moving(walk, start=0.0), 960, 540, 270, 480, layout="crop", layout_cfg=FOLLOW)
+    assert len(fp.keyframes) > 1
+    vf = render.layout_filter(fp, reframe.crop_x_expr(fp, 960, 540), 0, {})
+    out = tmp_path / "m.mp4"
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
+                    "-i", "testsrc2=s=960x540:r=10:d=3", "-vf", vf, "-c:v", "libx264", "-preset", "ultrafast",
+                    str(out)], check=True)
+    info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(out)],
+                                     capture_output=True, check=True).stdout)["streams"][0]
+    assert (info["width"], info["height"]) == (270, 480)
