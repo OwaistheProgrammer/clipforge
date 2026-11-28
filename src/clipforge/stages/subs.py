@@ -16,7 +16,7 @@ from .. import tools
 from ..models import BurnedSubs, OcrHit, PlannedClip, ProbeInfo, SourceInfo, Transcript
 from ..text import join_words
 
-VERSION = "3"
+VERSION = "4"
 
 
 def norm(text: str) -> str:
@@ -39,6 +39,15 @@ def match_ratio(ocr_text: str, spoken: str, min_block: int = 3) -> float:
     sm = difflib.SequenceMatcher(None, a, b, autojunk=False)
     hit = sum(m.size for m in sm.get_matching_blocks() if m.size >= min_block)
     return hit / len(a)
+
+
+def distinct_texts(texts: list[str], same: float = 0.6) -> int:
+    """How many different texts, counting OCR variants of one text ("Bloomberg", "Bleamherg") once."""
+    groups: list[str] = []
+    for x in (norm(s) for s in texts):
+        if x and not any(difflib.SequenceMatcher(None, x, g).ratio() >= same for g in groups):
+            groups.append(x)
+    return len(groups)
 
 
 def spoken_near(transcript: Transcript, t: float, window_s: float) -> str:
@@ -112,7 +121,10 @@ def decide(samples: list[tuple[float, list[tuple[str, float, float, float, float
             if is_wordy(h.text, min_letters) and h.y1 - h.y0 <= max_h and not mid_lo < mid < mid_hi:
                 groups.setdefault(int((h.y0 + h.y1) / 2 * 20), []).append(h)
         for g in groups.values():
-            if len({h.t for h in g}) >= need_foreign and len({norm(h.text) for h in g}) >= 3:
+            frames_g = len({h.t for h in g})
+            texts = distinct_texts([h.text for h in g])
+            # real subtitles change from frame to frame; a logo or name tag repeats (OCR typos included)
+            if frames_g >= need_foreign and texts >= 3 and texts >= 0.5 * frames_g:
                 hits = g
                 break
     frames_with = len({h.t for h in hits})

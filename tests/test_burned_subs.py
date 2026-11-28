@@ -55,6 +55,14 @@ def test_foreign_language_subtitles_by_changing_text():
     assert subs.decide(samples, TR, CFG).detected
 
 
+def test_channel_logo_with_ocr_typos_is_not_a_subtitle():
+    # measured 2026-11-28 on a Bloomberg panel: logo read 8 times, once as "Bleamherg", plus a name tag
+    texts = ["Bloomberg"] * 5 + ["Bleamherg", "Bloomberg", "Chief of Advanced Technology"]
+    samples = [(i * 5.5, [(x, 0.05, 0.14, 0.73, 0.89)]) for i, x in enumerate(texts)]
+    assert not subs.decide(samples, TR, CFG).detected
+    assert subs.distinct_texts(["Bloomberg", "Bleamherg", "BLOOMBERG"]) == 1
+
+
 def test_game_timer_is_not_a_subtitle():
     samples = [(t, [(txt, 0.02, 0.06, 0.45, 0.55)])
                for t, txt in ((1.0, "46:23"), (3.0, "46:19"), (5.0, "46:08"), (7.0, "0:00:00"))]

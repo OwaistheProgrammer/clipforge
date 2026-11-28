@@ -17,9 +17,13 @@
   "position_y": 0.68,
   "margin_h": 80,
   "part_label": {
-    "font_size": 62,
+    "font_size": 84,
     "position_y": 0.06,
     "color": "#FFFFFF",
-    "outline": 5
+    "outline": 5,
+    "box": "#000000",
+    "box_alpha": 80,
+    "box_pad": 16,
+    "spacing": 2
   }
 }

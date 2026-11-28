@@ -105,6 +105,20 @@ def scaled_style(style: dict, out_w: int, out_h: int, center_y: float | None) ->
     return s
 
 
+def part_style(style: dict, pl: dict, out_w: int, out_h: int) -> str:
+    """ASS style for the "Part 1/3" label: outlined text, or text on a dark box when pl["box"] is set."""
+    k = min(out_w, out_h) / 1080
+    if pl.get("box"):   # BorderStyle 3: the outline colour fills a box, the outline width is the padding
+        border, edge = 3, ass_color(pl["box"], pl.get("box_alpha", 80))
+        width = round(pl.get("box_pad", 14) * k)
+    else:
+        border, edge = 1, ass_color(style["outline_color"])
+        width = round(pl["outline"] * k)
+    return (f"Style: Part,{style['font']},{round(pl['font_size'] * k)},{ass_color(pl['color'])},"
+            f"{ass_color(pl['color'])},{edge},{ass_color('#000000', 128)},0,0,0,0,100,100,{pl.get('spacing', 0)},0,"
+            f"{border},{width},0,8,{style['margin_h']},{style['margin_h']},{round(pl['position_y'] * out_h)},1")
+
+
 def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: float,
               center_y: float | None = None, language: str | None = None, label: str | None = None) -> str:
     """label: e.g. "Part 1/3", shown at the top for the whole clip (style "part_label")."""
@@ -124,10 +138,7 @@ def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: 
         f"{ass_color(style['outline_color'])},{ass_color('#000000', 128)},0,0,0,0,100,100,0,0,1,"
         f"{style['outline']},{style['shadow']},{style['alignment']},{style['margin_h']},{style['margin_h']},"
         f"{style['margin_v']},1",
-        *([f"Style: Part,{style['font']},{round(pl['font_size'] * min(out_w, out_h) / 1080)},{ass_color(pl['color'])},"
-           f"{ass_color(pl['color'])},{ass_color(style['outline_color'])},{ass_color('#000000', 128)},0,0,0,0,"
-           f"100,100,0,0,1,{round(pl['outline'] * min(out_w, out_h) / 1080)},0,8,{style['margin_h']},{style['margin_h']},"
-           f"{round(pl['position_y'] * out_h)},1"] if pl else []),
+        *([part_style(style, pl, out_w, out_h)] if pl else []),
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
     events = []
