@@ -32,7 +32,9 @@ def _cmd_run(args) -> int:
     if args.burned_subs:
         settings.pipeline["burned_subs"]["action"] = args.burned_subs
     if args.language:
-        settings.pipeline["transcribe"]["language"] = args.language
+        from .stages.transcribe import check_language
+
+        settings.pipeline["transcribe"]["language"] = check_language(args.language)
     print(f"Profil: {settings.profile_name}")
     job_dir = pipeline.run(args.source, settings, cookies_from_browser=args.cookies_from_browser, force=args.new_job)
     res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))

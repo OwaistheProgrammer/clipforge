@@ -14,7 +14,7 @@ SCHEMA_VERSION = 1
 
 
 class StageRecord(BaseModel):
-    status: Literal["done", "failed"] = "done"
+    status: Literal["done", "failed", "retry"] = "done"   # retry: finished, but run again next time
     version: str
     cache_key: str
     outputs: list[str] = []
@@ -138,6 +138,7 @@ class Candidate(LlmCandidate):
     end: float
     llm_score: int | None = None     # score from the LLM before signals were mixed in (None: added by signals)
     signal_score: int | None = None  # 0-100 from signals (heatmap, audio events)
+    signal_reason: str | None = None  # why signals added this moment (kept when the titles stage rewrites reason)
 
 
 class Signals(BaseModel):

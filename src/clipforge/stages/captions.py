@@ -178,7 +178,10 @@ def ensure_job_fonts(job, style_name: str) -> Path | None:
     if job.path("transcript.json").exists():
         tr = job.load_model("transcript.json", Transcript)
         have = fonts.available()
+        # per segment and per word: caption lines can cross segment borders, so any script that a
+        # line may get must be here (script_of on a line always returns one of these)
         scripts = {script_of(s.text, tr.language, style["chinese"]) for s in tr.segments}
+        scripts |= {script_of(w.w, tr.language, style["chinese"]) for s in tr.segments for w in s.words}
         files += [have[s][0] for s in scripts if s in have]
     if not files:
         return None

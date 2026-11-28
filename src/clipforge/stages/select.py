@@ -268,7 +268,7 @@ def apply_signals(picked: list[Candidate], segs: list[Segment], series: list[flo
         text = join_words([s.text for s in segs[a:b + 1]])
         out.append(Candidate(id="", start_seg=segs[a].id, end_seg=segs[b].id, title=text[:77] + ("..." if len(text) > 77 else ""),
                              reason=reason, score=mix(cfg["fill_llm_score"], sig), start=start, end=end,
-                             llm_score=None, signal_score=sig))
+                             llm_score=None, signal_score=sig, signal_reason=reason))
         added += 1
     return no_overlap(out), added
 

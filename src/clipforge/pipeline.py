@@ -75,11 +75,11 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                          sig=json_key(job.path("signals.json")), sig_cfg=p["signals"],
                          cfg=p["boundaries"], clips=p["clips"]),
           lambda: boundaries.run(job, p))
-    title_prompt = p["select"].get("title_prompt", "title_v1")
     stage("titles", titles.VERSION,
           make_cache_key("titles", titles.VERSION, boundaries=boundaries.VERSION,
                          cands=json_key(job.path("candidates.json")), sig=json_key(job.path("signals.json")),
-                         sig_cfg=p["signals"], clips=p["clips"], prompt=select.prompt_hash(title_prompt),
+                         transcript=json_key(job.path("transcript.json")), source=json_key(job.path("source.json")),
+                         sig_cfg=p["signals"], clips=p["clips"], prompt=select.prompt_hash(titles.prompt_name(p)),
                          llm=prof["llm"], lang=p["select"]["reason_language"], mocked=llm_fn is not None),
           lambda: titles.run(job, settings, llm_fn, log))
     titles.apply(job)

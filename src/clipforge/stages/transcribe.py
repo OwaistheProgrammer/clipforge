@@ -77,6 +77,17 @@ def quiet_cuts(audio: np.ndarray, chunk_s: float, search_s: float) -> list[int]:
     return cuts
 
 
+def check_language(code: str) -> str:
+    """'auto' or a Whisper language code ('de', 'en', ...). Raises a clear error otherwise."""
+    from faster_whisper.tokenizer import _LANGUAGE_CODES
+
+    c = str(code).strip().lower()
+    if c != "auto" and c not in _LANGUAGE_CODES:
+        hint = " (Swiss German: use de)" if c in ("gsw", "ch", "swiss") else ""
+        raise ValueError(f"unknown language '{code}'{hint}. Use a code like de, en, fr, es, it, ja, zh or auto")
+    return c
+
+
 def language_windows(audio: np.ndarray, n: int, win_s: float = 30.0) -> list[tuple[int, int]]:
     """n windows of win_s seconds spread over the audio (10%..90%), each moved to the loudest
     spot within its part so music-free speech is more likely than silence."""
@@ -231,7 +242,7 @@ def run(job, profile: dict, devices: dict, pipeline: dict, log=print) -> dict:
     fw_model = tr_cfg.get("fallback_model", "large-v3-turbo")
     fw_args = dict(compute_type=cfg.get("compute_type", "int8"), beam_size=cfg.get("beam_size", 5),
                    vad_filter=cfg.get("vad_filter", True))
-    forced = str(tr_cfg.get("language", "auto")).strip().lower()
+    forced = check_language(tr_cfg.get("language", "auto"))
     n_win = int(tr_cfg.get("language_windows", 5))
     order = [device] + [d for d in devices["stages"]["transcribe"] if d != device]
     if forced != "auto":

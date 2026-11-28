@@ -29,6 +29,9 @@ def short_video(tmp_path_factory) -> Path:
 
 
 def mock_llm(prompt: str) -> str:
+    if '"titles"' in prompt:   # titles stage (moments added by signals)
+        n = prompt.count("\n[")
+        return json.dumps({"titles": [{"id": i, "title": f"Added {i}", "reason": "Test"} for i in range(1, n + 2)]})
     # pick two ranges by segment ids that exist in any transcript of 2.5 min
     return json.dumps({"candidates": [
         {"start_seg": 0, "end_seg": 1, "title": "First moment", "reason": "Test", "score": 70},

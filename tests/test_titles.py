@@ -41,7 +41,7 @@ class FakeJob:
 
 
 class FakeSettings:
-    pipeline = {"select": {"reason_language": "German", "timeout_s": 10, "title_prompt": "title_v1"}}
+    pipeline = {"select": {"reason_language": "German", "timeout_s": 10}, "titles": {"prompt": "title_v1"}}
     profile = {"llm": {"model": "x"}}
     ollama_url = "http://127.0.0.1:1"
 
@@ -54,7 +54,7 @@ def test_run_and_apply_update_moments_and_plan(tmp_path):
     llm_pick = Candidate(id="cand_01", start_seg=0, end_seg=2, title="LLM title", reason="good", score=80,
                          start=0, end=29, llm_score=80)
     added = Candidate(id="cand_02", start_seg=3, end_seg=5, title="sentence 3. sentence 4.",
-                      reason="Heatmap.", score=70, start=30, end=59, llm_score=None)
+                      reason="Heatmap.", score=70, start=30, end=59, llm_score=None, signal_reason="Heatmap.")
     job.save_model("transcript.json", tr)
     job.save_model("source.json", SourceInfo(path="x.mp4", original="x.mp4", title="Vid"))
     job.save_model("moments.json", Candidates(prompt_version="t", model="t", candidates=[llm_pick, added]))
@@ -74,6 +74,38 @@ def test_run_and_apply_update_moments_and_plan(tmp_path):
     assert moments[1].title == "The big reveal" and moments[1].reason == "Starke Wendung. (Heatmap.)"
     plan = job.load_model("plan.json", Plan)
     assert plan.clips[0].title == "The big reveal"
+    # the stage reruns on the already titled moments (e.g. new prompt): reasons must not nest
+    titles.run(job, FakeSettings(), fake_llm, log=lambda *_: None)
+    titles.apply(job)
+    assert job.load_model("moments.json", Candidates).candidates[1].reason == "Starke Wendung. (Heatmap.)"
+
+
+def test_llm_error_keeps_going_and_retries_next_time(tmp_path):
+    import httpx
+
+    job = FakeJob(tmp_path)
+    added = Candidate(id="cand_01", start_seg=3, end_seg=5, title="t", reason="Heatmap.", score=70, start=30,
+                      end=59, llm_score=None, signal_reason="Heatmap.")
+    job.save_model("moments.json", Candidates(prompt_version="t", model="t", candidates=[added]))
+    job.save_model("transcript.json", make_tr())
+    from clipforge.models import SourceInfo
+    job.save_model("source.json", SourceInfo(path="x.mp4", original="x.mp4", title="Vid"))
+
+    def down(_):
+        raise httpx.ConnectError("refused")
+
+    res = titles.run(job, FakeSettings(), down, log=lambda *_: None)
+    assert res["retry"] is True and res["warnings"]
+
+
+def test_check_language():
+    import pytest
+
+    from clipforge.stages.transcribe import check_language
+
+    assert check_language(" DE ") == "de" and check_language("auto") == "auto"
+    with pytest.raises(ValueError, match="Swiss German: use de"):
+        check_language("gsw")
 
 
 def test_no_added_moments_means_no_llm_call(tmp_path):

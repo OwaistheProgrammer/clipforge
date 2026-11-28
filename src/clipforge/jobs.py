@@ -97,14 +97,15 @@ class Job:
 
     def run_stage(self, stage: str, version: str, cache_key: str, fn: Callable[[], dict],
                   log: Callable[[str], None] = print) -> StageRecord:
-        """Run fn() unless cached. fn returns {"outputs": [...], "device": ..., "warnings": [...]}."""
+        """Run fn() unless cached. fn returns {"outputs": [...], "device": ..., "warnings": [...]}
+        and optionally "retry": True (result is usable but must not be cached, e.g. the LLM was down)."""
         if self.is_cached(stage, cache_key):
             log(f"  [cache] {stage}")
             return self.manifest.stages[stage]
         log(f"  [run]   {stage} ...")
         t0 = time.perf_counter()
         info = fn()
-        rec = StageRecord(version=version, cache_key=cache_key,
+        rec = StageRecord(status="retry" if info.get("retry") else "done", version=version, cache_key=cache_key,
                           outputs=info.get("outputs", []), device=info.get("device"),
                           duration_s=round(time.perf_counter() - t0, 2), warnings=info.get("warnings", []))
         self.manifest.stages[stage] = rec

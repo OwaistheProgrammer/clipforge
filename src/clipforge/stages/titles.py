@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 
+import httpx
 from pydantic import ValidationError
 
 from ..models import Candidates, LlmTitles, MomentTitle, MomentTitles, Plan, SourceInfo, Transcript
@@ -16,6 +17,10 @@ from .select import LlmFn, LlmUnavailable, _mmss, ollama_fn, ollama_preflight, p
 
 VERSION = "1"
 MAX_CHARS_PER_MOMENT = 1500
+
+
+def prompt_name(pipeline: dict) -> str:
+    return pipeline.get("titles", {}).get("prompt", "title_v1")
 
 
 def added_moments(cands: Candidates) -> list:
@@ -57,7 +62,7 @@ def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
         if llm_fn is not None:
             tr = job.load_model("transcript.json", Transcript)
             source = job.load_model("source.json", SourceInfo)
-            prompt = build_prompt(prompt_text(p["select"].get("title_prompt", "title_v1")), moments, tr,
+            prompt = build_prompt(prompt_text(prompt_name(p)), moments, tr,
                                   source.title or "", p["select"]["reason_language"])
             try:
                 log(f"          LLM titles for {len(moments)} added moment(s)")
@@ -65,11 +70,12 @@ def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
                 for k, c in enumerate(moments, 1):
                     if k in got:
                         t, r = got[k]
-                        items.append(MomentTitle(start=c.start, end=c.end, title=t, reason=f"{r} ({c.reason})"))
-            except (ValidationError, ValueError, json.JSONDecodeError) as e:
-                warnings.append(f"invalid LLM answer for titles: {str(e)[:160]}")
+                        items.append(MomentTitle(start=c.start, end=c.end, title=t, reason=r))
+            except (ValidationError, ValueError, json.JSONDecodeError, httpx.HTTPError) as e:
+                warnings.append(f"no titles for added moments (LLM answer unusable): {str(e)[:160]}")
     job.save_model("titles.json", MomentTitles(items=items))
-    return {"outputs": ["titles.json"], "device": "CPU", "warnings": warnings}
+    # LLM down or bad answer: keep going without titles, but try again next run
+    return {"outputs": ["titles.json"], "device": "CPU", "warnings": warnings, "retry": bool(moments and not items)}
 
 
 def apply(job) -> int:
@@ -84,7 +90,8 @@ def apply(job) -> int:
     for c in cands.candidates:
         t = key.get((round(c.start, 2), round(c.end, 2))) if c.llm_score is None else None
         if t:
-            c = c.model_copy(update={"title": t.title, "reason": t.reason})
+            reason = f"{t.reason} ({c.signal_reason})" if c.signal_reason else t.reason
+            c = c.model_copy(update={"title": t.title, "reason": reason})
             n += 1
         new.append(c)
     job.save_model("moments.json", cands.model_copy(update={"candidates": new}))
