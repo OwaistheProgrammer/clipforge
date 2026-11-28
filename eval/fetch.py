@@ -43,11 +43,24 @@ def download_audio(url: str, target_dir: Path, vid: str) -> tuple[Path, dict]:
     return path, meta
 
 
+def download_motion(url: str, target_dir: Path, vid: str) -> Path:
+    """Picture only, small (for motion / scene-cut studies of audio-only golden videos)."""
+    import yt_dlp
+
+    opts = {"format": "bv*[height<=360][ext=mp4]/bv*[height<=360]/wv*", "outtmpl": str(target_dir / f"{vid}.motion.%(ext)s"),
+            "noplaylist": True, "quiet": True, "no_warnings": True, "noprogress": True, "socket_timeout": 30,
+            "retries": 10, "fragment_retries": 10}
+    with yt_dlp.YoutubeDL(opts) as ydl:
+        info = ydl.extract_info(url, download=True)
+        return Path(ydl.prepare_filename(info))
+
+
 def main() -> None:
     import argparse
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip", nargs="*", default=[], help="video ids to skip this time")
+    ap.add_argument("--motion", action="store_true", help="also fetch a 360p picture-only file for audio-only videos")
     args = ap.parse_args()
     cfg = tomllib.loads((ROOT / "eval" / "golden.toml").read_text(encoding="utf-8"))
     GOLDEN_DIR.mkdir(parents=True, exist_ok=True)
@@ -55,6 +68,12 @@ def main() -> None:
         vid = v["id"]
         if vid in args.skip:
             continue
+        if args.motion and v.get("audio_only") and not list(GOLDEN_DIR.glob(f"{vid}.motion.*")):
+            try:
+                p = download_motion(f"https://www.youtube.com/watch?v={vid}", GOLDEN_DIR, vid)
+                print(f"{vid}: {p.stat().st_size / 1e6:.0f} MB picture (360p)", flush=True)
+            except Exception as e:  # noqa: BLE001
+                print(f"{vid}: picture FAILED {str(e)[:200]}", flush=True)
         meta_path = GOLDEN_DIR / f"{vid}.json"
         if meta_path.exists():
             print(f"{vid}: already there")
