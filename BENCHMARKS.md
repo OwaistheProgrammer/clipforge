@@ -41,8 +41,10 @@ Wortfehlerrate (WER, tiefer ist besser) gegen Texte, die der Nutzer geprüft hat
 | Modell | Mittel | Hochdeutsch (2) | Schweizerdeutsch (2) |
 |---|---|---|---|
 | OpenVINO large-v3-turbo, GPU (balanced) | **0.19** | 0.12 | 0.27 |
-| faster-whisper large-v3-turbo, CPU (quality) | 0.21 | 0.17 | 0.26 |
-| OpenVINO small, GPU (fast) | 0.37 | 0.35 | 0.41 |
+| faster-whisper large-v3-turbo, CPU (quality) | 0.19 | 0.16 | 0.22 |
+| OpenVINO small, GPU (fast) | 0.37 | 0.34 | 0.41 |
+
+(Stand nach der Korrektur durch den Nutzer: im Mundart-Text nur 2 Wörter falsch („Eis“ statt „esse“). Der Nutzer findet die Mundart-Erkennung inhaltlich sehr gut. Die hohen WER-Werte kommen also vor allem daher, dass dasselbe Modell ein Stück allein anders schreibt als im ganzen Video, nicht von falsch verstandenem Inhalt.)
 
 Befunde: Mundart hat etwa doppelt so viele Fehler wie Hochdeutsch. Das Profil `quality` ist nicht besser als `balanced`, nur langsamer. `small` (Profil `fast`) macht fast doppelt so viele Fehler.
 
