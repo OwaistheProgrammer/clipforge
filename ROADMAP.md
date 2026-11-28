@@ -1,6 +1,6 @@
 # ROADMAP.md – ClipForge
 
-Stand: 2026-11-27. Jeder Meilenstein ist klein (Ziel: höchstens ca. 1 Woche) und endet mit Tests, Demo, Git-Commit, Aktualisierung von CLAUDE.md/ROADMAP.md und einer kurzen Selbstkritik.
+Stand: 2026-11-28. Jeder Meilenstein ist klein (Ziel: höchstens ca. 1 Woche) und endet mit Tests, Demo, Git-Commit, Aktualisierung von CLAUDE.md/ROADMAP.md und einer kurzen Selbstkritik.
 
 Status: ⬜ offen · 🔄 in Arbeit · ✅ fertig
 
@@ -15,8 +15,8 @@ Status: ⬜ offen · 🔄 in Arbeit · ✅ fertig
 ## Phase 2 – Jede Stufe besser
 - ✅ **M3 Transkript:** (2026-11-28: Sprache wird an 5 Stellen geprüft, die Mehrheit gewinnt (vorher entschieden die ersten 30 s), `--language de` setzt sie fest. Wörter ohne Leerzeichen für Chinesisch/Japanisch/Thai, Bindestrich-Wörter wieder ganz („Stand-up“). Untertitel-Schriften für 24 Schriftsysteme (Noto, `clipforge fonts`). Mundart-Test `eval/dialect.py`: Turbo versteht Schweizerdeutsch inhaltlich sehr gut (Nutzer korrigierte 2 Wörter), small deutlich schlechter (BENCHMARKS.md 2b). Profile und Gerätewahl gab es schon seit M1.) Profile, Gerätewahl, Spracherkennung über mehrere Fenster, Mundart-Test.
 - 🔄 **M4 Signale:** (2026-11-27: Stufe `signals` mit YouTube-Heatmap und Ton-Ereignissen per YAMNet: Lachen, Applaus, Rufe, Musik. Mit Heatmap: norm 0.57 statt 0.34. Ohne Heatmap zählt Lachen: 0.39 statt 0.34. Lautstärke allein hilft nicht. 2026-11-28: Szenenwechsel und Bewegung gemessen, zusätzlich zum Lachen kein sicherer Gewinn, darum nicht eingebaut. Offen: Twitch-Chat-Signale in M15.) Heatmap, Lautstärke, Lachen, Szenenwechsel. Gewichte in der Konfiguration.
-- ⬜ **M5 Szenenauswahl:** (Teil fertig 2026-11-27: Prompt select_v2 mit 8-s-Blöcken, −34 % Zeit; Anzahl Clips automatisch nach Score-Schwelle; Übersichtsseite `overview.html` mit allen Momenten. 2026-11-28: von Heatmap/Lachen ergänzte Momente bekommen Titel und Begründung (Stufe `titles`). Recherche: reines Text-LLM ist auch in der Literatur kaum besser als Zufall; ein auf Heatmaps trainiertes kleines Modell ist der aussichtsreichste Weg. Ranker (LightGBM, 150 Videos) getestet: in Fenstern +0.035 besser als Lachen, in der ganzen Pipeline kein Gewinn, darum Gewicht 0, siehe BENCHMARKS.md 5c.) Blöcke, Kontextstart/Höhepunkt/Ende, Varianten, Paarvergleiche, Rubrik. Messung auf dem Golden Set.
-- ⬜ **M6 Reframing:** Tracking, Glättung, Totzone, Zoom bei der Pointe, Layouts (Facecam+Gameplay, 2 Sprecher geteilt, Blur-Fallback; Entscheid des Nutzers 2026-11-28: höchstens 2 Sprecher geteilt, bei 3+ Personen Blur/Ausschnitt). (Teil fertig 2026-11-27: Layouts auto/crop/blur/black.)
+- ✅ **M5 Szenenauswahl:** (2026-11-28 fertig. Prompt select_v2 mit 8-s-Blöcken (−34 % Zeit), Anzahl Clips nach Score-Schwelle, Übersichtsseite `overview.html`, Titel für ergänzte Momente (Stufe `titles`). Ranker (LightGBM) gemessen: in der ganzen Pipeline kein Gewinn, Gewicht 0. select_v4 ist Standard: Start, Höhepunkt und Ende plus Rubrik (Hook, Auflösung, verständlich allein, Emotion); daraus 3 Längen (kurz/mittel/lang, `--variant`). Messung auf 45 Videos: gleich gut wie v3, Rubrik-Mischung und Längen bringen nichts Messbares (BENCHMARKS.md 5c). Bewusst nicht gebaut: Paarvergleiche (würden die LLM-Zeit verdoppeln, Text-LLM ist ohnehin nahe am Zufall). Ehrlich: ohne Heatmap ist die Auswahl nur wenig besser als Zufall, Lachen hilft etwas.) Blöcke, Kontextstart/Höhepunkt/Ende, Varianten, Rubrik. Messung auf dem Golden Set.
+- ✅ **M6 Reframing:** (2026-11-28 fertig, an echten Videos geprüft: Klopp/Müller-Interview, Bloomberg-Runde, Strassen-Interview, CS-Stream, TV-Sendung und 2 selbst gebaute Testvideos für Facecam und 2 Personen.) Mitfahrender Ausschnitt mit Totzone, Glättung, Tempo-Grenze und Sprung bei Schnitten. Zoom (1.12×) beim Höhepunkt, den die KI nennt. Layouts `split` (genau 2 Personen nebeneinander, links oben; Entscheid des Nutzers: bei 3+ Personen kein Split) und `facecam` (Webcam oben, Spiel unten), erkannt über Gesichts-Orte statt einzelner Spuren. Dazu auto/crop/blur/black aus M1. Alle Werte in `[layout]`.
 - ⬜ **M7 Untertitel:** Stilvorlagen als JSON, Safe Zones, nicht über Gesichtern, Schlüsselwörter, Hook-Text.
 - ⬜ **M8 Score + QC:** Teilnoten, technische Prüfungen, LLM-Kritiker, max. 2 Korrekturrunden.
 - ⬜ **M9 Modus B + mehr Quellen:** Metadaten und Audio zuerst, Abschnitte mit Puffer, Nachladen. Twitch, Kick, X, Instagram, TikTok über yt-dlp.
@@ -24,7 +24,7 @@ Status: ⬜ offen · 🔄 in Arbeit · ✅ fertig
 ## Phase 3 – Kontrolle und Export
 - ⬜ **M10 Prüfliste (Gradio):** Vorschläge ansehen, annehmen/ablehnen, Start/Ende verschieben, Text korrigieren, nur geänderte Clips neu rendern, Korrekturen loggen.
 - 🔄 **M11 Multi-Format-Export:** (Teil fertig 2026-11-27: 7 Formate in `config/formats.toml`, `--format 9x16,1x1`.) 4:5, 1:1, 16:9, Plattform-Presets (offiziell geprüft), Vorschau mit Safe Zones.
-- ⬜ **M12 Teile:** Splitten an Pausen, «Teil 1/2», Cliffhanger.
+- 🔄 **M12 Teile:** (2026-11-28 vorgezogen, mit `--series on`: das LLM nennt 1–2 längere Geschichten (75–180 s), sie werden an Satzgrenzen in Teile von 25–55 s geschnitten, bevorzugt nach einer Frage oder Pause, mit Etikett «Teil 1/3» in der Sprache des Videos. Offen: echter Cliffhanger-Text, Messung ob Teile gut ankommen.) Splitten an Pausen, «Teil 1/2», Cliffhanger.
 
 ## Phase 4 – Editor und Backend
 - ⬜ **M13 Web-Editor:** Zeitleiste, Drag and Drop, libass-Vorschau = Export, Rückgängig/Wiederholen, Vorlagen.
