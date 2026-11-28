@@ -133,7 +133,8 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                              reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
                              fonts=fonts_dir is not None, script_fonts=script_fonts,
                              label=captions.part_label(p, lang, clip), burn=p["output"].get("captions", True),
-                             hook=captions.hook_text(p, clip), title=clip.title),
+                             hook=captions.hook_text(p, clip), title=clip.title, cap_cfg=p.get("captions"),
+                             tracks=json_key(job.path(f"clips/{cid}/tracks.json"))),
               lambda: captions.run(job, clip, p))
         for fmt in p["output"]["formats"]:
             stage(f"render:{cid}:{fmt}", render.VERSION,

@@ -131,6 +131,13 @@ style = "default"              # styles/<name>.json: default | clean | pop | min
 hook = true                    # show the clip title at the top for the first seconds (CLI: --hook on|off)
 captions = true                # burn word-by-word captions into the clip (false: clean video, .srt file still written)
 
+[captions]
+avoid_faces = true             # crop layouts: a caption line that would cover a face moves up or down
+safe_top = 0.14                # captions stay between these heights (0 top, 1 bottom) ...
+safe_bottom = 0.80             # ... (TikTok/Reels/Shorts put buttons and text in the bottom ~20 %)
+face_pad = 0.03                # extra room around a face (share of the source height)
+line_height = 1.3              # caption line height in font sizes
+
 [layout]
 blur_zoom = 1.0                # blur/black: 1.0 = whole width visible, 1.3 = cut 23% off the sides (zoom in)
 blur_sigma = 30                # blur strength of the background

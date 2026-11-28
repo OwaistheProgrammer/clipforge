@@ -12,10 +12,10 @@ from pathlib import Path
 
 from ..config import FONTS_DIR, STYLES_DIR
 from .. import fonts
-from ..models import Plan, PlannedClip, Reframe, Transcript, Word
+from ..models import FormatPlan, Plan, PlannedClip, ProbeInfo, Reframe, Tracks, Transcript, Word
 from ..text import SENT_END, join_words, script_of, width
 
-VERSION = "7"
+VERSION = "10"
 
 
 def load_style(name: str) -> dict:
@@ -176,23 +176,116 @@ def pick_keywords(words: list[Word], title: str | None, cfg: dict | None, langua
     return picked
 
 
-def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: float,
-              center_y: float | None = None, language: str | None = None, label: str | None = None,
-              hook: str | None = None, keywords: set[int] | None = None) -> str:
-    """label: e.g. "Part 1/3", shown at the top for the whole clip (style "part_label").
-    hook: a title shown at the top for the first seconds (style "hook"). keywords: indexes into words."""
+def face_bands(tracks: Tracks, fp: FormatPlan, src_w: int, src_h: int, clip_start: float,
+               pad: float = 0.03) -> list[tuple[float, float, float]]:
+    """Faces in the finished picture as (clip time, top, bottom), 0-1 of the output height.
+    Only for crop layouts (face_center / center): there the picture fills the whole output."""
+    if fp.layout not in ("face_center", "center") or fp.panels:
+        return []
+    keys = fp.keyframes
+
+    def crop_x(tc: float) -> float:   # left edge of the crop at clip time tc (as the render expression)
+        from .reframe import crop_xy
+        xs = [(k.t, crop_xy(fp, src_w, src_h, k)[0]) for k in keys]
+        if tc <= xs[0][0]:
+            return xs[0][1]
+        for (t0, x0), (t1, x1) in zip(xs, xs[1:]):
+            if tc < t1:
+                return x0 + (x1 - x0) * (tc - t0) / (t1 - t0) if t1 > t0 else x1
+        return xs[-1][1]
+
+    from .reframe import crop_xy
+    y0 = crop_xy(fp, src_w, src_h, keys[0])[1]
+    out = []
+    for s in tracks.samples:
+        tc = s.t - clip_start
+        x0 = crop_x(tc)
+        for f in s.faces:
+            cx = (f.x + f.w / 2) * src_w
+            if not x0 <= cx <= x0 + fp.crop_w:
+                continue    # outside the shown part
+            top = ((f.y - pad) * src_h - y0) / fp.crop_h
+            bottom = ((f.y + f.h * 1.1 + pad) * src_h - y0) / fp.crop_h   # a little below the chin
+            if bottom > 0 and top < 1:
+                out.append((tc, max(top, 0.0), min(bottom, 1.0)))
+    return out
+
+
+def top_layout(style: dict, out_w: int, out_h: int, clip_len: float, label: str | None,
+               hook: str | None) -> dict:
+    """Where the part label and the hook sit (pixels from the top) and which areas they take
+    (reserved: list of (from, to, bottom 0-1)), so caption lines can keep away from them."""
     pl = style.get("part_label") if label else None
     hk = style.get("hook") if hook else None
+    k = min(out_w, out_h) / 1080
+    up = (lambda s: s.upper()) if style.get("uppercase") else (lambda s: s)
+    label_top = round(pl["position_y"] * out_h) if pl else 0
+    label_bottom = label_top + round((pl["font_size"] * 1.25 + 2 * pl.get("box_pad", 14)) * k) if pl else 0
+    hook_top = round(hk["position_y"] * out_h) if hk else 0
+    if pl and hk:   # hook below the label
+        hook_top = max(hook_top, label_bottom + round(24 * k))
+    hook_lines = wrap_text(up(shorten(hook, hk.get("max_chars", 60))), hk.get("line_chars", 22)) if hk else []
+    hook_end = min(hk.get("duration_s", 3.0), clip_len) if hk else 0.0
+    hook_bottom = hook_top + round((hk["font_size"] * 1.25 * len(hook_lines) + 2 * hk.get("box_pad", 14)) * k) if hk else 0
+    reserved = []
+    if pl:
+        reserved.append((0.0, clip_len, label_bottom / out_h))
+    if hk:
+        reserved.append((0.0, hook_end + hk.get("fade_out_ms", 250) / 1000, hook_bottom / out_h))
+    return {"label": pl, "hook": hk, "label_top": label_top, "hook_top": hook_top, "hook_lines": hook_lines,
+            "hook_end": hook_end, "reserved": reserved}
+
+
+def caption_centres(lines: list[tuple[float, float]], bands: list[tuple[float, float, float]], default: float,
+                    half: float, safe_top: float, safe_bottom: float, step: float = 0.01,
+                    reserved: list[tuple[float, float, float]] | None = None, keep: float = 0.02) -> list[float]:
+    """Centre height (0-1) for each caption line (start, end): the default when no face is there, else the
+    nearest height inside the safe zone that covers the least face. reserved: (from, to, bottom) areas at the top
+    (label, hook) a line must stay below while they show. keep: stay at the previous line's height when that
+    covers at most this much more (calmer captions)."""
+    out: list[float] = []
+    for a, b in lines:
+        top_limit = max([safe_top] + [bottom + 0.01 for r0, r1, bottom in (reserved or []) if a < r1 and b > r0])
+        lo, hi = top_limit + half, safe_bottom - half
+        options = [round(lo + i * step, 4) for i in range(int((hi - lo) / step) + 1)] if hi > lo else [default]
+        near = [(top, bottom) for tc, top, bottom in bands if a - 0.25 <= tc <= b + 0.25]
+
+        def covered(c: float) -> float:
+            # eyes and mouth count three times: when a face fills the frame, rather cover forehead or chin
+            total = 0.0
+            for top, bottom in near:
+                h = bottom - top
+                for z0, z1, weight in ((0.0, 1.0, 1.0), (0.25, 0.5, 2.0), (0.6, 0.85, 2.0)):
+                    total += weight * max(0.0, min(top + z1 * h, c + half) - max(top + z0 * h, c - half))
+            return total
+
+        if not near or covered(default) == 0:
+            out.append(default)
+            continue
+        best = min(options, key=lambda c: (round(covered(c), 3), abs(c - default)))
+        prev = out[-1] if out else None
+        if prev is not None and prev != default and lo <= prev <= hi and covered(prev) <= covered(best) + keep:
+            best = prev
+        out.append(best)
+    return out
+
+
+def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: float,
+              center_y: float | None = None, language: str | None = None, label: str | None = None,
+              hook: str | None = None, keywords: set[int] | None = None,
+              centres: list[float] | None = None) -> str:
+    """label: e.g. "Part 1/3", shown at the top for the whole clip (style "part_label").
+    hook: a title shown at the top for the first seconds (style "hook"). keywords: indexes into words.
+    centres: per caption line, its centre height (0-1) when it must move away from a face."""
+    top = top_layout(style, out_w, out_h, clip_len, label, hook)
+    pl, hk = top["label"], top["hook"]
     keywords = keywords or set()
     kw = ass_color(style["keywords"]["color"]) if style.get("keywords") else None
     pop = style.get("pop_scale", 1.0)
     index = {id(w): i for i, w in enumerate(words)}
     style = scaled_style(style, out_w, out_h, center_y)
     k = min(out_w, out_h) / 1080
-    label_top = round(pl["position_y"] * out_h) if pl else 0
-    hook_top = round(hk["position_y"] * out_h) if hk else 0
-    if pl and hk:   # hook below the label
-        hook_top = max(hook_top, label_top + round((pl["font_size"] + 2 * pl.get("box_pad", 14) + 24) * k))
+    label_top, hook_top = top["label_top"], top["hook_top"]
     up = (lambda s: s.upper()) if style.get("uppercase") else (lambda s: s)
     hi = ass_color(style["highlight"])
     base = ass_color(style["primary"])
@@ -221,13 +314,16 @@ def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: 
         events.append(f"Dialogue: 1,{ass_time(0)},{ass_time(clip_len)},Part,,0,0,0,,"
                       f"{('{' + chr(92) + 'fn' + fn + '}') if fn else ''}{text}")
     if hk:
-        text = shorten(hook, hk.get("max_chars", 60))
-        lines = wrap_text(up(text), hk.get("line_chars", 22))
-        fn = line_font(text, style, language)
+        fn = line_font(hook, style, language)
         tags = f"\\fad({hk.get('fade_in_ms', 150)},{hk.get('fade_out_ms', 250)})" + (f"\\fn{fn}" if fn else "")
-        events.append(f"Dialogue: 2,{ass_time(0)},{ass_time(min(hk.get('duration_s', 3.0), clip_len))},Hook,,0,0,0,,"
-                      "{" + tags + "}" + "\\N".join(ass_escape(x) for x in lines))
-    for line in group_lines(words, style["words_per_line"], style["max_line_chars"], style["break_gap_s"]):
+        events.append(f"Dialogue: 2,{ass_time(0)},{ass_time(top['hook_end'])},Hook,,0,0,0,,"
+                      "{" + tags + "}" + "\\N".join(ass_escape(x) for x in top["hook_lines"]))
+    for n_line, line in enumerate(group_lines(words, style["words_per_line"], style["max_line_chars"],
+                                              style["break_gap_s"])):
+        mv = 0
+        if centres and n_line < len(centres):
+            mv = margin_for_center(centres[n_line], out_h, style["font_size"])
+            mv = 0 if mv == style["margin_v"] else mv
         fn = line_font(join_words([x.w for x in line]), style, language)
         font_tag = f"{{\\fn{fn}}}" if fn else ""
         for i, w in enumerate(line):
@@ -247,7 +343,7 @@ def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: 
                 else:
                     parts.append(txt)
             text = font_tag + join_words([x.w for x in line], parts)
-            events.append(f"Dialogue: 0,{ass_time(t0)},{ass_time(t1)},Default,,0,0,0,,{text}")
+            events.append(f"Dialogue: 0,{ass_time(t0)},{ass_time(t1)},Default,,0,0,{mv},,{text}")
     return "\n".join(header + events) + "\n"
 
 
@@ -287,16 +383,35 @@ def run(job, clip: PlannedClip, pipeline: dict) -> dict:
     label = part_label(pipeline, tr.language, clip)
     hook = hook_text(pipeline, clip)
     keywords = pick_keywords(words, clip.title, style.get("keywords"), tr.language)
+    cc = pipeline.get("captions", {})
+    tracks = probe = None
+    if cc.get("avoid_faces", True) and job.path(f"clips/{clip.clip_id}/tracks.json").exists():
+        tracks = job.load_model(f"clips/{clip.clip_id}/tracks.json", Tracks)
+        probe = job.load_model("probe.json", ProbeInfo)
     outputs = [f"clips/{clip.clip_id}/captions.srt"]
+    notes: list[str] = []
     for name, fp in formats.items():
+        centres = None
+        if tracks and burn and fp.burned_subs_action not in ("cover", "delogo"):
+            bands = face_bands(tracks, fp, probe.width, probe.height, clip.start, cc.get("face_pad", 0.03))
+            sc = scaled_style(style, fp.out_w, fp.out_h, fp.caption_center_y)
+            lines = [(ln[0].start, ln[-1].end) for ln in group_lines(words, sc["words_per_line"],
+                                                                      sc["max_line_chars"], sc["break_gap_s"])]
+            half = sc["font_size"] * cc.get("line_height", 1.3) / 2 / fp.out_h
+            reserved = top_layout(style, fp.out_w, fp.out_h, clip_len, label, hook)["reserved"]
+            centres = caption_centres(lines, bands, fp.caption_center_y or style.get("position_y", 0.68), half,
+                                      cc.get("safe_top", 0.14), cc.get("safe_bottom", 0.80), reserved=reserved)
+            moved = sum(1 for c in centres if c != (fp.caption_center_y or style.get("position_y", 0.68)))
+            if moved:
+                notes.append(f"{name}: {moved} of {len(centres)} caption lines moved away from a face")
         (folder / f"captions_{name}.ass").write_text(
             build_ass(words if burn else [], style, fp.out_w, fp.out_h, clip_len, fp.caption_center_y, tr.language, label,
-                      hook, keywords),
+                      hook, keywords, centres),
             encoding="utf-8")
         outputs.append(f"clips/{clip.clip_id}/captions_{name}.ass")
     (folder / "captions.srt").write_text(build_srt(words, style), encoding="utf-8")
     warn = [] if style["font_available"] else [f"font file {style['font_file']} missing, using {style['font']}"]
-    return {"outputs": outputs, "warnings": warn}
+    return {"outputs": outputs, "warnings": warn, "notes": notes}
 
 
 def ensure_job_fonts(job, style_name: str) -> Path | None:
