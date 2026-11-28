@@ -126,6 +126,7 @@ foreign_min_frames_ratio = 0.5 # ... and must be seen in at least this share of 
 formats = ["9x16"]             # one or more names from config/formats.toml
 layout = "auto"                # auto | crop | blur | black
 style = "default"              # styles/<name>.json
+captions = true                # burn word-by-word captions into the clip (false: clean video, .srt file still written)
 
 [layout]
 blur_zoom = 1.0                # blur/black: 1.0 = whole width visible, 1.3 = cut 23% off the sides (zoom in)

@@ -175,6 +175,7 @@ def run(job, clip: PlannedClip, pipeline: dict) -> dict:
     formats = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats
     style = load_style(pipeline["output"]["style"])
     words = clip_words(tr, clip.start, clip.end)
+    burn = pipeline["output"].get("captions", True)
     folder = job.path(f"clips/{clip.clip_id}")
     folder.mkdir(parents=True, exist_ok=True)
     clip_len = clip.end - clip.start
@@ -182,7 +183,7 @@ def run(job, clip: PlannedClip, pipeline: dict) -> dict:
     outputs = [f"clips/{clip.clip_id}/captions.srt"]
     for name, fp in formats.items():
         (folder / f"captions_{name}.ass").write_text(
-            build_ass(words, style, fp.out_w, fp.out_h, clip_len, fp.caption_center_y, tr.language, label),
+            build_ass(words if burn else [], style, fp.out_w, fp.out_h, clip_len, fp.caption_center_y, tr.language, label),
             encoding="utf-8")
         outputs.append(f"clips/{clip.clip_id}/captions_{name}.ass")
     (folder / "captions.srt").write_text(build_srt(words, style), encoding="utf-8")

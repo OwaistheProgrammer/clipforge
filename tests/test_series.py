@@ -88,3 +88,33 @@ def test_part_label_by_language():
     ass = captions.build_ass([], style, 1080, 1920, 30.0, label="Teil 2/3")
     assert "Style: Part," in ass and "TEIL 2/3" in ass
     assert "Style: Part," not in captions.build_ass([], style, 1080, 1920, 30.0)
+
+
+class FakeJob:
+    def __init__(self, folder, models):
+        self.folder, self.models = folder, models
+
+    def path(self, rel):
+        return self.folder / rel
+
+    def load_model(self, rel, cls):
+        return self.models[rel]
+
+
+def test_captions_switch_keeps_label_and_srt(tmp_path):
+    from clipforge.models import FormatPlan, Keyframe, Reframe
+
+    tr = make_transcript(10)
+    clip = PlannedClip(clip_id="s01p1", candidate_id="story_01", start=0, end=30, title="t", reason="r", score=80,
+                       series_id="story_01", part=1, parts=2)
+    fp = FormatPlan(layout="center", out_w=1080, out_h=1920, crop_w=608, crop_h=1080,
+                    keyframes=[Keyframe(t=0, cx=0.5, cy=0.5)])
+    job = FakeJob(tmp_path, {"transcript.json": tr, "clips/s01p1/reframe.json": Reframe(formats={"9x16": fp})})
+    p = load_settings("fast").pipeline
+    for burn in (True, False):
+        p["output"]["captions"] = burn
+        captions.run(job, clip, p)
+        ass = (tmp_path / "clips/s01p1/captions_9x16.ass").read_text(encoding="utf-8")
+        words = [ln for ln in ass.splitlines() if ln.startswith("Dialogue: 0,")]
+        assert bool(words) == burn and "Style: Part," in ass
+        assert (tmp_path / "clips/s01p1/captions.srt").read_text(encoding="utf-8").strip()

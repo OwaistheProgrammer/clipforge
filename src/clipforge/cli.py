@@ -19,6 +19,8 @@ def _cmd_run(args) -> int:
         settings.pipeline["clips"]["render_max"] = args.clips
     if args.min_score is not None:
         settings.pipeline["clips"]["render_min_score"] = args.min_score
+    if args.captions is not None:
+        settings.pipeline["output"]["captions"] = args.captions == "on"
     if args.variant:
         settings.pipeline["variants"]["render"] = args.variant
     if args.format:
@@ -83,6 +85,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("source", help="video file path or URL")
     r.add_argument("--profile", choices=["fast", "balanced", "quality"], default=None)
     r.add_argument("--clips", type=int, default=None, help="at most this many finished clips (default from config)")
+    r.add_argument("--captions", choices=["on", "off"], default=None,
+                   help="burn captions into the clips (on) or not (off); default from config/pipeline.toml")
     r.add_argument("--variant", choices=["short", "medium", "long"], default=None,
                    help="clip length: short (~25 s), medium (as chosen by the AI) or long (~55 s, more context)")
     r.add_argument("--min-score", type=int, default=None, help="render moments with at least this score (0-100)")
