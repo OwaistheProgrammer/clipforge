@@ -103,10 +103,38 @@ class LlmCandidate(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     reason: str = Field(min_length=1, max_length=600)
     score: int = Field(ge=0, le=100)
+    # select_v4+: peak and rubric (None for older prompts and for moments added by signals)
+    peak_seg: int | None = Field(None, ge=0)   # the key moment (punchline, reveal) between start and end
+    hook: int | None = Field(None, ge=0, le=10)        # first seconds make you stay
+    payoff: int | None = Field(None, ge=0, le=10)      # clear punchline / answer / result
+    standalone: int | None = Field(None, ge=0, le=10)  # understandable without the rest of the video
+    emotion: int | None = Field(None, ge=0, le=10)     # funny, surprising, moving, controversial
+
+
+RUBRIC = ("hook", "payoff", "standalone", "emotion")
 
 
 class LlmSelection(BaseModel):
     candidates: list[LlmCandidate]
+
+
+class LlmCandidateV4(BaseModel):
+    """select_v4 answer: peak and rubric are required (strict schema for Ollama).
+    Field order is the order the LLM writes them: rubric before the overall score."""
+    start_seg: int = Field(ge=0)
+    peak_seg: int = Field(ge=0)
+    end_seg: int = Field(ge=0)
+    title: str = Field(min_length=1, max_length=120)
+    reason: str = Field(min_length=1, max_length=600)
+    hook: int = Field(ge=0, le=10)
+    payoff: int = Field(ge=0, le=10)
+    standalone: int = Field(ge=0, le=10)
+    emotion: int = Field(ge=0, le=10)
+    score: int = Field(ge=0, le=100)
+
+
+class LlmSelectionV4(BaseModel):
+    candidates: list[LlmCandidateV4]
 
 
 class LlmTitle(BaseModel):
@@ -139,6 +167,7 @@ class Candidate(LlmCandidate):
     llm_score: int | None = None     # score from the LLM before signals were mixed in (None: added by signals)
     signal_score: int | None = None  # 0-100 from signals (heatmap, audio events)
     signal_reason: str | None = None  # why signals added this moment (kept when the titles stage rewrites reason)
+    variants: dict[str, tuple[float, float]] = {}  # short/medium/long (start, end), filled by boundaries
 
 
 class Signals(BaseModel):
@@ -164,6 +193,8 @@ class PlannedClip(BaseModel):
     title: str
     reason: str
     score: int
+    variant: str = "medium"           # short | medium | long (see [variants] in config/pipeline.toml)
+    peak: float | None = None         # source time of the key moment, if the LLM named one
     status: Literal["proposed", "accepted", "rejected", "edited", "needs_review"] = "proposed"
     origin: Literal["ai", "user"] = "ai"
 

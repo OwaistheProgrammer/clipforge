@@ -82,7 +82,7 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
     stage("boundaries", boundaries.VERSION,
           make_cache_key("boundaries", boundaries.VERSION, cands=json_key(job.path("candidates.json")),
                          sig=json_key(job.path("signals.json")), sig_cfg=p["signals"],
-                         cfg=p["boundaries"], clips=p["clips"]),
+                         cfg=p["boundaries"], clips=p["clips"], scoring=p.get("scoring"), variants=p["variants"]),
           lambda: boundaries.run(job, p))
     if stop_after == "scores":    # evaluation: clip times and scores are final, titles do not matter
         log(f"stop after boundaries, no titles ({time.perf_counter() - t_start:.0f} s)")

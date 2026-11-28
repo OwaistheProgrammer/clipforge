@@ -61,7 +61,10 @@ def main() -> None:
         node = settings.pipeline
         for part in path:
             node = node[part]
-        node[last] = tomllib.loads(f"v = {value}")["v"]
+        try:
+            node[last] = tomllib.loads(f"v = {value}")["v"]
+        except tomllib.TOMLDecodeError:   # bare word (PowerShell drops quotes): keep as string
+            node[last] = value
     rows = []
     for v in cfg["video"]:
         vid = v["id"]

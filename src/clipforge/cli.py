@@ -19,6 +19,8 @@ def _cmd_run(args) -> int:
         settings.pipeline["clips"]["render_max"] = args.clips
     if args.min_score is not None:
         settings.pipeline["clips"]["render_min_score"] = args.min_score
+    if args.variant:
+        settings.pipeline["variants"]["render"] = args.variant
     if args.format:
         names = [f.strip() for f in args.format.split(",") if f.strip()]
         unknown = [f for f in names if f not in settings.pipeline["format_sizes"]]
@@ -81,6 +83,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("source", help="video file path or URL")
     r.add_argument("--profile", choices=["fast", "balanced", "quality"], default=None)
     r.add_argument("--clips", type=int, default=None, help="at most this many finished clips (default from config)")
+    r.add_argument("--variant", choices=["short", "medium", "long"], default=None,
+                   help="clip length: short (~25 s), medium (as chosen by the AI) or long (~55 s, more context)")
     r.add_argument("--min-score", type=int, default=None, help="render moments with at least this score (0-100)")
     r.add_argument("--format", default=None,
                    help="output sizes, comma separated: 9x16,4x5,1x1,3x4,2x3,16x9,21x9 (default from config)")

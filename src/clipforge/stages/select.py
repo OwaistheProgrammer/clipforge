@@ -14,10 +14,11 @@ import httpx
 from pydantic import ValidationError
 
 from ..config import PROMPTS_DIR
-from ..models import Candidate, Candidates, LlmCandidate, LlmSelection, Segment, Signals, SourceInfo, Transcript
+from ..models import (RUBRIC, Candidate, Candidates, LlmCandidate, LlmSelection, LlmSelectionV4, Segment, Signals,
+                      SourceInfo, Transcript)
 from ..text import join_words
 
-VERSION = "3"
+VERSION = "4"
 
 LlmFn = Callable[[str], str]  # prompt -> raw JSON text
 
@@ -30,6 +31,11 @@ class LlmUnavailable(RuntimeError):
 
 def prompt_text(name: str) -> str:
     return (PROMPTS_DIR / f"{name}.md").read_text(encoding="utf-8")
+
+
+def schema_for(template: str) -> type:
+    """select_v4+ prompts ask for a peak and a rubric: use the strict schema for them."""
+    return LlmSelectionV4 if "peak_seg" in template else LlmSelection
 
 
 def prompt_hash(name: str) -> str:
@@ -80,7 +86,9 @@ def to_segment_ids(sel: LlmSelection, mapping: dict[int, tuple[int, int]]) -> Ll
     for c in sel.candidates:
         a, b = sorted((c.start_seg, c.end_seg))
         if a in mapping and b in mapping:
-            out.append(c.model_copy(update={"start_seg": mapping[a][0], "end_seg": mapping[b][1]}))
+            # the peak block's first sentence; a peak outside the clip is dropped
+            peak = mapping[c.peak_seg][0] if c.peak_seg is not None and a <= c.peak_seg <= b else None
+            out.append(c.model_copy(update={"start_seg": mapping[a][0], "end_seg": mapping[b][1], "peak_seg": peak}))
     return LlmSelection(candidates=out)
 
 
@@ -140,11 +148,11 @@ def ollama_fn(url: str, llm: dict, timeout_s: float, schema: type = LlmSelection
 
 # --- validation and repair --------------------------------------------------
 
-def parse_selection(raw: str) -> LlmSelection:
+def parse_selection(raw: str, schema: type = LlmSelection) -> LlmSelection:
     text = raw.strip()
     if text.startswith("```"):
         text = text.strip("`").split("\n", 1)[-1]
-    return LlmSelection.model_validate_json(text)
+    return LlmSelection(candidates=[LlmCandidate(**c.model_dump()) for c in schema.model_validate_json(text).candidates])
 
 
 def fit_length(c: LlmCandidate, segs: list[Segment], min_s: float, max_s: float) -> tuple[int, int] | None:
@@ -184,8 +192,10 @@ def resolve(sel: LlmSelection, segs: list[Segment], min_s: float, max_s: float) 
             continue
         a, b = r
         end = min(segs[b].end, segs[a].start + max_s)  # one very long segment: hard cut, fixed later by pads
+        peak = c.peak_seg if c.peak_seg is not None and segs[a].id <= c.peak_seg <= segs[b].id else None
         fitted.append(Candidate(id="", start_seg=segs[a].id, end_seg=segs[b].id, title=c.title.strip(),
-                                reason=c.reason.strip(), score=c.score, start=segs[a].start, end=end))
+                                reason=c.reason.strip(), score=c.score, start=segs[a].start, end=end,
+                                peak_seg=peak, **{k: getattr(c, k) for k in RUBRIC}))
     fitted.sort(key=lambda x: x.score, reverse=True)
     kept: list[Candidate] = []
     for c in fitted:
@@ -282,6 +292,7 @@ def select(transcript: Transcript, llm_fn: LlmFn | None, n_clips: int, min_s: fl
     warnings: list[str] = []
     picked: list[Candidate] = []
     heat = (signals.series.get("heat") if signals else None) or []
+    schema = schema_for(template)
     if llm_fn is not None:
         # block_s > 0: the LLM sees blocks of a few seconds instead of every short sentence
         units, mapping = make_blocks(segs, block_s) if block_s > 0 else (segs, None)
@@ -299,7 +310,7 @@ def select(transcript: Transcript, llm_fn: LlmFn | None, n_clips: int, min_s: fl
             for attempt in range(retries + 1):
                 try:
                     log(f"          LLM window {wi + 1}/{len(wins)}, try {attempt + 1}")
-                    sel = parse_selection(llm_fn(prompt))
+                    sel = parse_selection(llm_fn(prompt), schema)
                     if mapping is not None:
                         sel = to_segment_ids(sel, mapping)
                     picked += resolve(sel, segs, min_s, max_s)
@@ -341,7 +352,7 @@ def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
     if llm_fn is None:
         try:
             ollama_preflight(settings.ollama_url, llm["model"])
-            llm_fn = ollama_fn(settings.ollama_url, llm, sel_cfg["timeout_s"])
+            llm_fn = ollama_fn(settings.ollama_url, llm, sel_cfg["timeout_s"], schema_for(prompt_text(sel_cfg["prompt"])))
         except LlmUnavailable as e:
             warnings.append(str(e))
             log(f"  [warn]  {e}")

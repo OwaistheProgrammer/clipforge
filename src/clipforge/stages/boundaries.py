@@ -1,12 +1,12 @@
-"""Boundaries: add small pads around each candidate without cutting into neighbour words."""
+"""Boundaries: final scores (rubric + signals), short/medium/long variants, small pads around each clip."""
 
 from __future__ import annotations
 
-from ..models import Candidates, Plan, PlannedClip, ProbeInfo, Signals, Transcript
+from ..models import RUBRIC, Candidate, Candidates, Plan, PlannedClip, ProbeInfo, Segment, Signals, Transcript
 from .select import apply_signals
 from .signals import combined
 
-VERSION = "4"
+VERSION = "5"
 
 
 def padded(start: float, end: float, all_words: list, pad_before: float, pad_after: float,
@@ -16,6 +16,55 @@ def padded(start: float, end: float, all_words: list, pad_before: float, pad_aft
     s = max(start - pad_before, prev_end, 0.0)
     e = min(end + pad_after, next_start, duration)
     return round(s, 3), round(max(e, s + 0.5), 3)
+
+
+def rubric_score(c: Candidate, weights: dict) -> int | None:
+    """0-100 from the LLM's rubric (hook, payoff, standalone, emotion), None if the LLM gave none."""
+    vals = {k: getattr(c, k) for k in RUBRIC}
+    if any(v is None for v in vals.values()):
+        return None
+    total = sum(weights.get(k, 0.0) for k in RUBRIC) or 1.0
+    return int(round(10 * sum(weights.get(k, 0.0) * v for k, v in vals.items()) / total))
+
+
+def with_rubric(cands: Candidates, scoring: dict) -> Candidates:
+    """LLM score mixed with the rubric score (rubric_mix 0 = LLM score only, 1 = rubric only)."""
+    m = float(scoring.get("rubric_mix", 0.0))
+    out = []
+    for c in cands.candidates:
+        r = rubric_score(c, scoring.get("rubric_weights", {}))
+        if r is not None and m > 0:
+            s = int(round((1 - m) * c.score + m * r))
+            c = c.model_copy(update={"score": s, "llm_score": s})
+        out.append(c)
+    return cands.model_copy(update={"candidates": out})
+
+
+def variant_range(segs: list[Segment], c: Candidate, target_s: float | None, min_s: float, max_s: float,
+                  not_before: float) -> tuple[float, float]:
+    """Clip times for one variant. The end stays (the LLM's punchline end), only the start moves:
+    later for short clips (never past the peak), earlier for long ones (never into the previous moment).
+    target_s None = the LLM's own range (medium)."""
+    if target_s is None:
+        return c.start, c.end
+    idx = {s.id: i for i, s in enumerate(segs)}
+    if c.start_seg not in idx or c.end_seg not in idx:
+        return c.start, c.end
+    a = idx[c.start_seg]
+    peak = idx.get(c.peak_seg, a) if c.peak_seg is not None else a
+    options = [i for i in range(0, peak + 1)
+               if segs[i].start >= not_before - 1e-3 and min_s <= c.end - segs[i].start <= max_s]
+    if not options:
+        return c.start, c.end
+    best = min(options, key=lambda i: (abs(c.end - segs[i].start - target_s), abs(i - a)))
+    return segs[best].start, c.end
+
+
+def variants(segs: list[Segment], c: Candidate, others: list[Candidate], vcfg: dict, min_s: float,
+             max_s: float) -> dict[str, tuple[float, float]]:
+    not_before = max((o.end for o in others if o is not c and o.end <= c.start + 1e-3), default=0.0)
+    targets = {"short": vcfg["short_s"], "medium": None, "long": vcfg["long_s"]}
+    return {k: variant_range(segs, c, t, min_s, max_s, not_before) for k, t in targets.items()}
 
 
 def to_render(cands: Candidates, min_score: int, max_count: int) -> list:
@@ -40,8 +89,9 @@ def scored_moments(cands: Candidates, tr: Transcript, sig: Signals | None, pipel
         sc["weight"] = sc.get("weight_no_heat", sc["weight"])
     series = combined(sig.series, weights) if sig else []
     if not series or cands.fallback_used:
-        return cands, 0
+        return with_rubric(cands, pipeline.get("scoring", {})), 0
     cc = pipeline["clips"]
+    cands = with_rubric(cands, pipeline.get("scoring", {}))
     reason = ("Zuschauer haben diese Stelle besonders oft angesehen (YouTube-Heatmap)." if use_heat
               else "Starke Reaktion im Ton (Lachen, Applaus oder Rufe).")
     mixed, added = apply_signals(cands.candidates, tr.segments, series, sc, cc["min_s"], cc["max_s"], reason)
@@ -54,21 +104,28 @@ def run(job, pipeline: dict) -> dict:
     tr = job.load_model("transcript.json", Transcript)
     sig = job.load_model("signals.json", Signals) if job.path("signals.json").exists() else None
     cands, added = scored_moments(job.load_model("candidates.json", Candidates), tr, sig, pipeline)
+    cc = pipeline["clips"]
+    vcfg = pipeline["variants"]
+    cands = cands.model_copy(update={"candidates": [
+        c.model_copy(update={"variants": variants(tr.segments, c, cands.candidates, vcfg, cc["min_s"], cc["max_s"])})
+        for c in cands.candidates]})
     job.save_model("moments.json", cands)
     probe = job.load_model("probe.json", ProbeInfo)
     words = [w for s in tr.segments for w in s.words]
+    seg_by_id = {s.id: s for s in tr.segments}
     b = pipeline["boundaries"]
-    cc = pipeline["clips"]
+    which = vcfg["render"]
     clips = []
     for i, c in enumerate(to_render(cands, cc["render_min_score"], cc["render_max"]), 1):
+        start, end = c.variants.get(which, (c.start, c.end))
         # a hard-cut candidate (one very long segment) ends mid-segment: snap to the last word inside
-        end = c.end
-        inside = [w for w in words if c.start - 1e-3 <= w.start and w.end <= end + 1e-3]
+        inside = [w for w in words if start - 1e-3 <= w.start and w.end <= end + 1e-3]
         if inside:
             end = inside[-1].end
-        s, e = padded(c.start, end, words, b["pad_before_s"], b["pad_after_s"], probe.duration_s)
-        clips.append(PlannedClip(clip_id=f"c{i:02d}", candidate_id=c.id, start=s, end=e,
-                                 title=c.title, reason=c.reason, score=c.score))
+        s, e = padded(start, end, words, b["pad_before_s"], b["pad_after_s"], probe.duration_s)
+        peak = seg_by_id[c.peak_seg].start if c.peak_seg in seg_by_id else None
+        clips.append(PlannedClip(clip_id=f"c{i:02d}", candidate_id=c.id, start=s, end=e, title=c.title,
+                                 reason=c.reason, score=c.score, variant=which, peak=peak))
     job.save_model("plan.json", Plan(clips=clips))
     warnings = [f"{added} moment(s) added around signal peaks (heatmap or laughter) the LLM missed"] if added else []
     return {"outputs": ["moments.json", "plan.json"], "warnings": warnings}
