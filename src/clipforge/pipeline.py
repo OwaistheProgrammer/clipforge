@@ -82,6 +82,7 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
     plan = job.load_model("plan.json", Plan)
     fonts_dir = captions.ensure_job_fonts(job, p["output"]["style"])
     caption_y = captions.load_style(p["output"]["style"]).get("position_y", 0.68)
+    script_fonts = sorted(captions.load_style(p["output"]["style"])["script_fonts"].items())
     tkey = json_key(job.path("transcript.json"))
     for clip in plan.clips:
         cid = clip.clip_id
@@ -104,7 +105,7 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
         stage(f"captions:{cid}", captions.VERSION,
               make_cache_key("captions", captions.VERSION, transcript=tkey, win=win, style=_style_key(p["output"]["style"]),
                              reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
-                             fonts=fonts_dir is not None),
+                             fonts=fonts_dir is not None, script_fonts=script_fonts),
               lambda: captions.run(job, clip, p))
         for fmt in p["output"]["formats"]:
             stage(f"render:{cid}:{fmt}", render.VERSION,

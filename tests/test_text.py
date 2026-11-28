@@ -40,6 +40,34 @@ def test_caption_lines_break_on_cjk_width_and_full_stop():
     assert [join_words([w.w for w in ln]) for ln in lines] == ["今天天气", "很好。", "我们走吧"]
 
 
+def test_script_of_lines():
+    from clipforge.text import script_of
+
+    assert script_of("HELLO WORLD") is None
+    assert script_of("ÇA VA? ĐƯỢC") is None
+    assert script_of("Привет мир") == "cyrillic"
+    assert script_of("今日はいい天気") == "jp"
+    assert script_of("天気", language="ja") == "jp"
+    assert script_of("我喜欢你") == "sc"
+    assert script_of("我喜歡你", chinese="tc") == "tc"
+    assert script_of("안녕하세요") == "kr"
+    assert script_of("สวัสดีครับ") == "thai"
+    assert script_of("مرحبا بك") == "arabic"
+    assert script_of("नमस्ते OK") == "devanagari"
+
+
+def test_line_font_and_highlight_keep_the_font():
+    style = {**captions.load_style("default"), "script_fonts": {"sc": "Noto Sans SC Black"}}
+    words = [Word(w="我", start=0.0, end=0.3), Word(w="喜欢", start=0.3, end=0.6), Word(w="你", start=0.6, end=0.9)]
+    ass = captions.build_ass(words, style, 1080, 1920, 2.0, language="zh")
+    lines = [x for x in ass.splitlines() if x.startswith("Dialogue")]
+    assert lines and all("{\\fnNoto Sans SC Black}" in x for x in lines)
+    assert "\\r}" not in ass                                   # \r would reset the font to Anton
+    assert lines[0].endswith("{\\fnNoto Sans SC Black}{\\c&H0035E1FF}我{\\c&H00FFFFFF}喜欢你")
+    latin = captions.build_ass([Word(w="Hi", start=0, end=0.5)], style, 1080, 1920, 1.0)
+    assert "\\fn" not in latin
+
+
 def test_vote_language_majority_and_tie():
     assert vote_language(["en", "de", "de", None, "de"]) == "de"
     assert vote_language(["en", "de"]) == "en"

@@ -1,0 +1,32 @@
+# Caption fonts for scripts the style font (Anton) does not cover. Google Noto, heaviest weight.
+# Download once: uv run clipforge fonts   (about 30 MB, works offline afterwards)
+# Captions pick the font per line from the characters; missing files fall back to the style font.
+
+dir = "assets/fonts/noto"
+chinese = "sc"                 # Chinese (Han without kana): sc = simplified, tc = traditional
+
+[script]
+cyrillic   = { file = "NotoSans-Black.ttf",           url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSans/hinted/ttf/NotoSans-Black.ttf" }
+greek      = { file = "NotoSans-Black.ttf",           url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSans/hinted/ttf/NotoSans-Black.ttf" }
+sc         = { file = "NotoSansSC-Black.otf",         url = "https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/SC/NotoSansSC-Black.otf" }
+tc         = { file = "NotoSansTC-Black.otf",         url = "https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/TC/NotoSansTC-Black.otf" }
+jp         = { file = "NotoSansJP-Black.otf",         url = "https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/JP/NotoSansJP-Black.otf" }
+kr         = { file = "NotoSansKR-Black.otf",         url = "https://github.com/notofonts/noto-cjk/raw/main/Sans/SubsetOTF/KR/NotoSansKR-Black.otf" }
+thai       = { file = "NotoSansThai-Black.ttf",       url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansThai/hinted/ttf/NotoSansThai-Black.ttf" }
+arabic     = { file = "NotoSansArabic-Black.ttf",     url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansArabic/hinted/ttf/NotoSansArabic-Black.ttf" }
+hebrew     = { file = "NotoSansHebrew-Black.ttf",     url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansHebrew/hinted/ttf/NotoSansHebrew-Black.ttf" }
+devanagari = { file = "NotoSansDevanagari-Black.ttf", url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansDevanagari/hinted/ttf/NotoSansDevanagari-Black.ttf" }
+bengali    = { file = "NotoSansBengali-Black.ttf",    url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansBengali/hinted/ttf/NotoSansBengali-Black.ttf" }
+tamil      = { file = "NotoSansTamil-Black.ttf",      url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansTamil/hinted/ttf/NotoSansTamil-Black.ttf" }
+telugu     = { file = "NotoSansTelugu-Black.ttf",     url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansTelugu/hinted/ttf/NotoSansTelugu-Black.ttf" }
+kannada    = { file = "NotoSansKannada-Black.ttf",    url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansKannada/hinted/ttf/NotoSansKannada-Black.ttf" }
+malayalam  = { file = "NotoSansMalayalam-Black.ttf",  url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansMalayalam/hinted/ttf/NotoSansMalayalam-Black.ttf" }
+gujarati   = { file = "NotoSansGujarati-Black.ttf",   url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansGujarati/hinted/ttf/NotoSansGujarati-Black.ttf" }
+gurmukhi   = { file = "NotoSansGurmukhi-Black.ttf",   url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansGurmukhi/hinted/ttf/NotoSansGurmukhi-Black.ttf" }
+sinhala    = { file = "NotoSansSinhala-Black.ttf",    url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansSinhala/hinted/ttf/NotoSansSinhala-Black.ttf" }
+khmer      = { file = "NotoSansKhmer-Black.ttf",      url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansKhmer/hinted/ttf/NotoSansKhmer-Black.ttf" }
+lao        = { file = "NotoSansLao-Black.ttf",        url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansLao/hinted/ttf/NotoSansLao-Black.ttf" }
+myanmar    = { file = "NotoSansMyanmar-Black.ttf",    url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansMyanmar/hinted/ttf/NotoSansMyanmar-Black.ttf" }
+georgian   = { file = "NotoSansGeorgian-Black.ttf",   url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansGeorgian/hinted/ttf/NotoSansGeorgian-Black.ttf" }
+armenian   = { file = "NotoSansArmenian-Black.ttf",   url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansArmenian/hinted/ttf/NotoSansArmenian-Black.ttf" }
+ethiopic   = { file = "NotoSansEthiopic-Black.ttf",   url = "https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansEthiopic/hinted/ttf/NotoSansEthiopic-Black.ttf" }

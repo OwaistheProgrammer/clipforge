@@ -9,10 +9,11 @@ import json
 from pathlib import Path
 
 from ..config import FONTS_DIR, STYLES_DIR
+from .. import fonts
 from ..models import Plan, PlannedClip, Reframe, Transcript, Word
-from ..text import SENT_END, join_words, width
+from ..text import SENT_END, join_words, script_of, width
 
-VERSION = "4"
+VERSION = "5"
 
 
 def load_style(name: str) -> dict:
@@ -20,7 +21,15 @@ def load_style(name: str) -> dict:
     style["font_available"] = (FONTS_DIR / style["font_file"]).exists()
     if not style["font_available"]:
         style["font"] = style["fallback_font"]
+    style["script_fonts"] = {s: n for s, (_, n) in fonts.available().items()}
+    style["chinese"] = fonts.config().get("chinese", "sc")
     return style
+
+
+def line_font(text: str, style: dict, language: str | None) -> str | None:
+    """Font name for a caption line in a script the style font does not cover (None = style font)."""
+    script = script_of(text, language, style.get("chinese", "sc"))
+    return style.get("script_fonts", {}).get(script) if script else None
 
 
 def ass_color(hex_rgb: str, alpha: int = 0) -> str:
@@ -97,10 +106,11 @@ def scaled_style(style: dict, out_w: int, out_h: int, center_y: float | None) ->
 
 
 def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: float,
-              center_y: float | None = None) -> str:
+              center_y: float | None = None, language: str | None = None) -> str:
     style = scaled_style(style, out_w, out_h, center_y)
     up = (lambda s: s.upper()) if style.get("uppercase") else (lambda s: s)
     hi = ass_color(style["highlight"])
+    base = ass_color(style["primary"])
     header = [
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {out_w}", f"PlayResY: {out_h}",
         "WrapStyle: 2", "ScaledBorderAndShadow: yes", "",
@@ -116,6 +126,8 @@ def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: 
     ]
     events = []
     for line in group_lines(words, style["words_per_line"], style["max_line_chars"], style["break_gap_s"]):
+        fn = line_font(join_words([x.w for x in line]), style, language)
+        font_tag = f"{{\\fn{fn}}}" if fn else ""
         for i, w in enumerate(line):
             t0 = w.start
             # show until the next word starts (no flicker), the last word until its end
@@ -124,8 +136,8 @@ def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: 
             parts = []
             for j, x in enumerate(line):
                 txt = ass_escape(up(x.w))
-                parts.append(f"{{\\c{hi}}}{txt}{{\\r}}" if j == i else txt)
-            text = join_words([x.w for x in line], parts)
+                parts.append(f"{{\\c{hi}}}{txt}{{\\c{base}}}" if j == i else txt)
+            text = font_tag + join_words([x.w for x in line], parts)
             events.append(f"Dialogue: 0,{ass_time(t0)},{ass_time(t1)},Default,,0,0,0,,{text}")
     return "\n".join(header + events) + "\n"
 
@@ -149,7 +161,7 @@ def run(job, clip: PlannedClip, pipeline: dict) -> dict:
     outputs = [f"clips/{clip.clip_id}/captions.srt"]
     for name, fp in formats.items():
         (folder / f"captions_{name}.ass").write_text(
-            build_ass(words, style, fp.out_w, fp.out_h, clip_len, fp.caption_center_y), encoding="utf-8")
+            build_ass(words, style, fp.out_w, fp.out_h, clip_len, fp.caption_center_y, tr.language), encoding="utf-8")
         outputs.append(f"clips/{clip.clip_id}/captions_{name}.ass")
     (folder / "captions.srt").write_text(build_srt(words, style), encoding="utf-8")
     warn = [] if style["font_available"] else [f"font file {style['font_file']} missing, using {style['font']}"]
@@ -157,17 +169,24 @@ def run(job, clip: PlannedClip, pipeline: dict) -> dict:
 
 
 def ensure_job_fonts(job, style_name: str) -> Path | None:
-    """Copy the style font into <job>/fonts so FFmpeg can use a short relative fontsdir."""
+    """Copy the style font and the script fonts this transcript needs into <job>/fonts,
+    so FFmpeg can use a short relative fontsdir."""
     import shutil
 
     style = load_style(style_name)
-    if not style["font_available"]:
+    files = [FONTS_DIR / style["font_file"]] if style["font_available"] else []
+    if job.path("transcript.json").exists():
+        tr = job.load_model("transcript.json", Transcript)
+        have = fonts.available()
+        scripts = {script_of(s.text, tr.language, style["chinese"]) for s in tr.segments}
+        files += [have[s][0] for s in scripts if s in have]
+    if not files:
         return None
     dst = job.path("fonts")
     dst.mkdir(exist_ok=True)
-    target = dst / style["font_file"]
-    if not target.exists():
-        shutil.copy2(FONTS_DIR / style["font_file"], target)
+    for src in files:
+        if not (dst / src.name).exists():
+            shutil.copy2(src, dst / src.name)
     return dst
 
 

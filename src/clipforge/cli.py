@@ -61,6 +61,15 @@ def _cmd_clean(args) -> int:
     return 0
 
 
+def _cmd_fonts(args) -> int:
+    from . import fonts
+
+    n = fonts.fetch()
+    have = fonts.available()
+    print(f"{n} Schrift(en) geladen, {len(have)} Schriftsysteme bereit: {', '.join(sorted(have))}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="clipforge", description="Local AI clipping tool")
     ap.add_argument("--data-dir", default=None, help="work folder (default: data/ or CLIPFORGE_DATA_DIR)")
@@ -86,6 +95,9 @@ def main(argv: list[str] | None = None) -> int:
     c = sub.add_parser("clean", help="delete old job folders")
     c.add_argument("--older-than", type=int, default=14, help="days")
     c.set_defaults(func=_cmd_clean)
+
+    f = sub.add_parser("fonts", help="download caption fonts for other scripts (Chinese, Arabic, Thai, ...)")
+    f.set_defaults(func=_cmd_fonts)
 
     args = ap.parse_args(argv)
     try:

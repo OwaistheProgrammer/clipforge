@@ -20,3 +20,6 @@ models/
 
 # Benchmark raw output
 benchmarks/results/
+
+# Downloaded caption fonts (uv run clipforge fonts)
+assets/fonts/noto/
