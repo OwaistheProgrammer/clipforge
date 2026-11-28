@@ -23,7 +23,8 @@ NONE = tracks_with([[]] * 10, dominant=None)
 
 def test_auto_layout():
     assert reframe.choose_layout("auto", ONE, 1920, 1080, 1080, 1920, CFG) == "crop"
-    assert reframe.choose_layout("auto", TWO, 1920, 1080, 1080, 1920, CFG) == "blur"
+    assert reframe.choose_layout("auto", TWO, 1920, 1080, 1080, 1920, CFG) == "split"   # two people side by side
+    assert reframe.choose_layout("auto", TWO, 1920, 1080, 1080, 1920, {**CFG, "auto_split": False}) == "blur"
     assert reframe.choose_layout("auto", NONE, 1920, 1080, 1080, 1920, CFG) == "blur"
     # 16:9 source into 16:9 output: always crop (nothing to lose)
     assert reframe.choose_layout("auto", TWO, 1920, 1080, 1920, 1080, CFG) == "crop"
@@ -75,3 +76,85 @@ def test_all_formats_in_config():
     s = load_settings()
     assert {"9x16", "4x5", "1x1", "16x9"} <= set(s.pipeline["format_sizes"])
     assert s.pipeline["output"]["layout"] == "auto"
+
+
+FOLLOW = {**CFG, "follow": True, "follow_deadzone": 0.15, "follow_smooth_s": 0.6, "follow_max_speed": 0.35,
+          "follow_jump": 0.25, "follow_tolerance": 0.002}
+
+
+def moving(xs: list[float], start: float = 100.0) -> Tracks:
+    return Tracks(sample_fps=5, analysis_height=720, dominant_track_id=0,
+                  samples=[FaceSample(t=start + i * 0.2, faces=[Face(x=x - 0.05, y=0.2, w=0.1, h=0.2, score=0.9,
+                                                                       track_id=0)]) for i, x in enumerate(xs)])
+
+
+def eval_expr(expr: str, t: float) -> float:
+    """Evaluate the FFmpeg crop expression in Python (if/lt only)."""
+    return eval(expr.replace("if(", "_if(").replace("lt(", "_lt("),
+                {"_if": lambda c, a, b: a if c else b, "_lt": lambda a, b: a < b, "t": t})
+
+
+def test_follow_stands_still_for_small_moves():
+    tr = moving([0.5 + 0.02 * ((i % 4) - 2) for i in range(50)])      # jitter of +-4 % of the width
+    fp = reframe.plan(tr, 1920, 1080, 1080, 1920, layout="crop", layout_cfg=FOLLOW, clip_start=100.0)
+    assert len(fp.keyframes) == 1
+
+
+def test_follow_pans_softly_and_jumps_on_cuts():
+    walk = [0.3 + 0.4 * min(i / 25, 1) for i in range(50)]           # walks from left to right in 5 s
+    fp = reframe.plan(moving(walk), 1920, 1080, 1080, 1920, layout="crop", layout_cfg=FOLLOW, clip_start=100.0)
+    assert len(fp.keyframes) > 2 and fp.keyframes[0].t >= 0
+    xs = [k.cx for k in fp.keyframes]
+    assert xs == sorted(xs) and xs[-1] > xs[0] + 0.2                   # follows to the right, never back
+    speed = max((b.cx - a.cx) / (b.t - a.t) for a, b in zip(fp.keyframes, fp.keyframes[1:]) if b.t > a.t)
+    assert speed <= 0.35 * (608 / 1920) + 1e-6                          # limited pan speed
+    cut = moving([0.25] * 20 + [0.75] * 20)
+    fp = reframe.plan(cut, 1920, 1080, 1080, 1920, layout="crop", layout_cfg=FOLLOW, clip_start=100.0)
+    before = [k for k in fp.keyframes if k.t < 3.9]
+    after = [k for k in fp.keyframes if k.t >= 4.0]
+    assert before[-1].cx < 0.35 and after[0].cx > 0.65                 # no slow pan across the cut
+
+
+def test_crop_expression_matches_keyframes():
+    walk = [0.3 + 0.4 * min(i / 25, 1) for i in range(50)]
+    fp = reframe.plan(moving(walk), 1920, 1080, 1080, 1920, layout="crop", layout_cfg=FOLLOW, clip_start=100.0)
+    expr = reframe.crop_x_expr(fp, 1920, 1080)
+    for k in fp.keyframes:
+        assert abs(eval_expr(expr, k.t) - reframe.crop_xy(fp, 1920, 1080, k)[0]) <= 1
+    assert all(0 <= eval_expr(expr, t / 10) <= 1920 - 608 for t in range(0, 120))
+    f = render.layout_filter(fp, expr, 0, {})
+    assert f.startswith("crop=608:1080:'if(") and "scale=1080:1920" in f
+
+
+CAM = tracks_with([[Face(x=0.84, y=0.72, w=0.08, h=0.14, score=0.9, track_id=0)]] * 10)   # webcam bottom right
+
+
+def test_split_two_speakers():
+    fp = reframe.plan(TWO, 1920, 1080, 1080, 1920, layout="auto", layout_cfg=CFG)
+    assert fp.layout == "split" and len(fp.panels) == 2 and fp.caption_center_y == 0.5
+    top, bottom = fp.panels
+    assert top.out_h + bottom.out_h == 1920
+    assert top.x + top.w / 2 < bottom.x + bottom.w / 2          # left person on top
+    for p in fp.panels:
+        assert 0 <= p.x and p.x + p.w <= 1920 and 0 <= p.y and p.y + p.h <= 1080
+        assert abs(p.w / p.h - 1080 / p.out_h) < 0.01            # no stretching
+    f = render.layout_filter(fp, 0, 0, {})
+    assert f.startswith("split=2[pin0][pin1];") and f.endswith("vstack=inputs=2,setsar=1")
+
+
+def test_facecam_layout():
+    assert reframe.choose_layout("auto", CAM, 1920, 1080, 1080, 1920, CFG) == "facecam"
+    fp = reframe.plan(CAM, 1920, 1080, 1080, 1920, layout="auto", layout_cfg=CFG)
+    cam, game = fp.panels
+    assert cam.out_h == 768 and game.out_h == 1152
+    assert cam.x <= 0.84 * 1920 and cam.x + cam.w >= 0.92 * 1920   # the webcam face is inside the top panel
+    assert abs(game.w / game.h - 1080 / 1152) < 0.01
+    # a big face in the middle is a person, not a webcam
+    assert reframe.facecam_box(ONE, reframe.DEFAULTS) is None
+
+
+def test_split_falls_back_when_not_possible():
+    fp = reframe.plan(ONE, 1920, 1080, 1080, 1920, layout="split", layout_cfg=CFG)
+    assert fp.layout == "face_center" and not fp.panels
+    wide = reframe.plan(TWO, 1920, 1080, 1920, 1080, layout="auto", layout_cfg=CFG)
+    assert wide.layout != "split"                                 # stacking only for tall formats

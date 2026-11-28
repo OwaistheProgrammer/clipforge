@@ -124,7 +124,7 @@ foreign_min_frames_ratio = 0.5 # ... and must be seen in at least this share of 
 
 [output]
 formats = ["9x16"]             # one or more names from config/formats.toml
-layout = "auto"                # auto | crop | blur | black
+layout = "auto"                # auto | crop | blur | black | split | facecam
 style = "default"              # styles/<name>.json
 captions = true                # burn word-by-word captions into the clip (false: clean video, .srt file still written)
 
@@ -136,6 +136,20 @@ auto_face_share = 0.5          # auto: crop when the main face is visible in at 
 auto_second_face = 0.5         # ... and no second face is at least this big (share of the main face's weight)
 auto_same_aspect = 0.2         # auto: crop when source and output aspect ratios are this close (log ratio)
 caption_in_video = 0.8         # blur/black: captions sit at this height inside the sharp video (0 top, 1 bottom)
+split_min_share = 0.5          # auto split: both people visible in at least this share of frames ...
+split_min_distance = 0.2       # ... and at least this far apart (share of the source width)
+split_zoom_h = 0.8             # split: each panel shows at most this share of the source height
+facecam_max_area = 0.02        # facecam: the face is at most this big (share of the frame area) ...
+facecam_max_move = 0.03        # ... hardly moves (std of its centre) ...
+facecam_min_share = 0.6        # ... and is visible in at least this share of frames
+facecam_share = 0.4            # facecam: the webcam panel takes this share of the output height
+facecam_pad = 3.0              # facecam: the webcam panel shows this many face heights
+follow = true                  # crop: follow the face over time (false: one fixed position per clip)
+follow_deadzone = 0.15         # the face may move this share of the crop width before the crop follows
+follow_smooth_s = 0.6          # smoothing of the face position (seconds)
+follow_max_speed = 0.35        # fastest pan in crop widths per second
+follow_jump = 0.25             # a face jump larger than this share of the source width = camera cut, crop jumps too
+follow_tolerance = 0.002       # keyframe simplification (share of the source width)
 
 [render]
 loudnorm = "I=-14:TP=-1.5:LRA=11"

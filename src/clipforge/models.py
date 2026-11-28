@@ -284,10 +284,20 @@ class Keyframe(BaseModel):
     zoom: float = 1.0
 
 
+class Panel(BaseModel):
+    """One stacked part of a split layout: a source region (pixels) shown full width, out_h pixels high."""
+    x: int
+    y: int
+    w: int
+    h: int
+    out_h: int
+
+
 class FormatPlan(BaseModel):
     # face_center/center: the region fills the output (crop)
     # blur/black: the region is fitted inside the output on a blurred copy / black bars
-    layout: Literal["face_center", "center", "blur", "black"]
+    # split: two speakers stacked (top/bottom), facecam: webcam on top, gameplay below (see panels)
+    layout: Literal["face_center", "center", "blur", "black", "split", "facecam"]
     out_w: int
     out_h: int
     crop_w: int   # shown source region in source pixels
@@ -296,6 +306,7 @@ class FormatPlan(BaseModel):
     burned_subs_action: str = "none"   # what was done with burned-in subtitles
     caption_center_y: float | None = None  # output y (0-1) for our captions, None = style default
     add_captions: bool = True
+    panels: list[Panel] = []                 # split/facecam only, top to bottom
 
 
 class Reframe(BaseModel):

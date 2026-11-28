@@ -10,9 +10,9 @@ from pathlib import Path
 
 from .. import tools
 from ..models import BurnedSubs, FormatPlan, PlannedClip, ProbeInfo, Reframe, SourceInfo
-from .reframe import crop_xy, fitted_box
+from .reframe import crop_x_expr, crop_xy, fitted_box
 
-VERSION = "3"
+VERSION = "4"
 
 
 def band_px(bs: BurnedSubs, src_w: int, src_h: int) -> tuple[int, int, int, int]:
@@ -38,10 +38,18 @@ def hide_filter(action: str, band: tuple[int, int, int, int] | None, blur: int) 
             f"[a][bl]overlay={bx}:{by},")
 
 
-def layout_filter(fp: FormatPlan, x: int, y: int, layout_cfg: dict) -> str:
-    """Filter from the (already cleaned) source to the output picture, without captions."""
+def layout_filter(fp: FormatPlan, x: int | str, y: int, layout_cfg: dict) -> str:
+    """Filter from the (already cleaned) source to the output picture, without captions.
+    x may be an expression over t (moving crop)."""
     W, H = fp.out_w, fp.out_h
-    crop = f"crop={fp.crop_w}:{fp.crop_h}:{x}:{y}"
+    if fp.panels:   # split / facecam: panels stacked from top to bottom
+        n = len(fp.panels)
+        ins = "".join(f"[pin{i}]" for i in range(n))
+        outs = "".join(f"[pout{i}]" for i in range(n))
+        parts = [f"[pin{i}]crop={p.w}:{p.h}:{p.x}:{p.y},scale={W}:{p.out_h}:flags=lanczos,setsar=1[pout{i}]"
+                 for i, p in enumerate(fp.panels)]
+        return f"split={n}{ins};" + ";".join(parts) + f";{outs}vstack=inputs={n},setsar=1"
+    crop = f"crop={fp.crop_w}:{fp.crop_h}:{x}:{y}" if isinstance(x, int) else f"crop={fp.crop_w}:{fp.crop_h}:'{x}':{y}"
     if fp.layout in ("face_center", "center"):
         return f"{crop},scale={W}:{H}:flags=lanczos,setsar=1"
     bx, by, bw, bh = fitted_box(fp.crop_w, fp.crop_h, W, H)
@@ -88,6 +96,8 @@ def run(job, clip: PlannedClip, settings, fonts_dir: Path | None, fmt: str) -> d
     fp = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats[fmt]
     bs = job.load_model(f"clips/{clip.clip_id}/burned_subs.json", BurnedSubs)
     x, y = crop_xy(fp, probe.width, probe.height)
+    if len(fp.keyframes) > 1:
+        x = crop_x_expr(fp, probe.width, probe.height)
     band = band_px(bs, probe.width, probe.height) if bs.detected else None
     pre = hide_filter(fp.burned_subs_action, band, settings.pipeline["burned_subs"]["blur"])
     folder = job.path(f"clips/{clip.clip_id}")

@@ -92,8 +92,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--min-score", type=int, default=None, help="render moments with at least this score (0-100)")
     r.add_argument("--format", default=None,
                    help="output sizes, comma separated: 9x16,4x5,1x1,3x4,2x3,16x9,21x9 (default from config)")
-    r.add_argument("--layout", choices=["auto", "crop", "blur", "black"], default=None,
-                   help="crop: fill and follow the face; blur: whole video on a blurred copy; black: black bars")
+    r.add_argument("--layout", choices=["auto", "crop", "blur", "black", "split", "facecam"], default=None,
+                   help="crop: fill and follow the face; blur: whole video on a blurred copy; black: black bars; "
+                        "split: two speakers stacked; facecam: webcam on top, game below")
     r.add_argument("--zoom", type=float, default=None, help="blur/black: zoom in from the sides, e.g. 1.3")
     r.add_argument("--burned-subs", choices=["keep", "crop", "cover", "delogo", "ignore"], default=None,
                    help="what to do when the video already has subtitles in the picture (default from config)")
