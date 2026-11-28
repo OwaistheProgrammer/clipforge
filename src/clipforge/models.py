@@ -109,6 +109,29 @@ class LlmSelection(BaseModel):
     candidates: list[LlmCandidate]
 
 
+class LlmTitle(BaseModel):
+    """Title and reason the LLM writes for a moment that signals added (titles stage)."""
+    id: int = Field(ge=0)
+    title: str = Field(min_length=1, max_length=120)
+    reason: str = Field(min_length=1, max_length=600)
+
+
+class LlmTitles(BaseModel):
+    titles: list[LlmTitle]
+
+
+class MomentTitle(BaseModel):
+    start: float
+    end: float
+    title: str
+    reason: str
+
+
+class MomentTitles(BaseModel):
+    schema_version: int = SCHEMA_VERSION
+    items: list[MomentTitle] = []
+
+
 class Candidate(LlmCandidate):
     id: str
     start: float   # computed by code from segment ids

@@ -8,7 +8,8 @@ from pathlib import Path
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
 from .models import Plan, ProbeInfo, SourceInfo, SourceRef
-from .stages import audio, boundaries, captions, export, ingest, probe, render, reframe, select, signals, subs, track
+from .stages import (audio, boundaries, captions, export, ingest, probe, render, reframe, select, signals, subs,
+                     titles, track)
 from .stages import transcribe as transcribe_stage
 
 
@@ -74,6 +75,14 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                          sig=json_key(job.path("signals.json")), sig_cfg=p["signals"],
                          cfg=p["boundaries"], clips=p["clips"]),
           lambda: boundaries.run(job, p))
+    title_prompt = p["select"].get("title_prompt", "title_v1")
+    stage("titles", titles.VERSION,
+          make_cache_key("titles", titles.VERSION, boundaries=boundaries.VERSION,
+                         cands=json_key(job.path("candidates.json")), sig=json_key(job.path("signals.json")),
+                         sig_cfg=p["signals"], clips=p["clips"], prompt=select.prompt_hash(title_prompt),
+                         llm=prof["llm"], lang=p["select"]["reason_language"], mocked=llm_fn is not None),
+          lambda: titles.run(job, settings, llm_fn, log))
+    titles.apply(job)
 
     if stop_after == "boundaries" or not job.load_model("probe.json", ProbeInfo).has_video:
         log(f"Auswahl fertig in {time.perf_counter() - t_start:.0f}s (ohne Rendern) -> {job.path('plan.json')}")

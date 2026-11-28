@@ -25,6 +25,7 @@ language_windows = 5           # auto: listen to this many 30 s spots over the v
 prompt = "select_v3"           # prompts/<name>.md (v3: title + heatmap marks, eval 2026-11-28 in BENCHMARKS.md 5c)
 block_s = 8.0                 # >0: LLM sees blocks of about this many seconds (use with select_v2), 0: every sentence
 reason_language = "German"     # language of the "reason" field (title stays in the spoken language)
+title_prompt = "title_v1"      # prompts/<name>.md: titles for moments that signals added (one short LLM call)
 max_transcript_tokens = 20000  # longer transcripts are split into windows
 chars_per_token = 2.2           # measured 2026-11-27: 23.9k chars = 10.8k tokens (ids and times are token-heavy)
 timeout_s = 1200

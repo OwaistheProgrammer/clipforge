@@ -121,14 +121,14 @@ def ollama_preflight(url: str, model: str) -> None:
         raise LlmUnavailable(f"Ollama model '{model}' not installed. Run: ollama pull {model}")
 
 
-def ollama_fn(url: str, llm: dict, timeout_s: float) -> LlmFn:
+def ollama_fn(url: str, llm: dict, timeout_s: float, schema: type = LlmSelection) -> LlmFn:
     def call(prompt: str) -> str:
         body = {
             "model": llm["model"],
             "messages": [{"role": "user", "content": prompt}],
             "stream": False,
             "think": False,
-            "format": LlmSelection.model_json_schema(),
+            "format": schema.model_json_schema(),
             "keep_alive": 0,  # unload right after: RAM is the bottleneck
             "options": {"num_ctx": llm.get("num_ctx", 32768), "temperature": llm.get("temperature", 0.2)},
         }
