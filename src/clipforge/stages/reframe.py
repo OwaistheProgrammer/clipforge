@@ -20,7 +20,7 @@ import statistics
 
 from ..models import BurnedSubs, FormatPlan, Keyframe, Panel, ProbeInfo, Reframe, Tracks
 
-VERSION = "4"
+VERSION = "5"
 ACTIONS = ("keep", "crop", "cover", "delogo", "ignore")
 LAYOUTS = ("auto", "crop", "blur", "black", "split", "facecam")
 # fallbacks when config/pipeline.toml [layout] lacks a key (the config values win)
@@ -118,40 +118,66 @@ def _seen(tracks: Tracks, tid: int) -> float:
     return sum(1 for s in tracks.samples if any(f.track_id == tid for f in s.faces)) / len(tracks.samples)
 
 
-def two_speakers(tracks: Tracks, cfg: dict) -> tuple[int, int] | None:
-    """Two people side by side, both on screen most of the time: (left track, right track)."""
-    weights = sorted(_track_weights(tracks).items(), key=lambda kv: kv[1], reverse=True)
-    if len(weights) < 2 or weights[0][1] <= 0 or weights[1][1] / weights[0][1] < cfg["auto_second_face"]:
+def spots(tracks: Tracks, rx: float, ry: float, max_area: float | None = None) -> list[dict]:
+    """Places in the picture where faces sit, merging tracks at the same place (the tracker often splits one
+    person into several tracks, and a cut swaps the person at the same place). Each spot: centre cx, cy,
+    median size w, h, its faces and share = part of the frames with a face there. Biggest share first."""
+    groups: list[dict] = []
+    weights = _track_weights(tracks)
+    for tid in sorted(weights, key=weights.get, reverse=True):
+        faces = [f for f in _faces_of(tracks, tid) if max_area is None or f.w * f.h <= max_area]
+        if not faces:
+            continue
+        cx = statistics.median(f.x + f.w / 2 for f in faces)
+        cy = statistics.median(f.y + f.h / 2 for f in faces)
+        for g in groups:
+            if abs(g["cx0"] - cx) <= rx and abs(g["cy0"] - cy) <= ry:
+                g["ids"].add(tid)
+                g["faces"] += faces
+                break
+        else:
+            groups.append({"cx0": cx, "cy0": cy, "ids": {tid}, "faces": list(faces)})
+    n = len(tracks.samples) or 1
+    out = []
+    for g in groups:
+        fs = g["faces"]
+        seen = sum(1 for s in tracks.samples
+                   if any(f.track_id in g["ids"] and (max_area is None or f.w * f.h <= max_area) for f in s.faces))
+        out.append({"cx": statistics.median(f.x + f.w / 2 for f in fs), "cy": statistics.median(f.y + f.h / 2 for f in fs),
+                    "w": statistics.median(f.w for f in fs), "h": statistics.median(f.h for f in fs),
+                    "faces": fs, "share": seen / n})
+    return sorted(out, key=lambda s: s["share"], reverse=True)
+
+
+def two_speakers(tracks: Tracks, cfg: dict) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    """Exactly two places side by side with a face most of the time: centres (left, right), else None.
+    Three or more such places: None (decision 2026-11-28: split at most two people)."""
+    found = [s for s in spots(tracks, cfg["split_min_distance"] / 2, 0.25) if s["share"] >= cfg["split_min_share"]]
+    if len(found) != 2 or abs(found[0]["cx"] - found[1]["cx"]) < cfg["split_min_distance"]:
         return None
-    a, b = weights[0][0], weights[1][0]
-    if min(_seen(tracks, a), _seen(tracks, b)) < cfg["split_min_share"]:
-        return None
-    xa = statistics.median(f.x + f.w / 2 for f in _faces_of(tracks, a))
-    xb = statistics.median(f.x + f.w / 2 for f in _faces_of(tracks, b))
-    if abs(xa - xb) < cfg["split_min_distance"]:
-        return None
-    return (a, b) if xa < xb else (b, a)
+    left, right = sorted(found, key=lambda s: s["cx"])
+    return (left["cx"], left["cy"]), (right["cx"], right["cy"])
 
 
 def facecam_box(tracks: Tracks, cfg: dict) -> tuple[float, float, float, float] | None:
     """A small face that does not move and sits near an edge (webcam over gameplay): median box (x, y, w, h)."""
-    dom = tracks.dominant_track_id
-    if dom is None or _seen(tracks, dom) < cfg["facecam_min_share"]:
+    found = spots(tracks, 0.05, 0.05, max_area=cfg["facecam_max_area"])
+    if not found or found[0]["share"] < cfg["facecam_min_share"]:
         return None
-    faces = _faces_of(tracks, dom)
-    if len(faces) < 3:
+    s = found[0]
+    if len(s["faces"]) < 3:
         return None
-    w, h = statistics.median(f.w for f in faces), statistics.median(f.h for f in faces)
-    cx = [f.x + f.w / 2 for f in faces]
-    cy = [f.y + f.h / 2 for f in faces]
-    if w * h > cfg["facecam_max_area"]:
-        return None
+    cx = [f.x + f.w / 2 for f in s["faces"]]
+    cy = [f.y + f.h / 2 for f in s["faces"]]
     if statistics.pstdev(cx) > cfg["facecam_max_move"] or statistics.pstdev(cy) > cfg["facecam_max_move"]:
         return None
-    mx, my = statistics.median(cx), statistics.median(cy)
-    if 0.3 < mx < 0.7 and 0.3 < my < 0.7:
+    if 0.3 < s["cx"] < 0.7 and 0.3 < s["cy"] < 0.7:
         return None   # in the middle: a person, not a webcam overlay
-    return mx - w / 2, my - h / 2, w, h
+    others = [o for o in spots(tracks, 0.1, 0.25)
+              if o["share"] >= cfg["split_min_share"] and (abs(o["cx"] - s["cx"]) > 0.1 or abs(o["cy"] - s["cy"]) > 0.25)]
+    if others:
+        return None   # another face is on screen most of the time: people talking, not a webcam over a game
+    return s["cx"] - s["w"] / 2, s["cy"] - s["h"] / 2, s["w"], s["h"]
 
 
 def choose_layout(requested: str, tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int, cfg: dict) -> str:
@@ -279,8 +305,7 @@ def split_panels(mode: str, tracks: Tracks, src_w: int, src_h: int, out_w: int, 
             return []
         top_h = out_h // 4 * 2
         out_hs = [top_h, out_h - top_h]
-        centres = [(statistics.median(f.x + f.w / 2 for f in _faces_of(tracks, tid)),
-                    statistics.median(f.y + f.h / 2 for f in _faces_of(tracks, tid))) for tid in pair]
+        centres = list(pair)
         dist = abs(centres[0][0] - centres[1][0]) * src_w
         panels = []
         for (cx, cy), ph in zip(centres, out_hs):

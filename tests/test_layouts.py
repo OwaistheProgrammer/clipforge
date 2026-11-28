@@ -215,3 +215,25 @@ def test_moving_crop_renders_with_ffmpeg(tmp_path):
     info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-of", "json", str(out)],
                                      capture_output=True, check=True).stdout)["streams"][0]
     assert (info["width"], info["height"]) == (270, 480)
+
+
+def F(x, y, w, h, tid):
+    return Face(x=x, y=y, w=w, h=h, score=0.9, track_id=tid)
+
+
+def test_facecam_split_into_two_tracks_is_one_webcam():
+    # measured 2026-11-28: the tracker lost the webcam face once, so 59 % + 41 % in two tracks
+    cam = tracks_with([[F(0.06, 0.82, 0.06, 0.08, 0 if i < 6 else 1)] for i in range(10)])
+    assert reframe.facecam_box(cam, {**reframe.DEFAULTS}) is not None
+
+
+def test_split_with_cuts_on_one_side():
+    # right: the same person all the time; left: a different person after every cut (many short tracks)
+    rows = [[F(0.2, 0.25, 0.1, 0.18, 10 + i // 3), F(0.72, 0.25, 0.09, 0.17, 1)] for i in range(12)]
+    pair = reframe.two_speakers(tracks_with(rows, dominant=1), reframe.DEFAULTS)
+    assert pair and pair[0][0] < 0.5 < pair[1][0]
+
+
+def test_three_people_are_not_split():
+    rows = [[F(0.1, 0.25, 0.1, 0.18, 0), F(0.45, 0.25, 0.1, 0.18, 1), F(0.8, 0.25, 0.1, 0.18, 2)]] * 10
+    assert reframe.two_speakers(tracks_with(rows), reframe.DEFAULTS) is None
