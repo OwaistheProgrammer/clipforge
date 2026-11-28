@@ -1,0 +1,51 @@
+{
+  "name": "pop",
+  "description": "Big punchy words, two per line, the current word grows and turns green",
+  "font": "Anton",
+  "font_file": "Anton-Regular.ttf",
+  "fallback_font": "Arial Black",
+  "font_size": 128,
+  "primary": "#FFFFFF",
+  "highlight": "#39FF14",
+  "outline_color": "#000000",
+  "outline": 8,
+  "shadow": 4,
+  "uppercase": true,
+  "words_per_line": 2,
+  "max_line_chars": 12,
+  "break_gap_s": 0.6,
+  "alignment": 2,
+  "position_y": 0.68,
+  "margin_h": 80,
+  "part_label": {
+    "font_size": 84,
+    "position_y": 0.06,
+    "color": "#FFFFFF",
+    "outline": 5,
+    "box": "#000000",
+    "box_alpha": 80,
+    "box_pad": 16,
+    "spacing": 2
+  },
+  "keywords": {
+    "color": "#FFE135",
+    "max_share": 0.12,
+    "min_len": 8,
+    "title_min_len": 4
+  },
+  "hook": {
+    "font_size": 76,
+    "position_y": 0.12,
+    "color": "#FFFFFF",
+    "box": "#000000",
+    "box_alpha": 64,
+    "box_pad": 18,
+    "line_chars": 22,
+    "max_chars": 60,
+    "duration_s": 3.0,
+    "fade_in_ms": 150,
+    "fade_out_ms": 250,
+    "spacing": 1
+  },
+  "pop_scale": 1.18
+}

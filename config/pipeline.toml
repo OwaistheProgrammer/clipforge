@@ -127,7 +127,8 @@ foreign_min_frames_ratio = 0.5 # ... and must be seen in at least this share of 
 [output]
 formats = ["9x16"]             # one or more names from config/formats.toml
 layout = "auto"                # auto | crop | blur | black | split | facecam
-style = "default"              # styles/<name>.json
+style = "default"              # styles/<name>.json: default | clean | pop | minimal (CLI: --style)
+hook = true                    # show the clip title at the top for the first seconds (CLI: --hook on|off)
 captions = true                # burn word-by-word captions into the clip (false: clean video, .srt file still written)
 
 [layout]

@@ -9,7 +9,7 @@ import shutil
 import sys
 import time
 
-from .config import load_settings
+from .config import STYLES_DIR, load_settings
 
 
 def _cmd_run(args) -> int:
@@ -23,6 +23,10 @@ def _cmd_run(args) -> int:
         settings.pipeline["clips"]["render_min_score"] = args.min_score
     if args.captions is not None:
         settings.pipeline["output"]["captions"] = args.captions == "on"
+    if args.style:
+        settings.pipeline["output"]["style"] = args.style
+    if args.hook is not None:
+        settings.pipeline["output"]["hook"] = args.hook == "on"
     if args.series is not None:
         settings.pipeline["series"]["enabled"] = args.series == "on"
     if args.variant:
@@ -90,6 +94,10 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("source", help="video file path or URL")
     r.add_argument("--profile", choices=["fast", "balanced", "quality"], default=None)
     r.add_argument("--clips", type=int, default=None, help="at most this many finished clips (default from config)")
+    r.add_argument("--style", choices=sorted(x.stem for x in STYLES_DIR.glob("*.json")), default=None,
+                   help="caption style from styles/ (default from config/pipeline.toml)")
+    r.add_argument("--hook", choices=["on", "off"], default=None,
+                   help="show the clip title at the top for the first seconds")
     r.add_argument("--series", choices=["on", "off"], default=None,
                    help="also find longer stories and cut them into parts (Part 1/3 ...)")
     r.add_argument("--captions", choices=["on", "off"], default=None,
