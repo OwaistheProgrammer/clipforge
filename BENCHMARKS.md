@@ -35,6 +35,17 @@ Befunde:
 - **Achtung:** OpenVINO hat einen leisen Satz mit 27 Wörtern ausgelassen, den faster-whisper (mit VAD) erkannt hat. Die übrigen Abweichungen sind meist Schreibvarianten (gonna/going to, Slang).
 - faster-whisper braucht Audio als Array (der Dateipfad-Weg scheitert an PyAV). Die Pipeline liefert ohnehin eine 16-kHz-WAV.
 
+### 2b. Mundart und Hochdeutsch (2026-11-28, `eval/dialect.py score`, 4 Stücke à 30 s)
+Wortfehlerrate (WER, tiefer ist besser) gegen Texte, die der Nutzer geprüft hat. Achtung: Die Texte sind Whispers eigene Ausgabe im ganzen Video, vom Nutzer nur durchgesehen, noch nicht Wort für Wort korrigiert. Die Zahlen messen also vor allem, wie stabil das Modell ist.
+
+| Modell | Mittel | Hochdeutsch (2) | Schweizerdeutsch (2) |
+|---|---|---|---|
+| OpenVINO large-v3-turbo, GPU (balanced) | **0.19** | 0.12 | 0.27 |
+| faster-whisper large-v3-turbo, CPU (quality) | 0.21 | 0.17 | 0.26 |
+| OpenVINO small, GPU (fast) | 0.37 | 0.35 | 0.41 |
+
+Befunde: Mundart hat etwa doppelt so viele Fehler wie Hochdeutsch. Das Profil `quality` ist nicht besser als `balanced`, nur langsamer. `small` (Profil `fast`) macht fast doppelt so viele Fehler.
+
 ## 3. Gesichtserkennung (300 Bilder, 720p, 5 Bilder/s)
 | Engine | Gerät | ms/Bild | Bilder mit Gesicht |
 |---|---|---|---|

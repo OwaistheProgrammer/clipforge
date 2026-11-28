@@ -1,9 +1,9 @@
 # Alain Frei - Dirty Talk auf Schweizerdeutsch | Die besten Comedians Deutschlands
 # file: data/dialect/QuAXRET24q4_117.mp3  (start 117.1 s in the video)
 # Listen and correct the text below to what is really said, in standard German.
-# Then change 'status: todo' to 'status: checked'. Lines starting with # are ignored.
+# Then change 'status: checked' to 'status: checked'. Lines starting with # are ignored.
 source: C:\Users\jasda\Desktop\clipping\data\golden\QuAXRET24q4.m4a
 start: 117.1
-status: todo
+status: checked
 
 Das mag ich ja nicht. Guck! Ich wurde schon ein paar Jahre hier bei euch und ich lerne immer neue Sachen. Ihr habt viele Sachen, die nennt ihr anders als wir oder wir kennen die gar nicht. Ich lerne viele Sachen. Oft bin ich auch bisschen schockiert. Ich war letzten Sommer mit dem deutschen Kumpel im Freibad. Das war ein super heißer Sommer. Die Sonne knallt runter, wir liegen da Schweißgebar drum. Und auf einmal guckt er mich an. Und der guckt mich wirklich ein bisschen zu lange an. Und er war so, hey Alain,

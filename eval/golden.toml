@@ -65,12 +65,12 @@ lang = "de"
 [[video]]
 id = "T492BPuRd-M"
 kind = "street_interview"
-lang = "gsw"
+lang = "gsw"           # user listened 2026-11-28: Swiss German
 
 [[video]]
 id = "uGyYCWpjO4o"
 kind = "talk"
-lang = "gsw"
+lang = "gsw"           # user listened 2026-11-28: Swiss German
 
 # added 2026-11-27 by eval/find_candidates.py (audio only is enough for select-only evaluation)
 
@@ -239,13 +239,13 @@ audio_only = true
 [[video]]
 id = "QuAXRET24q4"
 kind = "comedy"
-lang = "gsw"
+lang = "de"            # user listened 2026-11-28: standard German, not Swiss
 audio_only = true
 
 [[video]]
 id = "mHP2J_7n4WA"
 kind = "comedy"
-lang = "gsw"
+lang = "de"            # user listened 2026-11-28: standard German, not Swiss
 audio_only = true
 
 [[video]]

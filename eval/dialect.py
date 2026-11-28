@@ -1,4 +1,5 @@
-"""Swiss German (Mundart) test: how well does Whisper understand dialect?
+"""Swiss German (Mundart) test: how well does Whisper understand dialect? Standard German
+snippets (lang "de") can be added the same way as a baseline; score groups by language.
 
   uv run python eval/dialect.py prepare   # cut 30 s per gsw golden video, write text files to correct
   uv run python eval/dialect.py score     # word error rate of each Whisper model against the corrected texts
@@ -133,9 +134,13 @@ def score(models: list[str]) -> None:
             e = wer(ref, norm_tokens(join_words([h.strip() for h in hyp])))
             table.setdefault(m, []).append(e)
             print(f"  {name:22} {m:45} WER {e:.2f}", flush=True)
+    g = tomllib.loads((ROOT / "eval" / "golden.toml").read_text(encoding="utf-8"))
+    lang_of = {v["id"]: v["lang"] for v in g["video"]}
+    langs = [lang_of.get(name.rsplit("_", 1)[0], "?") for name in refs]
     print("\nmean word error rate (lower is better):")
     for m, errs in sorted(table.items(), key=lambda kv: np.mean(kv[1])):
-        print(f"  {m:45} {np.mean(errs):.2f}  ({len(errs)} snippets)")
+        by = {lg: np.mean([e for e, x in zip(errs, langs) if x == lg]) for lg in sorted(set(langs))}
+        print(f"  {m:45} {np.mean(errs):.2f}  ({len(errs)} snippets)  " + "  ".join(f"{k} {v:.2f}" for k, v in by.items()))
 
 
 def main() -> None:

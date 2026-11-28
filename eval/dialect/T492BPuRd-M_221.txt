@@ -1,9 +1,9 @@
 # Speaking Swiss German in Zürich | Easy German 335
 # file: data/dialect/T492BPuRd-M_221.mp3  (start 221.4 s in the video)
 # Listen and correct the text below to what is really said, in standard German.
-# Then change 'status: todo' to 'status: checked'. Lines starting with # are ignored.
+# Then change 'status: checked' to 'status: checked'. Lines starting with # are ignored.
 source: C:\Users\jasda\Desktop\clipping\data\golden\T492BPuRd-M.mp4
 start: 221.4
-status: todo
+status: checked
 
 Gar nichts. Und du? Was hast du gehabt? Kaffee und Wasser. Okay. Ist das immer das, was du zum Morgen hast? Ja, am Morgen mag ich nicht essen. Also, bleibt es mit dem Kaffee. Am Wochenende ist das auch so? Ähm, ja, als erstes, wo ich Eis. Also, Eis. Ich würde gesagt, auf den 12. gibt es mal etwas Rechte für dich. Aber vorher eigentlich nur Getränke. Okay. Und du issst nie zum Morgen? Ja, kommt drauf an. Aber ich arbeite etwas unregelmässig. Da gibt es einfach so, wenn ich esse, kann ich essen. Und sonst nicht. Äh, gar nichts, ehrlich
