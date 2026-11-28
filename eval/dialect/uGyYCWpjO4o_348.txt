@@ -1,0 +1,9 @@
+# Schweizerdeutsch: So beeinflusst uns Sprache | Philosophie | Bleisch & Bossart | SRF Kultur
+# file: data/dialect/uGyYCWpjO4o_348.mp3  (start 348.82 s in the video)
+# Listen and correct the text below to what is really said, in standard German.
+# Then change 'status: todo' to 'status: checked'. Lines starting with # are ignored.
+source: C:\Users\jasda\Desktop\clipping\data\golden\uGyYCWpjO4o.mp4
+start: 348.82
+status: todo
+
+Und dann ist es wieder mehr verschwunden. In letzter Zeit ist es auch wieder am Kommen. Ich kann das wirklich zeigen. Linguisten untersuchen das, dass Schweizerdeutsch auf dem Vormarsch ist. Das ist interessant. Obwohl man immer das Gefühl hat, alles wird Englisch, mehr Hochdeutsch und so stimmt nicht. Die Rückkehr vom Lokalen auch. Ja, also auch in den Fernseh- und Radiosendungen. Wir zwei auch. Wir reden hier auch Schweizerdeutsch. Weisst du, was spannend ist? Es gibt zum Beispiel in Dänemark das Wort Hygie. Hygie heisst das auch schon. Hygie. Ich weiss nicht, wie man sagt. Also die Wörter, die man findet, die haben die für sich. Und das drückt irgendwie etwas von der

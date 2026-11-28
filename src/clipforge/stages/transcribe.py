@@ -17,11 +17,12 @@ import numpy as np
 
 from ..config import MODELS_DIR
 from ..models import Segment, Transcript, Word
+from ..text import SENT_END as _SENT_END
+from ..text import join_words
 from .audio import load_wav_16k
 
-VERSION = "1"
+VERSION = "2"
 SR = 16000
-_SENT_END = (".", "!", "?", "…", "。", "！", "？")
 
 
 # --- sentence/pause units ---------------------------------------------------
@@ -40,7 +41,7 @@ def build_units(words: list[Word], split_gap_s: float, max_unit_s: float) -> lis
             cur = []
     if cur:
         units.append(cur)
-    return [Segment(id=i, start=u[0].start, end=u[-1].end, text=" ".join(x.w for x in u), words=u)
+    return [Segment(id=i, start=u[0].start, end=u[-1].end, text=join_words([x.w for x in u]), words=u)
             for i, u in enumerate(units)]
 
 
@@ -76,6 +77,60 @@ def quiet_cuts(audio: np.ndarray, chunk_s: float, search_s: float) -> list[int]:
     return cuts
 
 
+def language_windows(audio: np.ndarray, n: int, win_s: float = 30.0) -> list[tuple[int, int]]:
+    """n windows of win_s seconds spread over the audio (10%..90%), each moved to the loudest
+    spot within its part so music-free speech is more likely than silence."""
+    total = len(audio)
+    w = int(win_s * SR)
+    if total <= w or n <= 1:
+        return [(0, min(total, w))]
+    out = []
+    for k in range(n):
+        lo = int(total * (0.1 + 0.8 * k / n))
+        hi = min(total - w, int(total * (0.1 + 0.8 * (k + 1) / n)))
+        if hi <= lo:
+            lo = hi = max(0, min(lo, total - w))
+        starts = list(range(lo, hi + 1, SR * 5)) or [lo]
+        best = max(starts, key=lambda s: float(np.sqrt(np.mean(audio[s:s + w:16] ** 2))))
+        out.append((best, best + w))
+    return out
+
+
+def vote_language(langs: list[str | None]) -> str | None:
+    """Most frequent language; a tie goes to the one heard first."""
+    seen = [x for x in langs if x]
+    if not seen:
+        return None
+    return max(dict.fromkeys(seen), key=seen.count)
+
+
+def detect_language_openvino(audio: np.ndarray, model: str, device: str, n: int) -> tuple[str | None, list]:
+    worker = Path(__file__).with_name("ov_worker.py")
+    wins = language_windows(audio, n)
+    with tempfile.TemporaryDirectory(prefix="clipforge_lang_") as td:
+        np.save(Path(td) / "audio.npy", audio.astype(np.float32))
+        out = Path(td) / "out.jsonl"
+        args = {"audio": str(Path(td) / "audio.npy"), "model_dir": str(MODELS_DIR / "ov" / model), "device": device,
+                "out": str(out), "chunks": [(i, a, b) for i, (a, b) in enumerate(wins)], "detect_only": True}
+        subprocess.run([sys.executable, str(worker), json.dumps(args)], capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
+        lines = out.read_text(encoding="utf-8").splitlines() if out.exists() else []
+    langs = [json.loads(x).get("language") for x in lines if x.strip() and "done" in json.loads(x)]
+    return vote_language(langs), langs
+
+
+def detect_language_fw(audio: np.ndarray, model: str, compute_type: str, n: int) -> tuple[str | None, list]:
+    from faster_whisper import WhisperModel
+
+    wm = WhisperModel(model, device="cpu", compute_type=compute_type)
+    try:
+        langs = [wm.detect_language(audio[a:b])[0] for a, b in language_windows(audio, n)]
+    finally:
+        del wm
+        gc.collect()
+    return vote_language(langs), langs
+
+
 def read_worker_output(lines: list[str]) -> tuple[dict[int, list], str | None, int | None]:
     """Parse the worker's JSON lines -> (words per finished chunk, language, chunk that was running last)."""
     done: dict[int, list] = {}
@@ -94,7 +149,7 @@ def read_worker_output(lines: list[str]) -> tuple[dict[int, list], str | None, i
 
 
 def transcribe_openvino(audio: np.ndarray, model: str, device: str, chunk_s: float, search_s: float,
-                        log=print) -> tuple[dict[int, list], str | None, list[tuple[int, int, int]]]:
+                        log=print, language: str | None = None) -> tuple[dict[int, list], str | None, list[tuple[int, int, int]]]:
     """Run OpenVINO Whisper in a worker process. Returns (raw words per chunk, language, crashed chunks).
 
     Raises when the worker fails before any chunk starts (e.g. the device does not work)."""
@@ -106,7 +161,6 @@ def transcribe_openvino(audio: np.ndarray, model: str, device: str, chunk_s: flo
     total = len(pending)
     results: dict[int, list] = {}
     crashed: list[tuple[int, int, int]] = []
-    language: str | None = None
     worker = Path(__file__).with_name("ov_worker.py")
     with tempfile.TemporaryDirectory(prefix="clipforge_ov_") as td:
         np.save(Path(td) / "audio.npy", audio.astype(np.float32))
@@ -177,12 +231,33 @@ def run(job, profile: dict, devices: dict, pipeline: dict, log=print) -> dict:
     fw_model = tr_cfg.get("fallback_model", "large-v3-turbo")
     fw_args = dict(compute_type=cfg.get("compute_type", "int8"), beam_size=cfg.get("beam_size", 5),
                    vad_filter=cfg.get("vad_filter", True))
+    forced = str(tr_cfg.get("language", "auto")).strip().lower()
+    n_win = int(tr_cfg.get("language_windows", 5))
+    order = [device] + [d for d in devices["stages"]["transcribe"] if d != device]
+    if forced != "auto":
+        language = forced
+        log(f"          language set to {language}")
+    elif n_win > 1:
+        heard: list = []
+        try:
+            if engine == "openvino":
+                for dev in order:
+                    language, heard = detect_language_openvino(audio, model, dev, n_win)
+                    if language:
+                        break
+            else:
+                language, heard = detect_language_fw(audio, model, fw_args["compute_type"], n_win)
+        except Exception as e:  # noqa: BLE001 - detection is a hint; Whisper detects per chunk otherwise
+            warnings.append(f"language detection failed: {str(e)[:200]}")
+        if language:
+            log(f"          language {language} (heard: {', '.join(x or '?' for x in heard)})")
+            if len(set(x for x in heard if x)) > 1:
+                warnings.append(f"several languages heard ({', '.join(x or '?' for x in heard)}), using {language}")
     if engine == "openvino":
-        order = [device] + [d for d in devices["stages"]["transcribe"] if d != device]
         for dev in order:
             try:
                 results, language, crashed = transcribe_openvino(audio, model, dev, tr_cfg["chunk_minutes"] * 60,
-                                                                 tr_cfg["cut_search_s"], log)
+                                                                 tr_cfg["cut_search_s"], log, language)
             except Exception as e:  # noqa: BLE001 - any engine error means: try the next device
                 warnings.append(f"openvino on {dev} failed: {str(e)[:200]}")
                 continue
@@ -201,7 +276,7 @@ def run(job, profile: dict, devices: dict, pipeline: dict, log=print) -> dict:
             warnings.append(f"falling back to faster-whisper {fw_model} on CPU")
 
     if words is None:
-        fw, language = faster_whisper_raw([audio], model, **fw_args)
+        fw, language = faster_whisper_raw([audio], model, language=language, **fw_args)
         words = _clean_words([tuple(w) for w in fw[0]])
         device = "CPU"
 

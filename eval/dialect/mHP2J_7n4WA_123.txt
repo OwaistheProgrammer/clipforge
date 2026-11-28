@@ -1,0 +1,9 @@
+# Kaya Yanar - Schwyzerdeutsch auf Türkisch | Die besten Comedians Deutschlands
+# file: data/dialect/mHP2J_7n4WA_123.mp3  (start 123.5 s in the video)
+# Listen and correct the text below to what is really said, in standard German.
+# Then change 'status: todo' to 'status: checked'. Lines starting with # are ignored.
+source: C:\Users\jasda\Desktop\clipping\data\golden\mHP2J_7n4WA.m4a
+start: 123.5
+status: todo
+
+So, ba-dee, ba-ho-da-a-dee, ba-ba-dee, ba-ba-dee, ba-ba-da-ha. Und die kann man sich an der Ha-da-ha. Und wir standen vor dem und machen mal Google-Übersetzer. Ich hab keine Ahnung, was da labert. Und nee, das ist süß. Aber meine Frau hat sich Sorgen gemacht. Und sie sagt, es ist ein bisschen zu lange, seine Fantasiesprache, die er spricht. Andere Kinder sind schon viel weiter. Die können ganze Sätze bilden. Also konnte unser Sohn auch, hat noch keiner verstanden. Deswegen sind wir zu einer Lokopädin. Die hat ein paar Tests gemacht, ein paar Fragen gestellt und sagte, machen Sie sich keine

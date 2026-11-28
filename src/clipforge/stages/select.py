@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from ..config import PROMPTS_DIR
 from ..models import Candidate, Candidates, LlmCandidate, LlmSelection, Segment, Signals, SourceInfo, Transcript
+from ..text import join_words
 
 VERSION = "3"
 
@@ -59,7 +60,7 @@ def make_blocks(segs: list[Segment], block_s: float, max_gap_s: float = 2.0) -> 
 
     def flush() -> None:
         bid = len(blocks)
-        blocks.append(Segment(id=bid, start=cur[0].start, end=cur[-1].end, text=" ".join(s.text for s in cur),
+        blocks.append(Segment(id=bid, start=cur[0].start, end=cur[-1].end, text=join_words([s.text for s in cur]),
                               words=[w for s in cur for w in s.words]))
         mapping[bid] = (cur[0].id, cur[-1].id)
 
@@ -264,7 +265,7 @@ def apply_signals(picked: list[Candidate], segs: list[Segment], series: list[flo
         a, b = r
         start, end = segs[a].start, min(segs[b].end, segs[a].start + max_s)
         sig = signal_score(series, start, end)
-        text = " ".join(s.text for s in segs[a:b + 1])
+        text = join_words([s.text for s in segs[a:b + 1]])
         out.append(Candidate(id="", start_seg=segs[a].id, end_seg=segs[b].id, title=text[:77] + ("..." if len(text) > 77 else ""),
                              reason=reason, score=mix(cfg["fill_llm_score"], sig), start=start, end=end,
                              llm_score=None, signal_score=sig))

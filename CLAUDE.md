@@ -34,6 +34,7 @@ uv run pytest                             # tests
 uv run python benchmarks/bench_whisper.py --help   # speed tests (also bench_faces, bench_render, bench_llm)
 uv run python benchmarks/compare_whisper.py --help # transcript quality vs reference
 uv run python eval/evaluate.py            # golden set evaluation
+uv run python eval/dialect.py score       # Swiss German word error rate (after texts in eval/dialect/ are checked)
 ```
 
 ## Ordnerstruktur
@@ -51,7 +52,8 @@ Siehe ARCHITECTURE.md, Kapitel 3. Kurz: `src/clipforge/` (Kern), `prompts/`, `co
 - 2026-11-27: Grosse Messung (44 Videos, BENCHMARKS.md 5c): select_v3 mit Heatmap norm 0.574 (Zufall 0.345); select_v2 nur Text 0.343 (= Zufall); mit Lachen (YAMNet, `[signals] weight_no_heat = 1.2`) 0.391. Mit Heatmap zählt nur die Heatmap (`events_with_heat = false`). 2026-11-28: select_v3 ist Standard (ohne Heatmap 0.393 mit Lachen, gleich wie v2; nur Text 0.376 statt 0.343). Achtung: der Stufen-Cache hat pro Job nur einen Platz, ein neuer Prompt-Lauf überschreibt die alten LLM-Ergebnisse.
 - 2026-11-28: M1 fertig: Lauf direkt mit YouTube-Link (k9LRyn0sMGQ) in 433 s, 3 Clips. Schwäche: von der Heatmap ergänzte Clips haben keinen LLM-Titel (Titel = Anfang des Transkripts).
 - 2026-11-28: Szenenwechsel/Bewegung gemessen (BENCHMARKS.md 5c): zusätzlich zu Lachen kein sicherer Gewinn, nicht eingebaut. 360p-Bilddateien der Ton-Videos in `data/golden/*.motion.mp4` (0.96 GB).
-- Bekannte Schwächen: Text-LLM allein nicht besser als Zufall (Lachen hilft etwas, Heatmap viel); LLM-Auswahl dauert ca. 4 min (RAM fast voll), Gesichter nur YuNet auf CPU per OpenCV (NPU später), Wörter werden mit Leerzeichen verbunden (für Chinesisch/Japanisch falsch), bei `keep` werden breite Original-Untertitel vom 9:16-Ausschnitt seitlich abgeschnitten, echtes KI-Inpainting fehlt (delogo verschmiert nur).
+- 2026-11-28 M3 begonnen: Sprach-Abstimmung über 5 Stellen (`[transcribe] language`, `language_windows`, CLI `--language`), `src/clipforge/text.py` verbindet Wörter (CJK ohne Leerzeichen, Bindestrich-Teile angehängt). Mundart: 4 Stücke in `data/dialect/*.mp3`, Texte zum Korrigieren in `eval/dialect/*.txt` (Hochdeutsch, dann `status: checked`). Whisper ist bei Mundart unsicher: gleiches Stück allein vs. im Video 35 % andere Wörter.
+- Bekannte Schwächen: Text-LLM allein nicht besser als Zufall (Lachen hilft etwas, Heatmap viel); CJK-Untertitel brauchen eine Schrift mit CJK-Zeichen (nicht getestet); LLM-Auswahl dauert ca. 4 min (RAM fast voll), Gesichter nur YuNet auf CPU per OpenCV (NPU später), bei `keep` werden breite Original-Untertitel vom 9:16-Ausschnitt seitlich abgeschnitten, echtes KI-Inpainting fehlt (delogo verschmiert nur).
 - System: Windows 11, Core Ultra 7 355 (8 Kerne), Intel Graphics (Treiber 32.0.101.9175), Intel NPU (32.0.100.4841), 32 GB RAM. Installiert: uv 0.13.10 (Python 3.12.16 im `.venv`), FFmpeg 9.1 (gyan, mit h264_qsv), Deno 2.9.8, yt-dlp 2026.11.23, Ollama 0.40.18 (Modelle `qwen3.6:35b-a3b` für ClipForge und `huihui_ai/qwen3.6-abliterated:35b-a3b` zum Chatten), RapidOCR 1.4.4, LM Studio (gleiches Modell per Hardlink), Intel Driver & Support Assistant.
 - Wichtige Befunde: Whisper auf GPU (OpenVINO) am schnellsten, NPU stürzt mit Wortzeiten ab. LLM nur auf CPU (Ollama). RAM ist der Engpass.
 - Modelle: `models/ov/` (OpenVINO-Whisper), `models/faces/` (YuNet, BlazeFace), faster-whisper im Hugging-Face-Cache. Testvideo in `data/bench/`.

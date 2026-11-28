@@ -18,6 +18,8 @@ max_unit_s = 15                # units longer than this are split at the next wo
 chunk_minutes = 5              # OpenVINO: audio is cut at quiet points into chunks of about this length
 cut_search_s = 15              # search window around the chunk border for the quietest point
 fallback_model = "large-v3-turbo"  # faster-whisper (CPU) model for chunks where OpenVINO crashes
+language = "auto"              # auto, or a fixed code like "de", "en" (CLI: --language)
+language_windows = 5           # auto: listen to this many 30 s spots over the video, the majority wins
 
 [select]
 prompt = "select_v3"           # prompts/<name>.md (v3: title + heatmap marks, eval 2026-11-28 in BENCHMARKS.md 5c)

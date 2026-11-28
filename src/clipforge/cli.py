@@ -31,6 +31,8 @@ def _cmd_run(args) -> int:
         settings.pipeline["layout"]["blur_zoom"] = args.zoom
     if args.burned_subs:
         settings.pipeline["burned_subs"]["action"] = args.burned_subs
+    if args.language:
+        settings.pipeline["transcribe"]["language"] = args.language
     print(f"Profil: {settings.profile_name}")
     job_dir = pipeline.run(args.source, settings, cookies_from_browser=args.cookies_from_browser, force=args.new_job)
     res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
@@ -76,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--zoom", type=float, default=None, help="blur/black: zoom in from the sides, e.g. 1.3")
     r.add_argument("--burned-subs", choices=["keep", "crop", "cover", "delogo", "ignore"], default=None,
                    help="what to do when the video already has subtitles in the picture (default from config)")
+    r.add_argument("--language", default=None, help="spoken language, e.g. de, en (default: auto)")
     r.add_argument("--cookies-from-browser", default=None, help="e.g. chrome, edge, firefox (for own logins)")
     r.add_argument("--new-job", action="store_true", help="start a fresh job instead of reusing the cache")
     r.set_defaults(func=_cmd_run)

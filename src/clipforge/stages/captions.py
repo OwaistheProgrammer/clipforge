@@ -10,8 +10,9 @@ from pathlib import Path
 
 from ..config import FONTS_DIR, STYLES_DIR
 from ..models import Plan, PlannedClip, Reframe, Transcript, Word
+from ..text import SENT_END, join_words, width
 
-VERSION = "3"
+VERSION = "4"
 
 
 def load_style(name: str) -> dict:
@@ -63,13 +64,13 @@ def clip_words(transcript: Transcript, start: float, end: float) -> list[Word]:
 def group_lines(words: list[Word], per_line: int, max_chars: int, gap_s: float) -> list[list[Word]]:
     lines, cur = [], []
     for w in words:
-        too_long = cur and (len(cur) >= per_line or len(" ".join(x.w for x in cur + [w])) > max_chars)
+        too_long = cur and (len(cur) >= per_line or width(join_words([x.w for x in cur + [w]])) > max_chars)
         gap = cur and w.start - cur[-1].end > gap_s
         if too_long or gap:
             lines.append(cur)
             cur = []
         cur.append(w)
-        if w.w.endswith((".", "!", "?", "…")):
+        if w.w.endswith(SENT_END):
             lines.append(cur)
             cur = []
     if cur:
@@ -124,7 +125,8 @@ def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: 
             for j, x in enumerate(line):
                 txt = ass_escape(up(x.w))
                 parts.append(f"{{\\c{hi}}}{txt}{{\\r}}" if j == i else txt)
-            events.append(f"Dialogue: 0,{ass_time(t0)},{ass_time(t1)},Default,,0,0,0,,{' '.join(parts)}")
+            text = join_words([x.w for x in line], parts)
+            events.append(f"Dialogue: 0,{ass_time(t0)},{ass_time(t1)},Default,,0,0,0,,{text}")
     return "\n".join(header + events) + "\n"
 
 
@@ -132,7 +134,7 @@ def build_srt(words: list[Word], style: dict) -> str:
     out = []
     lines = group_lines(words, style["words_per_line"] * 2, style["max_line_chars"] * 2, style["break_gap_s"])
     for i, line in enumerate(lines, 1):
-        out += [str(i), f"{srt_time(line[0].start)} --> {srt_time(line[-1].end)}", " ".join(w.w for w in line), ""]
+        out += [str(i), f"{srt_time(line[0].start)} --> {srt_time(line[-1].end)}", join_words([w.w for w in line]), ""]
     return "\n".join(out)
 
 

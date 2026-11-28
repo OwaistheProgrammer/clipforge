@@ -14,6 +14,7 @@ from pathlib import Path
 
 from .. import tools
 from ..models import BurnedSubs, OcrHit, PlannedClip, ProbeInfo, SourceInfo, Transcript
+from ..text import join_words
 
 VERSION = "3"
 
@@ -41,8 +42,8 @@ def match_ratio(ocr_text: str, spoken: str, min_block: int = 3) -> float:
 
 
 def spoken_near(transcript: Transcript, t: float, window_s: float) -> str:
-    return " ".join(w.w for s in transcript.segments if s.end >= t - window_s and s.start <= t + window_s
-                    for w in s.words if t - window_s <= w.start <= t + window_s)
+    return join_words([w.w for s in transcript.segments if s.end >= t - window_s and s.start <= t + window_s
+                       for w in s.words if t - window_s <= w.start <= t + window_s])
 
 
 @lru_cache(maxsize=1)

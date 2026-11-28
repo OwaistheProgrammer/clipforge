@@ -17,6 +17,17 @@ def main() -> None:
     import openvino_genai as ov_genai
 
     audio = np.load(args["audio"], mmap_mode="r")
+    if args.get("detect_only"):
+        # language of each window, no word timestamps (short and safe)
+        pipe = ov_genai.WhisperPipeline(args["model_dir"], args["device"])
+        with open(args["out"], "a", encoding="utf-8") as f:
+            for i, a, b in args["chunks"]:
+                res = pipe.generate(np.asarray(audio[a:b], dtype=np.float32).tolist(), task="transcribe",
+                                    max_new_tokens=8)
+                token = getattr(res, "language", None)
+                f.write(json.dumps({"done": i, "language": token.strip("<|>") if token else None, "words": []}) + "\n")
+                f.flush()
+        return
     pipe = ov_genai.WhisperPipeline(args["model_dir"], args["device"], word_timestamps=True)
     language = args.get("language")
     with open(args["out"], "a", encoding="utf-8") as f:
