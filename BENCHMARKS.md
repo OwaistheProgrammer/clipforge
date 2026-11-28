@@ -98,6 +98,8 @@ Kennzahl `norm` (0–1): mittlere Heatmap im Clip geteilt durch das beste 40-s-F
 
 Einzelne Ton-Signale (Top-5-Fenster, ohne LLM, gegen Zufall): Lachen +0.063 ± 0.038, Rufe +0.044, Applaus +0.018, Musik ±0. Lachen-Gewicht: 1.0 → +0.031, 0.8 → +0.037, **1.2 → +0.048**, 2.0 → +0.035 (gepaart gegen v2, 31 von 44 Videos besser). Mehr Füll-Clips (5 statt 3) bringen nichts.
 
+Bild-Signale (2026-11-28, 45 Videos, Bild 4 fps in 64×36, Top-5-Fenster gegen Zufall): Szenenwechsel +0.049 ± 0.040, Bewegung +0.039 ± 0.045, wenig Schnitte −0.049. Zusammen mit Lachen: Lachen + 0.5 × Schnitte nur +0.016 ± 0.025 über Lachen allein, also nicht sicher. **Entscheid:** nicht eingebaut (kostet Dekodierzeit, kein sicherer Gewinn). Bilddateien in 360p für die Ton-Videos: `uv run python eval/fetch.py --motion` (`data/golden/<id>.motion.mp4`, 0.96 GB).
+
 ## 6. Festgelegte Standardwerte
 Siehe `config/profiles.toml` und `config/devices.toml`.
 

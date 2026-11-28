@@ -14,7 +14,7 @@ Status: ⬜ offen · 🔄 in Arbeit · ✅ fertig
 
 ## Phase 2 – Jede Stufe besser
 - ⬜ **M3 Transkript:** Profile, Gerätewahl, Spracherkennung über mehrere Fenster, Mundart-Test.
-- 🔄 **M4 Signale:** (2026-11-27: Stufe `signals` mit YouTube-Heatmap und Ton-Ereignissen per YAMNet: Lachen, Applaus, Rufe, Musik. Mit Heatmap: norm 0.57 statt 0.34. Ohne Heatmap zählt Lachen: 0.39 statt 0.34. Lautstärke allein hilft nicht. Offen: Szenenwechsel, Bewegung im Bild.) Heatmap, Lautstärke, Lachen, Szenenwechsel. Gewichte in der Konfiguration.
+- 🔄 **M4 Signale:** (2026-11-27: Stufe `signals` mit YouTube-Heatmap und Ton-Ereignissen per YAMNet: Lachen, Applaus, Rufe, Musik. Mit Heatmap: norm 0.57 statt 0.34. Ohne Heatmap zählt Lachen: 0.39 statt 0.34. Lautstärke allein hilft nicht. 2026-11-28: Szenenwechsel und Bewegung gemessen, zusätzlich zum Lachen kein sicherer Gewinn, darum nicht eingebaut. Offen: Twitch-Chat-Signale in M15.) Heatmap, Lautstärke, Lachen, Szenenwechsel. Gewichte in der Konfiguration.
 - ⬜ **M5 Szenenauswahl:** (Teil fertig 2026-11-27: Prompt select_v2 mit 8-s-Blöcken, −34 % Zeit; Anzahl Clips automatisch nach Score-Schwelle; Übersichtsseite `overview.html` mit allen Momenten.) Blöcke, Kontextstart/Höhepunkt/Ende, Varianten, Paarvergleiche, Rubrik. Messung auf dem Golden Set.
 - ⬜ **M6 Reframing:** Tracking, Glättung, Totzone, Zoom bei der Pointe, Layouts (Facecam+Gameplay, 2 Sprecher geteilt, Blur-Fallback). (Teil fertig 2026-11-27: Layouts auto/crop/blur/black.)
 - ⬜ **M7 Untertitel:** Stilvorlagen als JSON, Safe Zones, nicht über Gesichtern, Schlüsselwörter, Hook-Text.
