@@ -20,7 +20,7 @@ cut_search_s = 15              # search window around the chunk border for the q
 fallback_model = "large-v3-turbo"  # faster-whisper (CPU) model for chunks where OpenVINO crashes
 
 [select]
-prompt = "select_v2"           # prompts/<name>.md
+prompt = "select_v3"           # prompts/<name>.md (v3: title + heatmap marks, eval 2026-11-28 in BENCHMARKS.md 5c)
 block_s = 8.0                 # >0: LLM sees blocks of about this many seconds (use with select_v2), 0: every sentence
 reason_language = "German"     # language of the "reason" field (title stays in the spoken language)
 max_transcript_tokens = 20000  # longer transcripts are split into windows
