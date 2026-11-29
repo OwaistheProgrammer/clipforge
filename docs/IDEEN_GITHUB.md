@@ -150,3 +150,7 @@ Vorsicht: Viele Vergleiche stammen von Anbietern selbst. Preise und Prozentzahle
 | **I28** | **ClipForge mit dem KI-Video-Editor verbinden** (Folgeprojekt, siehe ROADMAP «Danach»): wenn der Editor fertig ist, ein Programm statt zwei | Der KI-Editor ist noch nicht gebaut | Knopf «Im Editor öffnen» pro Clip (Clip mit Transkript, Untertiteln, Stil und Zuschnitt als Projekt übergeben). Umgekehrt im Editor «Clips finden» mit der ClipForge-Pipeline. Gleiche Bausteine teilen: Transkript mit Wortzeiten, ASS-Untertitel, Stile, Reframing, LLM-Anbindung, Warteschlange. Ein gemeinsames Projektformat (JSON), damit nichts doppelt berechnet wird. Am Schluss eine Oberfläche mit zwei Bereichen: «Clips» und «Bearbeiten» | L |
 
 **Reihenfolge:** I27 passt gut zu den kleinen Gewinnen, weil es die Prüfliste direkt besser macht. I28 kommt erst, wenn der KI-Editor existiert.
+
+| # | Idee | Heute | Was neu dazukommt | Aufwand |
+|---|---|---|---|---|
+| **I29** | **Drag and Drop in der Prüfliste** | Neue Videos nur mit getipptem Dateipfad oder Link im Dialog «Neues Video» | Videos (auch mehrere) oder Links aus dem Browser auf die Seite ziehen → landen in der Warteschlange. Datei wird in Stücken nach `data/uploads/` hochgeladen (mit Fortschrittsbalken, Abbrechen), nur Videoformate, gleicher Schutz «nur von diesem Computer». Später im Editor: Logo, Musik oder Untertitel-Datei hineinziehen | S–M |
