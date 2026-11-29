@@ -13,44 +13,17 @@ from .config import STYLES_DIR, load_settings
 
 
 def _cmd_run(args) -> int:
-    from . import pipeline
+    from . import options, pipeline
     from .models import Results
 
-    settings = load_settings(args.profile, args.data_dir)
-    if args.clips:
-        settings.pipeline["clips"]["render_max"] = args.clips
-    if args.min_score is not None:
-        settings.pipeline["clips"]["render_min_score"] = args.min_score
-    if args.captions is not None:
-        settings.pipeline["output"]["captions"] = args.captions == "on"
-    if args.style:
-        settings.pipeline["output"]["style"] = args.style
-    if args.hook is not None:
-        settings.pipeline["output"]["hook"] = args.hook == "on"
-    if args.series is not None:
-        settings.pipeline["series"]["enabled"] = args.series == "on"
-    if args.variant:
-        settings.pipeline["variants"]["render"] = args.variant
-    if args.format:
-        names = [f.strip() for f in args.format.split(",") if f.strip()]
-        unknown = [f for f in names if f not in settings.pipeline["format_sizes"]]
-        if unknown:
-            raise ValueError(f"unknown format {unknown}, choose from {list(settings.pipeline['format_sizes'])}")
-        settings.pipeline["output"]["formats"] = names
-    if args.layout:
-        settings.pipeline["output"]["layout"] = args.layout
-    if args.zoom:
-        settings.pipeline["layout"]["blur_zoom"] = args.zoom
-    if args.burned_subs:
-        settings.pipeline["burned_subs"]["action"] = args.burned_subs
-    if args.mode:
-        settings.pipeline.setdefault("mode_b", {})["mode"] = args.mode
-    if args.language:
-        from .stages.transcribe import check_language
-
-        settings.pipeline["transcribe"]["language"] = check_language(args.language)
+    opts = options.clean({"profile": args.profile, "clips": args.clips, "min_score": args.min_score,
+                          "captions": args.captions, "style": args.style, "hook": args.hook, "series": args.series,
+                          "variant": args.variant, "formats": args.format, "layout": args.layout, "zoom": args.zoom,
+                          "burned_subs": args.burned_subs, "mode": args.mode, "language": args.language})
+    settings = options.settings_for(opts, args.data_dir)
     print(f"Profil: {settings.profile_name}")
-    job_dir = pipeline.run(args.source, settings, cookies_from_browser=args.cookies_from_browser, force=args.new_job)
+    job_dir = pipeline.run(args.source, settings, cookies_from_browser=args.cookies_from_browser, force=args.new_job,
+                           options=opts)
     res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
     print(f"\n  {res.moments} Momente gefunden, {len(res.clips)} als Clip gerendert.")
     if res.overview:
@@ -83,6 +56,13 @@ def _cmd_fonts(args) -> int:
     n = fonts.fetch()
     have = fonts.available()
     print(f"{n} Schrift(en) geladen, {len(have)} Schriftsysteme bereit: {', '.join(sorted(have))}")
+    return 0
+
+
+def _cmd_ui(args) -> int:
+    from .web import server
+
+    server.serve(args.data_dir, args.host, args.port, open_browser=not args.no_browser)
     return 0
 
 
@@ -129,6 +109,12 @@ def main(argv: list[str] | None = None) -> int:
 
     f = sub.add_parser("fonts", help="download caption fonts for other scripts (Chinese, Arabic, Thai, ...)")
     f.set_defaults(func=_cmd_fonts)
+
+    u = sub.add_parser("ui", help="open the review page in the browser (accept, trim, correct, render again)")
+    u.add_argument("--port", type=int, default=8765)
+    u.add_argument("--host", default="127.0.0.1", help="127.0.0.1 = only this computer")
+    u.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    u.set_defaults(func=_cmd_ui)
 
     args = ap.parse_args(argv)
     try:

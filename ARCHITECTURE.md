@@ -17,7 +17,7 @@ Eingabe (Datei/URL)
 ```
 
 - **Kern:** Python-Paket `clipforge` mit einem Modul pro Stufe.
-- **Bedienung:** CLI (`clipforge run ...`). Gradio kommt ab M10, der Web-Editor ab M13 und FastAPI ab M14. Alle Oberflächen rufen denselben Kern auf.
+- **Bedienung:** CLI (`clipforge run ...`). Die Prüfliste (M10) ist eine eigene Weboberfläche mit FastAPI (`clipforge ui`), der Web-Editor kommt ab M13, Warteschlange und Backend ab M14. Alle Oberflächen rufen denselben Kern auf.
 - **Zeitachse:** Alle JSON-Dateien rechnen in **Quellzeit** (Sekunden ab Anfang des Originalvideos). Erst `render` rechnet in Clip-Zeit oder Abschnittszeit um.
 - **Daten:** Ein Ordner pro Job mit `manifest.json`, darin eine JSON-Datei pro Stufe.
 - **Regel:** Eine Stufe liest nur Dateien aus dem Job-Ordner und schreibt nur ihre eigene Ausgabe. Es gibt keine versteckten globalen Zustände.

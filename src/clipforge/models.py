@@ -482,6 +482,28 @@ class QcFixes(BaseModel):
     fixes: dict[str, ClipFix] = {}
 
 
+class ClipReview(BaseModel):
+    """What a person decided in the review UI (M10). Counts only while the clip belongs to the same moment."""
+    candidate_id: str
+    ai_start: float | None = None     # plan times when the decision was made: a new plan with other times
+    ai_end: float | None = None       # for this clip id means another moment, the decision no longer counts
+    review: Literal["proposed", "accepted", "rejected"] = "proposed"
+    start: float | None = None        # own times (source time), None = keep the AI times
+    end: float | None = None
+    title: str | None = None
+    added: bool = False               # a moment the AI did not render, added by the person
+    reason: str = ""                  # only for added clips
+    score: int = 0
+    peak: float | None = None
+
+
+class Review(BaseModel):
+    """review.json: decisions and corrections from the review UI, applied on top of plan.json."""
+    schema_version: int = SCHEMA_VERSION
+    clips: dict[str, ClipReview] = {}
+    words: dict[str, str] = {}        # word start "%.3f" -> corrected text ("" = leave the word out)
+
+
 class ClipResult(BaseModel):
     clip_id: str
     title: str
@@ -502,6 +524,8 @@ class ClipResult(BaseModel):
     status: str = "pass"             # pass | needs_review (M8 quality check)
     qc_issues: list[str] = []        # failed checks and critic issues
     score_parts: dict[str, float] = {}
+    review: str = "proposed"         # proposed | accepted (review UI, M10)
+    words_key: str = ""              # word corrections inside the clip when it was rendered
 
 
 class Results(BaseModel):

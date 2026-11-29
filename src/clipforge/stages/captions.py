@@ -371,8 +371,10 @@ def hook_text(pipeline: dict, clip: PlannedClip) -> str | None:
     return clip.title.strip() or None
 
 
-def run(job, clip: PlannedClip, pipeline: dict) -> dict:
-    tr = job.load_model("transcript.json", Transcript)
+def run(job, clip: PlannedClip, pipeline: dict, rev=None) -> dict:
+    from .. import review
+
+    tr = review.transcript(job, rev)     # with the person's word corrections (review UI)
     formats = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats
     style = load_style(pipeline["output"]["style"])
     words = clip_words(tr, clip.start, clip.end)

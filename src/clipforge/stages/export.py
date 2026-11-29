@@ -10,10 +10,10 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from ..models import Candidates, ClipQc, ClipResult, Plan, ProbeInfo, Reframe, Results, SourceInfo, Transcript
-from .. import sources
+from .. import review, sources
 from . import overview, quality
 
-VERSION = "4"
+VERSION = "5"
 
 
 def slug(text: str, max_len: int = 40) -> str:
@@ -23,15 +23,19 @@ def slug(text: str, max_len: int = 40) -> str:
 
 
 def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
-        formats: list[str] | None = None, qc_on: bool = True, skip: set[str] | None = None) -> dict:
-    """skip: clip ids that were not rendered in this run (mode b: video could not be downloaded)."""
+        formats: list[str] | None = None, qc_on: bool = True, skip: set[str] | None = None, rev=None) -> dict:
+    """skip: clip ids that were not rendered in this run (mode b: video could not be downloaded).
+    rev: the review snapshot the run rendered with (default: review.json now)."""
     formats = formats or ["9x16"]
     plan = job.load_model("plan.json", Plan)
-    clips = quality.apply_fixes(plan.clips, quality.load_fixes(job)) if qc_on else plan.clips
+    rev = rev if rev is not None else review.load(job)
+    base_clips = [c for c in review.apply(plan.clips, rev) if c.status != "rejected"]   # review UI decisions
+    clips = quality.apply_fixes(base_clips, quality.load_fixes(job)) if qc_on else base_clips
     clips = [c for c in clips if c.clip_id not in (skip or set())]
-    planned = {c.clip_id: c for c in plan.clips}
+    planned = {c.clip_id: c for c in base_clips}
     src = job.load_model("source.json", SourceInfo)
     tr = job.load_model("transcript.json", Transcript)
+    tr_words = review.all_words(tr)
     probe = job.load_model("probe.json", ProbeInfo)
     # moments.json = candidates with final scores (signals mixed in); older jobs only have candidates.json
     cands = job.load_model("moments.json" if job.path("moments.json").exists() else "candidates.json", Candidates)
@@ -82,7 +86,10 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
                                   video=videos[formats[0]], videos=videos, srt=f"export/{base}.srt",
                                   layout=fp.layout, layouts={f: plans[f].layout for f in formats},
                                   burned_subs=fp.burned_subs_action, series_id=c.series_id, part=c.part,
-                                  parts=c.parts, status=status, qc_issues=issues, score_parts=parts))
+                                  parts=c.parts, status=status, qc_issues=issues, score_parts=parts,
+                                  review=r.review if (r := rev.clips.get(c.clip_id)) and r.review != "rejected"
+                                  else "proposed",
+                                  words_key=review.words_key(rev, c.start, c.end, tr_words)))
         outputs.append(f"export/{base}.srt")
 
     # overview page with every moment, rendered or not

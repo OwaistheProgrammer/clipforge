@@ -95,3 +95,40 @@ def test_story_becomes_parts(short_video, tmp_path):
     ass = (job_dir / "clips" / parts[0].clip_id / "captions_9x16.ass").read_text(encoding="utf-8")
     assert f"PART 1/{len(parts)}" in ass
     assert "Serien" in (job_dir / "export" / "overview.html").read_text(encoding="utf-8")
+
+
+@pytest.mark.slow
+def test_review_rerender_only_changed(short_video, tmp_path):
+    """M10: a word correction renders only that clip again, a rejected clip leaves the export."""
+    from clipforge import review
+    from clipforge.models import Plan, Transcript
+
+    settings = load_settings("fast", tmp_path)
+    job_dir = pipeline.run(str(short_video), settings, llm_fn=mock_llm, log=lambda *_: None, options={})
+    assert (job_dir / "options.json").exists()
+    from clipforge.jobs import Job
+
+    job = Job(job_dir)
+    plan = job.load_model("plan.json", Plan)
+    if len(plan.clips) < 2:
+        pytest.skip("mock plan has only one clip")
+    keep, drop = plan.clips[0], plan.clips[1]
+    tr = job.load_model("transcript.json", Transcript)
+    word = next(w for s in tr.segments for w in s.words if keep.start + 2 < w.start < keep.end - 2)
+    rev = review.load(job)
+    rev.words[review.wkey(word.start)] = "Zebrastreifen"
+    rev.clips[drop.clip_id] = review.ClipReview(candidate_id=drop.candidate_id, review="rejected")
+    review.save(job, rev)
+
+    logs: list[str] = []
+    pipeline.run(str(short_video), settings, llm_fn=mock_llm, log=logs.append, job_dir=job_dir, options={})
+    ran = [ln.split()[1] for ln in logs if "[run]" in ln]
+    assert f"captions:{keep.clip_id}" in ran and f"render:{keep.clip_id}:9x16" in ran, ran
+    assert not any(r.startswith(("transcribe", "select", "track", "reframe")) for r in ran), ran
+    assert not any(drop.clip_id in r for r in ran), ran
+    res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
+    ids = [c.clip_id for c in res.clips]
+    assert keep.clip_id in ids and drop.clip_id not in ids and len(ids) == len(plan.clips) - 1
+    kept = next(c for c in res.clips if c.clip_id == keep.clip_id)
+    assert "Zebrastreifen" in (job_dir / kept.srt).read_text(encoding="utf-8")
+    assert kept.words_key

@@ -5,7 +5,8 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
-from . import sources
+from . import options as run_options
+from . import review, sources
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
 from .models import Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
@@ -36,11 +37,14 @@ def _ingest_mode_key(job, ref: SourceRef, mode_req: str, mb: dict) -> dict:
 
 def run(source: str, settings: Settings, cookies_from_browser: str | None = None,
         llm_fn: select.LlmFn | None = None, force: bool = False, log=print,
-        heatmap: list[dict] | None = None, stop_after: str | None = None, title: str | None = None) -> Path:
+        heatmap: list[dict] | None = None, stop_after: str | None = None, title: str | None = None,
+        options: dict | None = None, job_dir: Path | None = None) -> Path:
     """heatmap: known heatmap for a local file. stop_after="boundaries": only choose clips (no render),
     stop_after="signals": transcript and signals only (no LLM), stop_after="scores": like boundaries
     but without the titles LLM call (for evaluation).
-    Audio-only sources always stop after boundaries."""
+    Audio-only sources always stop after boundaries.
+    job_dir: run this existing job (review UI) instead of the newest job of the source.
+    options: the run options (CLI flags or review UI), stored in the job so a rerender uses the same ones."""
     t_start = time.perf_counter()
     p, prof = settings.pipeline, settings.profile
     if ingest.is_url(source):
@@ -48,10 +52,12 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
     else:
         ref = SourceRef(kind="file", value=str(Path(source).expanduser().resolve()))
 
-    job = None if force else Job.find_existing(settings.jobs_dir, ref)
+    job = Job(Path(job_dir)) if job_dir else None if force else Job.find_existing(settings.jobs_dir, ref)
     if job is None:
         job = Job.create(settings.jobs_dir, ref, settings.profile_name)
     log(f"Job {job.manifest.job_id}  ({job.dir})")
+    if options is not None:
+        run_options.save(job, options, settings.profile_name)
     all_warnings: list[str] = []
 
     def stage(name, version, key, fn):
@@ -65,8 +71,15 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
     mode_req = mb.get("mode", "auto")
     ing_key = file_key(Path(ref.value)) if ref.kind == "file" else ref.value
     url_mode = _ingest_mode_key(job, ref, mode_req, mb)
-    stage("ingest", ingest.VERSION, make_cache_key("ingest", ingest.VERSION, src=ing_key, heat=heatmap or [],
-                                                   title=title, **url_mode),
+    ing_cache = make_cache_key("ingest", ingest.VERSION, src=ing_key, heat=heatmap or [], title=title, **url_mode)
+    if mode_req == "auto" and ref.kind == "url" and not job.is_cached("ingest", ing_cache):
+        for forced in ("b", "a"):            # an earlier --mode b / --mode a run: keep its download
+            alt = make_cache_key("ingest", ingest.VERSION, src=ing_key, heat=heatmap or [], title=title,
+                                 **_ingest_mode_key(job, ref, forced, mb))
+            if job.is_cached("ingest", alt):
+                ing_cache = alt
+                break
+    stage("ingest", ingest.VERSION, ing_cache,
           lambda: ingest.run(job, source, settings.devices["render"]["encoders"], cookies_from_browser,
                              settings.data_dir / "downloads", heatmap, title, mode_req,
                              prof.get("mode_b_above_minutes"), mb.get("max_height", 1080)))
@@ -139,7 +152,10 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
     qc_on = p.get("qc", {}).get("enabled", True)
     if not qc_on and job.path(quality.FIXES).exists():
         job.path(quality.FIXES).unlink()     # our own file: without quality rounds the boundaries times count
-    clips = quality.apply_fixes(plan.clips, quality.load_fixes(job))
+    rev = review.load(job)     # one snapshot for the whole run (the review page may save meanwhile)
+    # the person's decisions from the review UI (M10) on top of the plan; rejected clips are not rendered
+    planned = [c for c in review.apply(plan.clips, rev) if c.status != "rejected"]
+    clips = quality.apply_fixes(planned, quality.load_fixes(job))
     fonts_dir = captions.ensure_job_fonts(job, p["output"]["style"])
     caption_y = captions.load_style(p["output"]["style"]).get("position_y", 0.68)
     script_fonts = sorted(captions.load_style(p["output"]["style"])["script_fonts"].items())
@@ -152,6 +168,7 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                                                          "min_match", "min_peak_margin")}),
               lambda: fetch_sections.run(job, settings, clips, cookies_from_browser, log))
     tkey = json_key(job.path("transcript.json"))
+    tr_words = review.all_words(job.load_model("transcript.json", Transcript))
     lang = job.load_model("transcript.json", Transcript).language
     def render_clip(clip):
         cid = clip.clip_id
@@ -179,8 +196,10 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                              fonts=fonts_dir is not None, script_fonts=script_fonts,
                              label=captions.part_label(p, lang, clip), burn=p["output"].get("captions", True),
                              hook=captions.hook_text(p, clip), title=clip.title, cap_cfg=p.get("captions"),
-                             tracks=json_key(job.path(f"clips/{cid}/tracks.json"))),
-              lambda: captions.run(job, clip, p))
+                             tracks=json_key(job.path(f"clips/{cid}/tracks.json")),
+                             **({"words": review.edits_in(rev, clip.start, clip.end, tr_words)}
+                                if review.edits_in(rev, clip.start, clip.end, tr_words) else {})),
+              lambda: captions.run(job, clip, p, rev))
         for fmt in p["output"]["formats"]:
             stage(f"render:{cid}:{fmt}", render.VERSION,
                   make_cache_key("render", render.VERSION, video=vkey, win=win, fmt=fmt,
@@ -267,12 +286,12 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                                   cap=p.get("captions"), llm=prof["llm"], mocked=llm_fn is not None,
                                   prompt=select.prompt_hash(critic.prompt_name(p)), transcript=tkey)
 
-        quality.run_rounds(job, settings, [c for c in plan.clips if c.clip_id not in skipped], render_clip,
+        quality.run_rounds(job, settings, [c for c in planned if c.clip_id not in skipped], render_clip,
                            check_clip, critic_round, score_clip, log, done_key, all_words,
                            job.load_model("probe.json", ProbeInfo).duration_s)
 
     # export always reruns (cheap) so results.json reflects all warnings of this run
     job.run_stage("export", export.VERSION, f"run:{time.time()}", lambda: export.run(job, settings.profile_name, all_warnings, p["clips"]["render_min_score"],
-                                     p["output"]["formats"], qc_on, skipped), log)
+                                     p["output"]["formats"], qc_on, skipped, rev), log)
     log(f"Fertig in {time.perf_counter() - t_start:.0f}s -> {job.path('export')}")
     return job.dir

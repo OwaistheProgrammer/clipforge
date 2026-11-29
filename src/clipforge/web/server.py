@@ -1,0 +1,559 @@
+"""Review UI server (M10): a small local FastAPI app over the job folders. API: see API.md next to this file.
+
+Everything the page changes goes to review.json in the job (never into plan.json or the stage outputs).
+Rendering runs the normal pipeline in a background thread; its cache renders only the clips that changed.
+One task runs at a time (Whisper, the LLM and FFmpeg share the RAM).
+"""
+
+from __future__ import annotations
+
+import collections
+import itertools
+import queue
+import re
+import threading
+import time
+import webbrowser
+from pathlib import Path
+
+from fastapi import Body, FastAPI, HTTPException
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from pydantic import ValidationError
+
+from .. import options as run_options
+from .. import review, sources
+from ..config import STYLES_DIR, Settings, load_settings
+from ..jobs import Job
+from ..models import Candidates, ClipQc, ClipReview, Plan, Transcript, PlannedClip, ProbeInfo, Results, SourceInfo
+from ..stages import boundaries, ingest, quality
+
+STATIC = Path(__file__).parent / "static"
+LOG_LINES = 200
+
+
+# --- background tasks ---------------------------------------------------------------
+
+class Tasks:
+    """One worker thread, tasks run one after the other."""
+
+    def __init__(self) -> None:
+        self.items: dict[str, dict] = {}
+        self.q: queue.Queue = queue.Queue()
+        self.ids = itertools.count(1)
+        self.lock = threading.Lock()
+        threading.Thread(target=self._work, daemon=True, name="clipforge-tasks").start()
+
+    def add(self, kind: str, job_id: str | None, fn) -> dict:
+        tid = f"t{next(self.ids)}"
+        t = {"task_id": tid, "kind": kind, "job_id": job_id, "state": "queued", "step": "",
+             "log": collections.deque(maxlen=LOG_LINES), "error": None, "started": None, "ended": None}
+        with self.lock:
+            self.items[tid] = t
+        self.q.put((t, fn))
+        return t
+
+    def busy_job(self, job_id: str) -> bool:
+        return any(t["job_id"] == job_id and t["state"] in ("queued", "running") for t in self.all())
+
+    def all(self) -> list[dict]:
+        with self.lock:
+            return list(self.items.values())
+
+    def _work(self) -> None:
+        while True:
+            t, fn = self.q.get()
+            t["state"], t["started"] = "running", time.time()
+
+            def log(line: str, t=t) -> None:
+                line = str(line)
+                t["log"].append(line)
+                m = re.match(r"\s*\[run\]\s+(\S+)", line)
+                if m:
+                    t["step"] = m.group(1)
+                m = re.match(r"Job (\S+)\s", line)
+                if m and not t["job_id"]:
+                    t["job_id"] = m.group(1)
+            try:
+                fn(log)
+                t["state"] = "done"
+            except Exception as e:  # noqa: BLE001 - shown on the page
+                t["state"], t["error"] = "failed", f"{type(e).__name__}: {e}"[:500]
+                t["log"].append(f"FEHLER: {t['error']}")
+            t["ended"] = time.time()
+
+    @staticmethod
+    def view(t: dict) -> dict:
+        return {**t, "log": list(t["log"])}
+
+
+# --- reading jobs ----------------------------------------------------------------------
+
+def _load(job: Job, name: str, cls):
+    try:
+        return job.load_model(name, cls) if job.path(name).exists() else None
+    except (ValidationError, ValueError):
+        return None
+
+
+def media_url(job: Job, rel: str) -> str | None:
+    p = job.path(rel)
+    if not p.exists():
+        return None
+    return f"/media/{job.manifest.job_id}/{rel}?v={int(p.stat().st_mtime)}"
+
+
+def job_title(job: Job, src: SourceInfo | None) -> str:
+    if src and src.title:
+        return src.title
+    return Path(job.manifest.source.value).name or job.manifest.source.value
+
+
+class Store:
+    def __init__(self, settings: Settings) -> None:
+        self.settings = settings
+        self.tasks = Tasks()
+        self.edit_lock = threading.Lock()
+
+    @property
+    def jobs_dir(self) -> Path:
+        return self.settings.jobs_dir
+
+    def job(self, job_id: str) -> Job:
+        if not re.fullmatch(r"[\w.-]+", job_id or "") or set(job_id) == {"."}:
+            raise HTTPException(404, "Job nicht gefunden")
+        folder = self.jobs_dir / job_id
+        if not (folder / "manifest.json").exists():
+            raise HTTPException(404, "Job nicht gefunden")
+        return Job(folder)
+
+    def job_settings(self, job: Job) -> tuple[Settings, dict | None]:
+        """Settings of the job's last run. Jobs from before M10 have no options.json: today's defaults with
+        the job's profile (other Whisper/LLM settings would redo the whole video); mode auto keeps an earlier
+        mode a/b download, see pipeline.run."""
+        opts = run_options.load(job)
+        try:
+            return run_options.settings_for(opts if opts is not None else self.old_job_options(job),
+                                            self.settings.data_dir), opts
+        except ValueError:        # e.g. a style that no longer exists
+            return load_settings(job.manifest.profile, self.settings.data_dir), None
+
+    @staticmethod
+    def old_job_options(job: Job) -> dict:
+        return {"profile": job.manifest.profile}
+
+    # --- clips as the page shows them
+    def clips(self, job: Job, p: dict) -> tuple[list[dict], list[dict], bool]:
+        plan = _load(job, "plan.json", Plan)
+        cands = _load(job, "moments.json", Candidates) or _load(job, "candidates.json", Candidates)
+        if plan is None:
+            return [], [], False
+        rev = review.load(job)
+        res = _load(job, "results.json", Results)
+        done = {c.clip_id: c for c in res.clips} if res else {}
+        plan_by_id = {c.clip_id: c for c in plan.clips}
+        tr = _load(job, "transcript.json", Transcript)
+        words = review.all_words(tr) if tr else None
+        qc_on = p.get("qc", {}).get("enabled", True)
+        fixes = quality.load_fixes(job) if qc_on else None
+        ai = {c.clip_id: c for c in (quality.apply_fixes(plan.clips, fixes) if fixes else plan.clips)}
+        mine = review.apply(plan.clips, rev)
+        final = quality.apply_fixes(mine, fixes) if fixes else mine
+        fmt0 = p["output"]["formats"][0]
+        out, dirty = [], False
+        for c in final:
+            r = rev.clips.get(c.clip_id)
+            ok = r is not None and (r.added if c.origin == "user" else review.matches(r, plan_by_id[c.clip_id]))
+            r = r if ok else None
+            d = done.get(c.clip_id)
+            wk = review.words_key(rev, c.start, c.end, words)
+            rendered = bool(d and abs(d.start - c.start) < 1e-3 and abs(d.end - c.end) < 1e-3
+                            and d.title == c.title and d.words_key == wk)
+            if c.status == "rejected":
+                dirty |= d is not None          # still in the export folder
+            else:
+                dirty |= not rendered
+            qc = _load(job, f"clips/{c.clip_id}/qc.json", ClipQc)
+            if qc and (abs(qc.start - c.start) > 1e-3 or abs(qc.end - c.end) > 1e-3):
+                qc = None
+            state = r.review if r else "proposed"
+            if state == "proposed" and qc and qc.status == "needs_review":
+                state = "needs_review"
+            a = ai.get(c.clip_id, c)
+            videos = {f: u for f in p["output"]["formats"]
+                      if (u := media_url(job, f"clips/{c.clip_id}/clip_{f}.mp4"))}
+            out.append({
+                "clip_id": c.clip_id, "candidate_id": c.candidate_id, "title": c.title, "reason": c.reason,
+                "score": c.score, "start": c.start, "end": c.end, "ai_start": a.start, "ai_end": a.end,
+                "duration_s": round(c.end - c.start, 2), "review": state,
+                "edited": c.status == "edited" or bool(wk) or c.origin == "user" or
+                          bool(r and r.title and r.title.strip() != (a.title or "")),
+                "rendered": rendered, "video": videos.get(fmt0), "videos": videos,
+                "thumb": media_url(job, f"export/thumbs/{c.candidate_id}.jpg"),
+                "quality": {"status": qc.status, "total": qc.score.total if qc.score else None,
+                            "parts": qc.score.parts if qc.score else {}, "issues": quality.issues_of(qc),
+                            "rounds": len(qc.rounds)} if qc else None,
+                "series": {"id": c.series_id, "part": c.part, "parts": c.parts} if c.series_id else None,
+                "origin": c.origin})
+        out.sort(key=lambda x: x["score"], reverse=True)
+        have = {c.candidate_id for c in final if not c.series_id}
+        moments = [{"id": m.id, "title": m.title, "reason": m.reason, "score": m.score, "start": m.start,
+                    "end": m.end, "thumb": media_url(job, f"export/thumbs/{m.id}.jpg")}
+                   for m in (cands.candidates if cands else []) if m.id not in have]
+        moments.sort(key=lambda x: x["score"], reverse=True)
+        return out, moments, dirty
+
+    def summary(self, folder: Path) -> dict | None:
+        try:
+            job = Job(folder)
+        except (OSError, ValueError):
+            return None
+        m = job.manifest
+        src, probe = _load(job, "source.json", SourceInfo), _load(job, "probe.json", ProbeInfo)
+        res = _load(job, "results.json", Results)
+        cands = _load(job, "moments.json", Candidates)
+        rev = review.load(job)
+        pending = 0
+        if res:
+            for c in res.clips:
+                r = rev.clips.get(c.clip_id)
+                if not (r and r.review in ("accepted", "rejected")):
+                    pending += 1
+        thumb = None
+        if res and res.clips:
+            first = max(res.clips, key=lambda c: c.score)
+            plan = _load(job, "plan.json", Plan)
+            cid = next((c.candidate_id for c in (plan.clips if plan else []) if c.clip_id == first.clip_id), None)
+            thumb = media_url(job, f"export/thumbs/{cid}.jpg") if cid else None
+        if self.tasks.busy_job(m.job_id):
+            state = "running"
+        elif res:
+            state = "done"
+        elif job.path("plan.json").exists():
+            state = "selected"
+        else:
+            state = "failed"
+        return {"job_id": m.job_id, "title": job_title(job, src), "source": m.source.value,
+                "created_at": m.created_at, "duration_s": probe.duration_s if probe else None,
+                "language": res.language if res else None, "mode": m.mode, "clips": len(res.clips) if res else 0,
+                "moments": len(cands.candidates) if cands else 0, "pending": pending, "thumb": thumb, "state": state}
+
+
+# --- app ---------------------------------------------------------------------------------
+
+def create_app(settings: Settings) -> FastAPI:
+    store = Store(settings)
+    app = FastAPI(title="ClipForge", docs_url=None, redoc_url=None)
+    # only pages opened as 127.0.0.1/localhost may use the API (no DNS rebinding from other sites)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost", "testserver"])
+    app.state.store = store
+
+    @app.middleware("http")
+    async def no_stale_page(request, call_next):
+        """The page itself must never come from the browser cache (an old app.js after an update)."""
+        resp = await call_next(request)
+        if not request.url.path.startswith(("/media/", "/api/")):
+            resp.headers["Cache-Control"] = "no-cache"
+        return resp
+
+    def limits(p: dict) -> tuple[float, float]:
+        return float(p["clips"]["min_s"]), float(p["clips"]["max_s"])
+
+    @app.get("/api/options")
+    def get_options():
+        p = settings.pipeline
+        lo, hi = limits(p)
+        return {"styles": sorted(x.stem for x in STYLES_DIR.glob("*.json")), "formats": list(p["format_sizes"]),
+                "layouts": ["auto", "crop", "blur", "black", "split", "facecam"], "min_s": lo, "max_s": hi,
+                "defaults": {"style": p["output"]["style"], "formats": p["output"]["formats"],
+                             "captions": p["output"].get("captions", True), "hook": p["output"].get("hook", True),
+                             "layout": p["output"].get("layout", "auto")}}
+
+    @app.get("/api/jobs")
+    def list_jobs():
+        if not store.jobs_dir.exists():
+            return []
+        out = [s for f in sorted(store.jobs_dir.iterdir(), reverse=True) if f.is_dir() and (s := store.summary(f))]
+        return out
+
+    @app.get("/api/jobs/{job_id}")
+    def get_job(job_id: str):
+        job = store.job(job_id)
+        p_settings, opts = store.job_settings(job)
+        p = p_settings.pipeline
+        src, probe = _load(job, "source.json", SourceInfo), _load(job, "probe.json", ProbeInfo)
+        res = _load(job, "results.json", Results)
+        clips, moments, dirty = store.clips(job, p)
+        o = p["output"]
+        return {"job_id": job_id, "title": job_title(job, src), "source": job.manifest.source.value,
+                "duration_s": probe.duration_s if probe else None, "language": res.language if res else None,
+                "mode": job.manifest.mode, "heatmap": [h.model_dump() for h in probe.heatmap] if probe else [],
+                "options": {"style": o["style"], "formats": o["formats"], "captions": o.get("captions", True),
+                            "hook": o.get("hook", True), "layout": o.get("layout", "auto")},
+                "options_known": opts is not None, "dirty": dirty, "busy": store.tasks.busy_job(job_id),
+                "clips": clips, "moments": moments, "warnings": res.warnings if res else []}
+
+    @app.get("/api/jobs/{job_id}/words")
+    def get_words(job_id: str, start: float, end: float):
+        job = store.job(job_id)
+        tr = job.load_model("transcript.json", Transcript)
+        rev = review.load(job)
+        words, sentences = [], []
+        for s in tr.segments:
+            if s.end < start or s.start > end:
+                continue
+            if start <= s.start <= end:
+                sentences.append(s.start)
+            for w in s.words:
+                if w.end < start or w.start > end:
+                    continue
+                new = rev.words.get(review.wkey(w.start))
+                words.append({"start": w.start, "end": w.end, "w": w.w if new is None else new,
+                              "orig": None if new is None else w.w})
+        return {"words": words, "sentences": sentences}
+
+    def clip_view(job: Job, clip_id: str) -> dict:
+        p = store.job_settings(job)[0].pipeline
+        clips, _, _ = store.clips(job, p)
+        found = next((c for c in clips if c["clip_id"] == clip_id), None)
+        if found is None:
+            raise HTTPException(404, "Clip nicht mehr im Plan (die Auswahl wurde neu gemacht)")
+        return found
+
+    def not_busy(job_id: str) -> None:
+        if store.tasks.busy_job(job_id):
+            raise HTTPException(409, "Gerade wird gerendert. Änderungen gehen wieder, sobald es fertig ist.")
+
+    @app.patch("/api/jobs/{job_id}/clips/{clip_id}")
+    def patch_clip(job_id: str, clip_id: str, body: dict = Body(...)):
+        job = store.job(job_id)
+        not_busy(job_id)
+        p = store.job_settings(job)[0].pipeline
+        with store.edit_lock:
+            plan = job.load_model("plan.json", Plan)
+            rev = review.load(job)
+            base: PlannedClip | None = next((c for c in plan.clips if c.clip_id == clip_id), None)
+            r = rev.clips.get(clip_id)
+            if base is None and not (r and r.added):
+                raise HTTPException(404, "Clip nicht gefunden")
+            if base is not None and not review.matches(r, base):     # none yet, or made for an older plan
+                r = ClipReview(candidate_id=base.candidate_id, ai_start=base.start, ai_end=base.end)
+            # the AI times as the page shows them (after the quality rounds' fixes)
+            shown = quality.apply_fixes([base], quality.load_fixes(job))[0] if base is not None else None
+            before = r.model_dump()
+            if body.get("reset"):
+                if r.added:
+                    r = r.model_copy(update={"review": "accepted"})
+                else:
+                    r = r.model_copy(update={"start": None, "end": None, "title": None})
+            if "review" in body:
+                if body["review"] not in ("proposed", "accepted", "rejected"):
+                    raise HTTPException(422, "Unbekannter Status")
+                r = r.model_copy(update={"review": body["review"]})
+            if "title" in body:
+                t = (body.get("title") or "").strip()
+                if len(t) > 120:
+                    raise HTTPException(422, "Der Titel ist zu lang (höchstens 120 Zeichen)")
+                r = r.model_copy(update={"title": t or None})
+            if "start" in body or "end" in body:
+                ref = shown or PlannedClip(clip_id=clip_id, candidate_id=r.candidate_id, start=r.start or 0,
+                                           end=r.end or 0, title="", reason="", score=0)
+                cur_s = r.start if r.start is not None else ref.start
+                cur_e = r.end if r.end is not None else ref.end
+                try:
+                    s = float(body.get("start", cur_s))
+                    e = float(body.get("end", cur_e))
+                except (TypeError, ValueError):
+                    raise HTTPException(422, "Start und Ende müssen Zahlen sein")
+                words = [w for seg in job.load_model("transcript.json", Transcript).segments for w in seg.words]
+                dur = (_load(job, "probe.json", ProbeInfo) or ProbeInfo(duration_s=e, width=0, height=0, fps=0,
+                                                                       has_audio=True)).duration_s
+                s, e = max(0.0, quality.snap(s, words, "start")), min(dur, quality.snap(e, words, "end"))
+                lo, hi = limits(p)
+                if not lo <= e - s <= hi:
+                    raise HTTPException(422, f"Der Clip ist {e - s:.1f} s lang, erlaubt sind {lo:.0f} bis {hi:.0f} s")
+                if shown is not None and abs(s - shown.start) < 1e-3 and abs(e - shown.end) < 1e-3:
+                    s = e = None    # back to the AI times
+                r = r.model_copy(update={"start": None if s is None else round(s, 3),
+                                         "end": None if e is None else round(e, 3)})
+            rev.clips[clip_id] = r
+            review.save(job, rev)
+        after = r.model_dump()
+        if after != before:
+            review.log_correction(settings.data_dir, job, {
+                "kind": "clip", "clip_id": clip_id, "candidate_id": r.candidate_id,
+                "ai": {"start": base.start, "end": base.end, "title": base.title, "score": base.score} if base else None,
+                "before": before, "after": after})
+        return clip_view(job, clip_id)
+
+    @app.post("/api/jobs/{job_id}/words")
+    def post_words(job_id: str, body: dict = Body(...)):
+        job = store.job(job_id)
+        not_busy(job_id)
+        tr = job.load_model("transcript.json", Transcript)
+        by_start = {review.wkey(w.start): w for s in tr.segments for w in s.words}
+        changed, log = 0, []
+        with store.edit_lock:
+            rev = review.load(job)
+            for ed in body.get("edits", []):
+                try:
+                    k = review.wkey(float(ed["start"]))
+                except (KeyError, TypeError, ValueError):
+                    raise HTTPException(422, "Wort ohne gültige Startzeit")
+                w = by_start.get(k)
+                if w is None:
+                    raise HTTPException(404, f"Kein Wort bei {k} s")
+                new = str(ed.get("w", "")).strip()
+                if len(new) > 60:
+                    raise HTTPException(422, "Das Wort ist zu lang")
+                old = rev.words.get(k)
+                if new == w.w:
+                    rev.words.pop(k, None)
+                else:
+                    rev.words[k] = new
+                if rev.words.get(k) != old:
+                    changed += 1
+                    log.append({"start": w.start, "orig": w.w, "before": old, "after": rev.words.get(k)})
+            review.save(job, rev)
+        for entry in log:
+            review.log_correction(settings.data_dir, job, {"kind": "word", **entry})
+        p = store.job_settings(job)[0].pipeline
+        clips, _, dirty = store.clips(job, p)
+        return {"changed": changed, "dirty": dirty,
+                "stale": [c["clip_id"] for c in clips if not c["rendered"] and c["review"] != "rejected"]}
+
+    @app.post("/api/jobs/{job_id}/moments/{moment_id}")
+    def add_moment(job_id: str, moment_id: str):
+        job = store.job(job_id)
+        not_busy(job_id)
+        p = store.job_settings(job)[0].pipeline
+        cands = _load(job, "moments.json", Candidates)
+        m = next((c for c in (cands.candidates if cands else []) if c.id == moment_id), None)
+        if m is None:
+            raise HTTPException(404, "Moment nicht gefunden")
+        tr = job.load_model("transcript.json", Transcript)
+        words = [w for s in tr.segments for w in s.words]
+        start, end = m.variants.get(p["variants"]["render"], (m.start, m.end)) if m.variants else (m.start, m.end)
+        b = p["boundaries"]
+        probe = _load(job, "probe.json", ProbeInfo)
+        if probe is None:
+            raise HTTPException(409, "Das Video ist noch nicht fertig analysiert")
+        s, e = boundaries.padded(start, end, words, b["pad_before_s"], b["pad_after_s"], probe.duration_s)
+        lo, hi = limits(p)
+        if e - s > hi:
+            e = quality.snap(s + hi, words, "start")
+        if e - s < lo:           # a short moment: grow it at the end (then at the start) to the shortest length
+            e = min(probe.duration_s, quality.snap(s + lo, words, "end"))
+            if e - s < lo:
+                s = max(0.0, quality.snap(e - lo, words, "start"))
+        if not lo - 0.01 <= e - s <= hi + 0.01:
+            raise HTTPException(422, f"Dieser Moment passt nicht in {lo:.0f} bis {hi:.0f} s")
+        seg_by_id = {x.id: x for x in tr.segments}
+        cid = f"u_{moment_id}"
+        with store.edit_lock:
+            rev = review.load(job)
+            plan = job.load_model("plan.json", Plan)
+            if any(c.candidate_id == moment_id and not c.series_id for c in plan.clips):
+                raise HTTPException(409, "Dieser Moment ist schon ein Clip")
+            rev.clips[cid] = ClipReview(candidate_id=moment_id, review="accepted", start=round(s, 3), end=round(e, 3),
+                                        title=m.title, added=True, reason=m.reason, score=m.score,
+                                        peak=seg_by_id[m.peak_seg].start if m.peak_seg in seg_by_id else None)
+            review.save(job, rev)
+        review.log_correction(settings.data_dir, job, {"kind": "add", "clip_id": cid, "candidate_id": moment_id,
+                                                       "score": m.score, "start": s, "end": e})
+        return clip_view(job, cid)
+
+    @app.post("/api/jobs/{job_id}/render")
+    def render(job_id: str):
+        job = store.job(job_id)
+        if store.tasks.busy_job(job_id):
+            raise HTTPException(409, "Für dieses Video läuft schon eine Aufgabe")
+        from .. import pipeline
+
+        def fn(log):
+            jset, opts = store.job_settings(job)
+            if opts is None:
+                opts = store.old_job_options(job)
+                log(f"Optionen: unbekannt (alter Job), Standardwerte mit Profil {opts['profile']}")
+            pipeline.run(job.manifest.source.value, jset, log=log, job_dir=job.dir, options=opts)
+        return {"task_id": store.tasks.add("render", job_id, fn)["task_id"]}
+
+    @app.post("/api/jobs")
+    def new_job(body: dict = Body(...)):
+        source = str(body.get("source") or "").strip().strip('"')
+        if not source:
+            raise HTTPException(422, "Bitte einen Link oder Dateipfad angeben")
+        if not ingest.is_url(source) and not Path(source).expanduser().is_file():
+            raise HTTPException(422, "Datei nicht gefunden")
+        opts = run_options.clean(body.get("options"))
+        try:
+            jset = run_options.settings_for(opts, settings.data_dir)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        from .. import pipeline
+
+        def fn(log):
+            pipeline.run(source, jset, log=log, options=opts)
+        return {"task_id": store.tasks.add("run", None, fn)["task_id"], "job_id": None}
+
+    @app.get("/api/tasks")
+    def list_tasks():
+        return [Tasks.view(t) for t in sorted(store.tasks.all(), key=lambda t: int(t["task_id"][1:]),
+                                              reverse=True)]
+
+    @app.get("/api/tasks/{task_id}")
+    def get_task(task_id: str):
+        t = store.tasks.items.get(task_id)
+        if t is None:
+            raise HTTPException(404, "Aufgabe nicht gefunden")
+        return Tasks.view(t)
+
+    @app.get("/api/jobs/{job_id}/preview")
+    def preview(job_id: str, start: float, end: float | None = None):
+        job = store.job(job_id)
+        try:
+            path, offset = sources.source_for(job, start, end if end is not None else start + 1)
+        except sources.VideoUnavailable:
+            raise HTTPException(404, "Für diese Stelle ist kein Video geladen (Modus B)")
+        if not Path(path).exists() or not (_load(job, "probe.json", ProbeInfo) or ProbeInfo(
+                duration_s=0, width=0, height=0, fps=0, has_audio=True)).has_video:
+            raise HTTPException(404, "Das Originalvideo ist nicht mehr da")
+        return {"url": f"/api/jobs/{job_id}/preview/file?start={start}&end={end if end is not None else start + 1}",
+                "offset": offset}
+
+    @app.get("/api/jobs/{job_id}/preview/file")
+    def preview_file(job_id: str, start: float, end: float):
+        job = store.job(job_id)
+        try:
+            path, _ = sources.source_for(job, start, end)
+        except sources.VideoUnavailable:
+            raise HTTPException(404, "Für diese Stelle ist kein Video geladen (Modus B)")
+        if not Path(path).exists():
+            raise HTTPException(404, "Das Originalvideo ist nicht mehr da")
+        return FileResponse(path)
+
+    @app.get("/media/{job_id}/{rel:path}")
+    def media(job_id: str, rel: str):
+        job = store.job(job_id)
+        root = job.dir.resolve()
+        p = (root / rel).resolve()
+        if root not in p.parents or not p.is_file():
+            raise HTTPException(404, "Datei nicht gefunden")
+        return FileResponse(p)
+
+    if STATIC.exists():
+        app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")
+    return app
+
+
+def serve(data_dir=None, host: str = "127.0.0.1", port: int = 8765, open_browser: bool = True) -> None:
+    import uvicorn
+
+    settings = load_settings(None, data_dir)
+    app = create_app(settings)
+    url = f"http://{'127.0.0.1' if host in ('0.0.0.0', '::') else host}:{port}/"
+    print(f"ClipForge Prüfliste: {url}  (Daten: {settings.data_dir}, beenden mit Ctrl+C)")
+    if open_browser:
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    uvicorn.run(app, host=host, port=port, log_level="warning")

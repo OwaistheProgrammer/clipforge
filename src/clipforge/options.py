@@ -1,0 +1,101 @@
+"""Run options (CLI flags or the review UI) on top of config/: one place, stored per job.
+
+A job remembers the options of its last run in options.json, so a rerender from the review UI
+uses the same style, formats and layout as the run that made the clips.
+"""
+
+from __future__ import annotations
+
+import json
+
+from .config import STYLES_DIR, Settings, load_settings
+
+OPTIONS = "options.json"
+CHOICES = {"layout": ("auto", "crop", "blur", "black", "split", "facecam"), "variant": ("short", "medium", "long"),
+           "mode": ("auto", "a", "b"), "burned_subs": ("keep", "crop", "cover", "delogo", "ignore"),
+           "profile": ("fast", "balanced", "quality")}
+KEYS = ("profile", "clips", "min_score", "captions", "style", "hook", "series", "variant", "formats", "layout",
+        "zoom", "burned_subs", "mode", "language")
+
+
+def clean(opts: dict | None) -> dict:
+    """Only known keys with a value; formats as a list."""
+    out = {k: v for k, v in (opts or {}).items() if k in KEYS and v is not None and v != ""}
+    if isinstance(out.get("formats"), str):
+        out["formats"] = [f.strip() for f in out["formats"].split(",") if f.strip()]
+    for k in ("captions", "hook", "series"):      # "on"/"off" from the CLI, true/false from JSON
+        if isinstance(out.get(k), str):
+            out[k] = out[k] == "on"
+    return out
+
+
+def check(o: dict) -> None:
+    """Same choices as the CLI (argparse) checks, for options from the review page."""
+    for k, allowed in CHOICES.items():
+        if k in o and o[k] not in allowed:
+            raise ValueError(f"unknown {k} '{o[k]}', choose from {', '.join(allowed)}")
+    if "style" in o and o["style"] not in {x.stem for x in STYLES_DIR.glob("*.json")}:
+        raise ValueError(f"unknown style '{o['style']}'")
+    for k in ("clips", "min_score"):
+        if k in o and not isinstance(o[k], int | float):
+            raise ValueError(f"{k} must be a number")
+
+
+def apply(settings: Settings, opts: dict) -> Settings:
+    p = settings.pipeline
+    o = clean(opts)
+    check(o)
+    if o.get("clips"):
+        p["clips"]["render_max"] = int(o["clips"])
+    if "min_score" in o:
+        p["clips"]["render_min_score"] = int(o["min_score"])
+    if "captions" in o:
+        p["output"]["captions"] = bool(o["captions"])
+    if "style" in o:
+        p["output"]["style"] = o["style"]
+    if "hook" in o:
+        p["output"]["hook"] = bool(o["hook"])
+    if "series" in o:
+        p["series"]["enabled"] = bool(o["series"])
+    if "variant" in o:
+        p["variants"]["render"] = o["variant"]
+    if "formats" in o:
+        unknown = [f for f in o["formats"] if f not in p["format_sizes"]]
+        if unknown or not o["formats"]:
+            raise ValueError(f"unknown format {unknown}, choose from {list(p['format_sizes'])}")
+        p["output"]["formats"] = list(o["formats"])
+    if "layout" in o:
+        p["output"]["layout"] = o["layout"]
+    if o.get("zoom"):      # like the CLI before: 0 means "not set"
+        p["layout"]["blur_zoom"] = float(o["zoom"])
+    if "burned_subs" in o:
+        p["burned_subs"]["action"] = o["burned_subs"]
+    if "mode" in o:
+        p.setdefault("mode_b", {})["mode"] = o["mode"]
+    if "language" in o:
+        from .stages.transcribe import check_language
+
+        p["transcribe"]["language"] = check_language(o["language"])
+    return settings
+
+
+def settings_for(opts: dict | None, data_dir=None) -> Settings:
+    o = clean(opts)
+    return apply(load_settings(o.get("profile"), data_dir), o)
+
+
+def save(job, opts: dict | None, profile_name: str) -> None:
+    o = clean(opts)
+    o["profile"] = profile_name
+    job.path(OPTIONS).write_text(json.dumps(o, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def load(job) -> dict | None:
+    """Options of the job's last run, None for jobs from before M10."""
+    p = job.path(OPTIONS)
+    if not p.exists():
+        return None
+    try:
+        return clean(json.loads(p.read_text(encoding="utf-8")))
+    except (ValueError, OSError):
+        return None

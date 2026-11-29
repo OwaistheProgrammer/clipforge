@@ -8,6 +8,7 @@ the one stored in the manifest and its outputs still exist.
 from __future__ import annotations
 
 import hashlib
+import os
 import json
 import secrets
 import time
@@ -79,7 +80,9 @@ class Job:
     def save_model(self, name: str, model: BaseModel) -> Path:
         p = self.path(name)
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(model.model_dump_json(indent=1), encoding="utf-8")
+        tmp = p.with_name(p.name + ".tmp")
+        tmp.write_text(model.model_dump_json(indent=1), encoding="utf-8")
+        os.replace(tmp, p)      # atomic: a reader in another thread never sees half a file
         return p
 
     def load_model(self, name: str, cls_: type[T]) -> T:

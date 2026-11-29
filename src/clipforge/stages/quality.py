@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from pydantic import ValidationError
 
+from ..review import locked
 from ..sources import VideoUnavailable
 
 from ..models import (Candidates, ClipFix, ClipQc, Critique, Critiques, PlannedClip, QcCheck, QcFixes, QcRound,
@@ -72,26 +73,28 @@ def decide(clip: PlannedClip, tech: QcTech, crit: Critique, rnd: int, max_rounds
            reject_is_review: bool = True, words: list | None = None,
            move_times: bool = True) -> tuple[str, tuple[float, float] | None, str]:
     """(status pass|fix|needs_review, new times for fix, why).
-    Parts of a series touch each other, so they are never moved (problems -> needs_review)."""
+    Parts of a series touch each other, and a person chose the times of edited clips,
+    so those are never moved (problems -> needs_review)."""
     failed = [c for c in tech.checks if not c.passed]
     if not move_times and crit.verdict == "fix":     # the critic may only judge, not move the clip
         crit = crit.model_copy(update={"verdict": "ok", "start": None, "end": None})
     if crit.verdict == "reject" and reject_is_review:
         return "needs_review", None, "critic: reject"
     new, why = None, ""
-    if clip.series_id:
+    fixed = bool(clip.series_id) or locked(clip)
+    if fixed:
         pass
     elif crit.verdict == "fix" and crit.start is not None and crit.end is not None:
         new, why = (round(crit.start, 3), round(crit.end, 3)), "critic: " + "; ".join(crit.issues)[:200]
     elif failed:
         new = tech_fix(clip, failed, min_s, max_s, words)
         why = "checks: " + ", ".join(c.name for c in failed)
-    wanted_move = clip.series_id and crit.verdict == "fix" and crit.start is not None
+    wanted_move = fixed and crit.verdict == "fix" and crit.start is not None
     if not failed and crit.verdict in ("ok", "skipped", "fix") and new is None and not wanted_move:
         return "pass", None, ""
     if new is not None and rnd <= max_rounds:
         return "fix", new, why
-    if not failed:      # series part: the critic wanted other times, a person decides
+    if not failed:      # series part or edited clip: the critic wanted other times, a person decides
         return "needs_review", None, "critic: " + "; ".join(crit.issues)[:200]
     return "needs_review", None, why or "checks: " + ", ".join(c.name for c in failed)
 
@@ -124,7 +127,8 @@ def run_rounds(job, settings, plan_clips: list[PlannedClip], render_clip, check_
     fixes = load_fixes(job)
     orig = {c.clip_id: (c.start, c.end) for c in plan_clips}
     clips = apply_fixes(plan_clips, fixes)
-    fixes.fixes = {k: v for k, v in fixes.fixes.items() if k in orig and (v.orig_start, v.orig_end) == orig[k]}
+    # drop fixes that no longer fit; keep those of clips not checked in this run (rejected, not loaded)
+    fixes.fixes = {k: v for k, v in fixes.fixes.items() if k not in orig or (v.orig_start, v.orig_end) == orig[k]}
     by_id = {c.clip_id: c for c in clips}
     rounds: dict[str, list[QcRound]] = {c.clip_id: [] for c in clips}
     final: dict[str, tuple[str, Critique, QcTech]] = {}

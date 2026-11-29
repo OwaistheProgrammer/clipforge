@@ -22,7 +22,7 @@ Status: ⬜ offen · 🔄 in Arbeit · ✅ fertig
 - ✅ **M9 Modus B + mehr Quellen:** (2026-11-29 fertig.) `--mode auto|a|b` (auto: B über `mode_b_above_minutes`, nur YouTube/Twitch/Kick): erst Metadaten + nur Ton, nach der Auswahl nur Abschnitte ±60 s (`stages/fetch_sections.py`, `sources.source_for`), Zeitversatz per Ton-Abgleich gemessen, Nachladen bei verschobenen Clips. Echt getestet mit k9LRyn0sMGQ: 57 MB statt 311 MB, Abschnitt auf 0.01 s genau. Plattformen per Metadaten geprüft: Twitch, Kick, X, Instagram, TikTok gehen ohne Login (Abschnitte bei Twitch/Kick noch ungetestet).
 
 ## Phase 3 – Kontrolle und Export
-- ⬜ **M10 Prüfliste (Gradio):** Vorschläge ansehen, annehmen/ablehnen, Start/Ende verschieben, Text korrigieren, nur geänderte Clips neu rendern, Korrekturen loggen.
+- ✅ **M10 Prüfliste (2026-11-29, FastAPI + eigene Weboberfläche statt Gradio):** `uv run clipforge ui`. Vorschläge ansehen, annehmen/ablehnen, Start/Ende per Wort verschieben, Titel und Wörter korrigieren, Momente als Clip hinzufügen, neue Videos starten, nur geänderte Clips neu rendern, Korrekturen in `data/corrections.jsonl` (für M17).
 - 🔄 **M11 Multi-Format-Export:** (Teil fertig 2026-11-27: 7 Formate in `config/formats.toml`, `--format 9x16,1x1`.) 4:5, 1:1, 16:9, Plattform-Presets (offiziell geprüft), Vorschau mit Safe Zones.
 - 🔄 **M12 Teile:** (2026-11-28 vorgezogen, mit `--series on`: das LLM nennt 1–2 längere Geschichten (75–180 s), sie werden an Satzgrenzen in Teile von 25–55 s geschnitten, bevorzugt nach einer Frage oder Pause, mit Etikett «Teil 1/3» in der Sprache des Videos. Offen: echter Cliffhanger-Text, Messung ob Teile gut ankommen.) Splitten an Pausen, «Teil 1/2», Cliffhanger.
 
