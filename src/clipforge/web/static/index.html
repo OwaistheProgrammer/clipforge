@@ -36,6 +36,11 @@
     <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 4l8.5 4.5L12 13 3.5 8.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M3.5 12.5L12 17l8.5-4.5M3.5 16.5L12 21l8.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
     <symbol id="i-sparkle"viewBox="0 0 24 24"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z" fill="currentColor"/><path d="M18.5 15.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" fill="currentColor"/></symbol>
+    <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6.5h11M4 12h11M4 17.5h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17.5 14.5l4 3-4 3z" fill="currentColor"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M7 14l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-top" viewBox="0 0 24 24"><path d="M6 5h12M7.5 14.5L12 10l4.5 4.5M12 10v10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/></symbol>
   </svg>
 
   <header class="topbar">
@@ -44,6 +49,11 @@
       <span class="brand-name">ClipForge</span>
     </a>
     <div class="topbar-slot" id="topbar-slot"></div>
+    <button class="qbtn" id="queue-btn" type="button" aria-haspopup="dialog" aria-controls="queue-drawer" title="Warteschlange: alle Aufgaben">
+      <span class="qbtn-icon" aria-hidden="true"><svg><use href="#i-queue"/></svg></span>
+      <span class="qbtn-label">Warteschlange</span>
+      <span class="qbtn-badge" id="queue-badge" hidden></span>
+    </button>
     <button class="icon-btn" id="help-btn" type="button" aria-label="Tastenkürzel anzeigen (?)" title="Tastenkürzel (?)">
       <svg><use href="#i-keyboard"/></svg>
     </button>
@@ -52,6 +62,17 @@
   <main id="app" tabindex="-1"></main>
 
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+  <dialog class="drawer" id="queue-drawer" aria-labelledby="queue-title">
+    <div class="drawer-head">
+      <div class="grow">
+        <h2 id="queue-title">Warteschlange</h2>
+        <p class="muted small" id="queue-sub">Eine Aufgabe nach der anderen.</p>
+      </div>
+      <button class="icon-btn" type="button" data-close aria-label="Schliessen (Esc)" title="Schliessen (Esc)"><svg><use href="#i-x"/></svg></button>
+    </div>
+    <div class="drawer-body" id="queue-body"></div>
+  </dialog>
 
   <dialog class="dialog" id="help-dialog" aria-labelledby="help-title">
     <div class="dialog-head">

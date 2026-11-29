@@ -190,91 +190,602 @@ async function loadOptions() {
   return S.options;
 }
 
-// ---------------------------------------------------------------- task watcher (one at a time)
+// ---------------------------------------------------------------- task watcher (one render at a time)
+
+const isOpenState = (s) => s === "queued" || s === "running";
+const isEndState = (s) => s === "done" || s === "failed" || s === "cancelled";
 
 const Task = {
-  id: null, data: null, timer: null, onUpdate: null, onDone: null, hideTimer: null,
+  id: null, data: null, timer: null, onUpdate: null, onDone: null, hideTimer: null, _confirm: false,
   start(id, kind) {
     this.stop();
     this.id = id;
-    this.data = { task_id: id, kind, state: "queued", step: null, log: [], started: Date.now() / 1000 };
+    this.data = { task_id: id, kind, state: "queued", step: null, log: [], started: null, created: Date.now() / 1000 };
     this.notify();
     this.poll();
   },
   async poll() {
     if (!this.id) return;
+    const id = this.id;
     try {
-      const t = await api("GET", `/api/tasks/${encodeURIComponent(this.id)}`);
-      if (t.task_id !== this.id && this.id) { /* stale */ }
+      const t = await api("GET", `/api/tasks/${encodeURIComponent(id)}`);
+      if (this.id !== id) return;          // switched to another task meanwhile
       this.data = t;
       this.notify();
-      if (t.state === "done" || t.state === "failed") {
-        const cb = this.onDone; this.timer = null;
+      if (isEndState(t.state)) {
+        const cb = this.onDone; this.timer = null; this._confirm = false;
         cb && cb(t);
         return;
       }
     } catch (e) {
+      if (this.id !== id) return;
       if (e.status === 404) { this.data = { ...this.data, state: "failed", error: "Die Aufgabe ist nicht mehr bekannt (Server neu gestartet?)." }; this.notify(); return; }
     }
-    this.timer = setTimeout(() => this.poll(), 1300);
+    this.timer = setTimeout(() => this.poll(), this.data?.state === "queued" ? 2000 : 1300);
   },
   notify() { this.onUpdate && this.onUpdate(this.data); },
-  stop() { clearTimeout(this.timer); this.timer = null; this.id = null; this.data = null; },
-  get active() { return this.data && (this.data.state === "queued" || this.data.state === "running"); },
+  stop() { clearTimeout(this.timer); clearTimeout(this.hideTimer); this.timer = null; this.id = null; this.data = null; this._confirm = false; },
+  get active() { return !!this.data && isOpenState(this.data.state); },
 };
 
-function humanStep(step, kind) {
-  if (!step) return kind === "run" ? "Wird vorbereitet …" : "Wartet auf den Start …";
-  const parts = step.split(":");
+const STEP_LABEL = {
+  ingest: "Video wird geladen", download: "Video wird heruntergeladen", probe: "Video wird untersucht",
+  audio: "Ton wird vorbereitet", transcribe: "Transkribieren (Whisper)", signals: "Lachen und Reaktionen werden gesucht",
+  select: "KI wählt Momente", boundaries: "Schnittpunkte werden gesetzt", titles: "Titel werden geschrieben",
+  cliffhanger: "Teaser für den nächsten Teil", fetch_sections: "Abschnitte werden geladen", sections: "Abschnitte werden geladen",
+  track: "Gesichter werden verfolgt", reframe: "Bildausschnitt wird berechnet", subs: "Eingebrannte Untertitel werden geprüft",
+  captions: "Untertitel werden erstellt", render: "Clips werden gerendert", plate: "Vorschau wird erstellt",
+  qc: "Qualität wird geprüft", critic: "KI-Kritiker schaut die Clips an", critic_one: "KI-Kritiker schaut die Clips an",
+  quality: "Verbesserungsrunde", score: "Noten werden berechnet", export: "Export-Ordner wird erstellt",
+};
+// Steps that can take minutes (cancel waits for them).
+const SLOW_STEPS = new Set(["select", "titles", "critic", "critic_one", "cliffhanger", "transcribe", "download"]);
+
+function humanStep(step, kind, jobId, state) {
+  if (!step) {
+    if (state === "queued") return "Wartet in der Warteschlange";
+    return kind === "run" ? "Wird vorbereitet …" : "Startet …";
+  }
+  const parts = String(step).split(":");
   const clipName = (id) => {
-    const c = S.job?.clips?.find((x) => x.clip_id === id);
+    const c = (!jobId || jobId === S.jobId) ? S.job?.clips?.find((x) => x.clip_id === id) : null;
     return c ? `«${c.title}»` : id;
   };
-  const map = {
-    ingest: "Video wird geladen", download: "Video wird heruntergeladen", probe: "Video wird untersucht",
-    audio: "Ton wird vorbereitet", transcribe: "Sprache wird erkannt (Whisper)", signals: "Lachen und Reaktionen werden gesucht",
-    select: "KI sucht die besten Momente", boundaries: "Schnittpunkte werden gesetzt", titles: "Titel werden geschrieben",
-    track: "Gesichter werden verfolgt", reframe: "Bildausschnitt wird berechnet", subs: "Eingebrannte Untertitel werden geprüft",
-    captions: "Untertitel werden erstellt", render: "Clips werden gerendert", qc: "Qualität wird geprüft",
-    critic: "KI-Kritiker schaut die Clips an", quality: "Verbesserungsrunde", score: "Noten werden berechnet",
-    export: "Export-Ordner wird erstellt", sections: "Abschnitte werden geladen",
-  };
-  const base = map[parts[0]] || step;
+  const base = STEP_LABEL[parts[0]] || step;
   if (parts.length >= 2) {
-    if (parts[0] === "render") return `Clip ${clipName(parts[1])} wird gerendert${parts[2] ? ` (${fmtFormat(parts[2])})` : ""}`;
-    if (parts[0] === "captions") return `Untertitel für ${clipName(parts[1])}`;
+    if (parts[0] === "render") return `Rendern Clip ${clipName(parts[1])}${parts[2] ? ` (${fmtFormat(parts[2])})` : ""}`;
+    if (parts[0] === "captions") return `Untertitel für Clip ${clipName(parts[1])}`;
+    if (parts[0] === "critic" && /^r\d+$/.test(parts[1])) return `${base} (Runde ${parts[1].slice(1)})`;
+    if (STEP_LABEL[parts[0]] && /^c\d+/.test(parts[1])) return `${base} (Clip ${clipName(parts[1])})`;
     return `${base} – ${parts.slice(1).join(" ")}`;
   }
   return base;
 }
 
-/** The progress card used on both pages. */
-function taskPanel(t, { title, onClose, doneText, doneAction }) {
-  const running = t.state === "queued" || t.state === "running";
-  const elapsed = Math.max(0, Math.round(((t.ended || Date.now() / 1000) - (t.started || Date.now() / 1000))));
+/** "3:07" or "1:02:03". */
+function fmtClock(sec) {
+  sec = Math.max(0, Math.round(sec || 0));
+  const hh = Math.floor(sec / 3600), mm = Math.floor((sec % 3600) / 60), ss = sec % 60;
+  const p = (n) => String(n).padStart(2, "0");
+  return hh ? `${hh}:${p(mm)}:${p(ss)}` : `${mm}:${p(ss)}`;
+}
+
+/** Text for a waiting task: where it is and when it starts. */
+function waitText(t) {
+  const q = Q.data;
+  const runningOther = (q?.tasks || []).some((x) => x.state === "running" && x.task_id !== t.task_id);
+  if (q?.paused) return "Die Warteschlange ist pausiert. Mit «Fortsetzen» geht es weiter.";
+  if (t.position === 1) return runningOther ? "Startet, sobald die laufende Aufgabe fertig ist." : "Startet gleich …";
+  if (t.position > 1) return `Vorher ${t.position - 1 === 1 ? "kommt noch 1 Aufgabe" : `kommen noch ${t.position - 1} Aufgaben`}.`;
+  return "Wartet auf den Start …";
+}
+
+/** The progress card used on the review page (render or run of this job). */
+function taskPanel(t, { title, onClose, doneText, doneAction, onCancel, hint }) {
+  const running = t.state === "running", queued = t.state === "queued", open = running || queued;
+  const now = Date.now() / 1000;
+  const elapsed = running || t.ended ? Math.max(0, (t.ended || now) - (t.started || t.ended || now)) : 0;
+  let iconBox, titleText, stepText;
+  if (queued) {
+    iconBox = h("div", { class: "task-icon wait" }, ico("queue"));
+    titleText = t.position ? `In der Warteschlange, Platz ${t.position}` : "In der Warteschlange";
+    stepText = waitText(t);
+  } else if (running) {
+    iconBox = h("div", { class: "task-icon run" }, h("div", { class: "spinner" }));
+    titleText = title;
+    stepText = t.cancel ? "Wird abgebrochen – stoppt nach dem aktuellen Schritt …" : humanStep(t.step, t.kind, t.job_id, t.state);
+  } else if (t.state === "cancelled") {
+    iconBox = h("div", { class: "task-icon idle" }, ico("stop"));
+    titleText = "Abgebrochen";
+    stepText = "Bereits fertige Schritte bleiben gespeichert.";
+  } else {
+    const ok = t.state === "done";
+    iconBox = h("div", { class: `task-icon ${ok ? "ok" : "bad"}` }, ico(ok ? "check" : "alert"));
+    titleText = ok ? doneText : "Das hat leider nicht geklappt";
+    stepText = ok ? "Alles fertig." : (t.error || "Unbekannter Fehler");
+  }
+  let cancelUi = null;
+  if (open && onCancel && !t.cancel) {
+    cancelUi = Task._confirm && running
+      ? h("span", { class: "task-confirm" },
+        h("button", { class: "btn sm danger", type: "button", onclick: () => { Task._confirm = false; onCancel(t); } }, "Ja, abbrechen"),
+        h("button", { class: "btn ghost sm", type: "button", onclick: () => { Task._confirm = false; Task.notify(); } }, "Nein"))
+      : h("button", {
+        class: "btn ghost sm", type: "button", title: queued ? "Aus der Warteschlange nehmen" : "Aufgabe abbrechen",
+        onclick: () => { if (running) { Task._confirm = true; Task.notify(); } else onCancel(t); },
+      }, ico("x"), "Abbrechen");
+  }
   const head = h("div", { class: "task-head" },
-    running ? h("div", { class: "task-icon run" }, h("div", { class: "spinner" }))
-      : h("div", { class: `task-icon ${t.state === "done" ? "ok" : "bad"}` }, ico(t.state === "done" ? "check" : "alert")),
+    iconBox,
     h("div", { class: "grow" },
-      h("div", { class: "task-title", text: running ? title : t.state === "done" ? doneText : "Das hat leider nicht geklappt" }),
-      h("div", { class: "task-step", text: running ? humanStep(t.step, t.kind) : t.state === "done" ? "Alles fertig." : (t.error || "Unbekannter Fehler") }),
+      h("div", { class: "task-title", text: titleText }),
+      h("div", { class: "task-step", title: stepText, text: stepText }),
     ),
-    h("span", { class: "task-time", text: `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}` }),
+    !queued && h("span", { class: "task-time", text: fmtClock(elapsed) }),
     t.state === "done" && doneAction,
-    !running && onClose && h("button", { class: "icon-btn sm", type: "button", "aria-label": "Schliessen", onclick: onClose }, ico("x")),
+    open && h("button", { class: "btn ghost sm task-qlink", type: "button", onclick: () => openQueue(), title: "Alle Aufgaben ansehen" }, ico("queue"), h("span", { text: "Warteschlange" })),
+    cancelUi,
+    !open && onClose && h("button", { class: "icon-btn sm", type: "button", "aria-label": "Schliessen", onclick: onClose }, ico("x")),
   );
-  const prog = h("div", { class: `progress ${t.state === "done" ? "done" : t.state === "failed" ? "failed" : ""}` }, h("i"));
+  const confirmNote = Task._confirm && running && !t.cancel
+    ? h("p", { class: "task-note warn" }, ico("info"), cancelNote(t)) : null;
+  const cancelNoteEl = running && t.cancel ? h("p", { class: "task-note" }, ico("info"), cancelNote(t)) : null;
+  const hintEl = hint && open ? h("p", { class: "task-note" }, ico("info"), hint) : null;
+  const prog = h("div", { class: `progress ${queued ? "waiting" : t.state === "done" ? "done" : t.state === "failed" ? "failed" : t.state === "cancelled" ? "stopped" : ""}` }, h("i"));
   const logLines = (t.log || []).slice(-60);
-  const det = h("details", { class: "notes", style: { marginTop: "10px" } },
+  const det = queued ? null : h("details", { class: "notes", style: { marginTop: "10px" } },
     h("summary", {}, ico("chevron"), `Protokoll (${(t.log || []).length} Zeilen)`),
     h("div", { class: "log", text: logLines.join("\n") || "Noch keine Einträge." }),
   );
-  if (Task._logOpen) det.open = true;
-  det.addEventListener("toggle", () => { Task._logOpen = det.open; });
-  const card = h("div", { class: "task", "aria-live": "polite" }, head, prog, det);
+  if (det) {
+    if (Task._logOpen) det.open = true;
+    det.addEventListener("toggle", () => { Task._logOpen = det.open; });
+  }
+  const card = h("div", { class: `task ${queued ? "is-waiting" : ""}`, "aria-live": "polite" }, head, prog, confirmNote, cancelNoteEl, hintEl, det);
   queueMicrotask(() => { const l = $(".log", card); if (l) l.scrollTop = l.scrollHeight; });
   return card;
 }
+
+/** What happens after "Abbrechen" on a running task. */
+function cancelNote(t) {
+  const base = String(t.step || "").split(":")[0];
+  const slow = SLOW_STEPS.has(base);
+  return `Die Aufgabe stoppt nach dem aktuellen Schritt${slow ? ` («${STEP_LABEL[base] || base}»). Das kann einige Minuten dauern` : ""}. Fertige Schritte bleiben gespeichert.`;
+}
+
+async function cancelTask(t, { quiet = false } = {}) {
+  try {
+    const r = await api("POST", `/api/tasks/${encodeURIComponent(t.task_id)}/cancel`);
+    if (!quiet) {
+      toast(r.state === "cancelled" ? "Aus der Warteschlange genommen."
+        : "Wird abgebrochen. Die Aufgabe stoppt nach dem aktuellen Schritt.");
+    }
+    if (Task.id === r.task_id) { Task.data = { ...Task.data, ...r, log: Task.data?.log || [] }; Task.notify(); if (isEndState(r.state)) { clearTimeout(Task.timer); Task.timer = null; Task.onDone && Task.onDone(Task.data); } }
+    qKick();
+    return r;
+  } catch (e) { toastErr(e); qKick(); return null; }
+}
+
+// ---------------------------------------------------------------- queue (M14)
+
+const KIND_LABEL = { run: "Neues Video", render: "Neu rendern", plate: "Vorschau" };
+const KIND_RUN_TITLE = { run: "Video wird verarbeitet", render: "Clips werden neu gerendert", plate: "Vorschau wird erstellt" };
+
+const Q = {
+  data: null, err: null, timer: null, prev: null, busyKey: null, logs: {}, openLogs: new Set(),
+  confirm: null, showAllDone: false, structKey: null, polling: false,
+};
+
+function qDrawer() { return $("#queue-drawer"); }
+function qIsOpen() { return !!qDrawer()?.open; }
+
+function openQueue() {
+  const d = qDrawer();
+  closePop();
+  if (!d.open) { d.showModal(); d.append($("#toasts")); }   // toasts stay visible above the modal
+  Q.structKey = null;
+  qRender();
+  qKick();
+}
+
+function qKick() { clearTimeout(Q.timer); Q.timer = setTimeout(qPoll, 60); }
+
+async function qPoll() {
+  clearTimeout(Q.timer);
+  if (Q.polling) { Q.timer = setTimeout(qPoll, 400); return; }
+  Q.polling = true;
+  try {
+    const data = await api("GET", "/api/queue");
+    Q.err = null;
+    qOnData(data);
+    if (qIsOpen()) await qFetchLogs();
+  } catch (e) {
+    Q.err = e.message;
+    qRender();
+  } finally {
+    Q.polling = false;
+  }
+  const tasks = Q.data?.tasks || [];
+  const running = tasks.some((t) => t.state === "running");
+  const waiting = tasks.some((t) => t.state === "queued");
+  let ms = 10000;
+  if (qIsOpen() || running) ms = 1500;
+  else if (waiting) ms = Q.data?.paused ? 5000 : 2000;
+  if (Q.err) ms = 5000;
+  if (document.hidden) ms = Math.max(ms, 8000);
+  Q.timer = setTimeout(qPoll, ms);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) qKick(); });
+
+function qOnData(data) {
+  const before = Q.prev;
+  Q.data = data;
+  const now = new Map(data.tasks.map((t) => [t.task_id, t]));
+  if (before) {
+    let reloadJobs = false;
+    for (const t of data.tasks) {
+      const old = before.get(t.task_id);
+      if (!old) continue;
+      if (t.kind === "run" && t.job_id && !old.job_id) reloadJobs = true;      // the new job folder exists now
+      if (!isOpenState(old.state) || !isEndState(t.state)) continue;
+      if (t.kind === "run") {
+        reloadJobs = true;
+        if (t.state === "done") {
+          toast(`Video fertig: ${shortLabel(t)}`, t.job_id ? { action: { label: "Clips prüfen", fn: () => { location.hash = `#/job/${encodeURIComponent(t.job_id)}`; } }, timeout: 9000 } : {});
+        } else if (t.state === "failed") {
+          toast(`Video konnte nicht verarbeitet werden: ${shortLabel(t)}`, { type: "err", action: { label: "Details", fn: openQueue } });
+        }
+      } else if (t.kind === "render" && Task.id !== t.task_id && t.job_id !== S.jobId) {
+        if (t.state === "done") toast(`Neu gerendert: ${shortLabel(t)}`, { action: { label: "Öffnen", fn: () => { location.hash = `#/job/${encodeURIComponent(t.job_id)}`; } } });
+        else if (t.state === "failed") toast(`Rendern fehlgeschlagen: ${shortLabel(t)}`, { type: "err", action: { label: "Details", fn: openQueue } });
+      }
+    }
+    if (reloadJobs && S.page === "jobs" && S.el.jobList) loadJobList(S.el.jobList, { quiet: true });
+  }
+  Q.prev = now;
+  qSyncBusy();
+  qAttachTask();
+  if (S.page === "review") renderTopArea();
+  if (S.page === "editor" && S.ed?.el?.busy) { S.ed.memo.busy = null; edRenderBusy(); edRenderMsg(); }
+  qRenderBadge();
+  qRenderStrip();
+  qRender();
+}
+
+/** The running task of a job, from the queue (null: nothing runs there). */
+function qRunningOn(jobId) {
+  return (Q.data?.tasks || []).find((t) => t.state === "running" && t.job_id === jobId) || null;
+}
+/** Edits are refused only while a task RUNS on the job. */
+function jobBusy(jobId, fallback) {
+  if (!Q.data) return !!fallback;
+  return !!qRunningOn(jobId);
+}
+
+/** When a task starts or stops on the open job, reload it (busy lock, new videos). */
+function qSyncBusy() {
+  const key = (Q.data?.tasks || []).filter((t) => t.state === "running").map((t) => `${t.task_id}:${t.job_id}`).join(",");
+  const old = Q.busyKey;
+  Q.busyKey = key;
+  if (old === null || old === key) return;
+  const touched = (k) => k.split(",").some((x) => x.endsWith(`:${S.jobId}`));
+  if (!S.jobId || !(touched(old) || touched(key))) return;
+  if (S.page === "review" && S.job) {
+    // A render watched by Task refreshes itself when done; only resync the lock here.
+    if (S.job.busy !== jobBusy(S.jobId, S.job.busy)) refreshJob();
+    else renderTopArea();
+  } else if (S.page === "editor" && S.ed?.st) {
+    edReload();
+  }
+}
+
+function shortLabel(t) {
+  let s = String((t.kind === "run" && t.job_title) || t.label || "").replace(/^Vorschau:\s*/, "");
+  if (!s) s = KIND_LABEL[t.kind] || t.kind;
+  if (t.kind === "run" && !/^https?:/i.test(s)) s = s.split(/[\\/]/).pop() || s;   // file: just the name
+  return s.length > 70 ? `${s.slice(0, 67)}…` : s;
+}
+
+function qCounts() {
+  const tasks = Q.data?.tasks || [];
+  return {
+    running: tasks.filter((t) => t.state === "running").length,
+    waiting: tasks.filter((t) => t.state === "queued").length,
+    done: tasks.filter((t) => isEndState(t.state)).length,
+  };
+}
+
+function qRenderBadge() {
+  const btn = $("#queue-btn"), badge = $("#queue-badge");
+  if (!btn) return;
+  const c = qCounts(), n = c.running + c.waiting, paused = !!Q.data?.paused;
+  badge.hidden = n === 0 && !paused;
+  badge.textContent = n ? String(n) : "";
+  badge.classList.toggle("paused", paused);
+  btn.classList.toggle("active", c.running > 0);
+  btn.classList.toggle("paused", paused);
+  const parts = [];
+  if (c.running) parts.push("1 läuft");
+  if (c.waiting) parts.push(`${c.waiting} ${c.waiting === 1 ? "wartet" : "warten"}`);
+  if (paused) parts.push("pausiert");
+  const desc = parts.length ? parts.join(", ") : "nichts zu tun";
+  btn.title = `Warteschlange: ${desc}`;
+  btn.setAttribute("aria-label", `Warteschlange öffnen (${desc})`);
+}
+
+/** Small summary on the start page (replaces the old single task card). */
+function qRenderStrip() {
+  const slot = S.el.jobsQueue;
+  if (S.page !== "jobs" || !slot || !slot.isConnected) return;
+  const tasks = Q.data?.tasks || [];
+  const run = tasks.find((t) => t.state === "running");
+  const waiting = tasks.filter((t) => t.state === "queued");
+  const paused = !!Q.data?.paused;
+  if (!run && !waiting.length) { rc(slot); slot._key = null; return; }
+  const key = JSON.stringify([run?.task_id, run?.cancel, run?.kind, run?.label, run?.started, waiting.length, paused]);
+  if (slot._key === key && slot.firstChild) {          // same card: only the step text changes
+    const st = run && slot.querySelector(`[data-qf="step:${run.task_id}"]`);
+    if (st) st.textContent = humanStep(run.step, run.kind, run.job_id, run.state);
+    return;
+  }
+  slot._key = key;
+  const more = waiting.length ? `${waiting.length} ${waiting.length === 1 ? "wartet" : "warten"}` : "";
+  const openBtn = h("button", { class: "btn sm", type: "button", onclick: openQueue }, ico("queue"), "Warteschlange");
+  let card;
+  if (run) {
+    const since = run.started || Date.now() / 1000;
+    card = h("div", { class: "qstrip" },
+      h("div", { class: "task-icon run" }, h("div", { class: "spinner" })),
+      h("div", { class: "grow" },
+        h("div", { class: "qstrip-title" },
+          h("span", { class: "badge accent", text: KIND_LABEL[run.kind] || run.kind }),
+          h("span", { class: "qstrip-label", title: run.label, text: shortLabel(run) })),
+        h("div", { class: "task-step", "data-qf": `step:${run.task_id}`,
+          text: run.cancel ? "Wird abgebrochen …" : humanStep(run.step, run.kind, run.job_id, run.state) })),
+      h("span", { class: "task-time", "data-since": since, text: fmtClock(Date.now() / 1000 - since) }),
+      more && h("span", { class: `badge ${paused ? "warn" : ""}`, text: paused ? `${more} · pausiert` : more }),
+      openBtn);
+  } else {
+    card = h("div", { class: "qstrip" },
+      h("div", { class: "task-icon wait" }, ico(paused ? "pause" : "queue")),
+      h("div", { class: "grow" },
+        h("div", { class: "qstrip-title", text: paused ? `Pausiert – ${more}` : `${more} in der Warteschlange` }),
+        h("div", { class: "task-step", text: paused ? "Nichts startet, bis du fortsetzt." : "Startet gleich …" })),
+      paused && h("button", { class: "btn sm primary", type: "button", onclick: () => qPause(false) }, ico("play"), "Fortsetzen"),
+      openBtn);
+  }
+  rc(slot, card);
+}
+
+// ---- queue actions
+async function qPause(paused) {
+  try {
+    const data = await api("POST", "/api/queue/pause", { paused });
+    const running = (data.tasks || []).some((t) => t.state === "running");
+    toast(paused ? (running ? "Pausiert. Die laufende Aufgabe wird noch fertig." : "Pausiert. Nichts Neues startet.") : "Fortgesetzt.");
+    qOnData(data);
+  } catch (e) { toastErr(e); }
+}
+async function qMove(t, to) {
+  try { qOnData(await api("POST", `/api/tasks/${encodeURIComponent(t.task_id)}/move`, { to })); }
+  catch (e) { toastErr(e); qKick(); }
+}
+async function qDelete(t) {
+  try { await api("DELETE", `/api/tasks/${encodeURIComponent(t.task_id)}`); qKick(); }
+  catch (e) { toastErr(e); qKick(); }
+}
+async function qRetry(t) {
+  try { await api("POST", `/api/tasks/${encodeURIComponent(t.task_id)}/retry`); toast("Wieder eingereiht."); qKick(); }
+  catch (e) { toastErr(e); qKick(); }
+}
+async function qClear() {
+  try {
+    const r = await api("POST", "/api/queue/clear");
+    toast(r.removed ? `${r.removed} ${r.removed === 1 ? "Eintrag" : "Einträge"} entfernt.` : "Nichts zu entfernen.");
+    qKick();
+  } catch (e) { toastErr(e); }
+}
+async function qFetchLogs() {
+  const live = new Set((Q.data?.tasks || []).map((t) => t.task_id));
+  for (const id of [...Q.openLogs]) {
+    if (!live.has(id)) { Q.openLogs.delete(id); continue; }
+    const t = Q.data.tasks.find((x) => x.task_id === id);
+    if (Q.logs[id] && isEndState(t.state) && Q.logs[id].final) continue;   // finished: fetched once is enough
+    try {
+      const full = await api("GET", `/api/tasks/${encodeURIComponent(id)}`);
+      Q.logs[id] = { lines: full.log || [], final: isEndState(full.state) };
+      qPatchLog(id);
+    } catch { /* ignore */ }
+  }
+}
+function qPatchLog(id) {
+  const el = document.querySelector(`#queue-body [data-log="${id}"]`);
+  if (!el) return;
+  const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+  const lines = Q.logs[id]?.lines;
+  el.textContent = lines ? (lines.slice(-200).join("\n") || "Noch keine Einträge.") : "Wird geladen …";
+  if (atEnd) el.scrollTop = el.scrollHeight;
+}
+
+// ---- drawer
+function qOpenHref(t) {
+  if (!t.job_id) return null;
+  if (t.kind === "plate" && t.clip_id) return `#/job/${encodeURIComponent(t.job_id)}/${encodeURIComponent(t.clip_id)}/edit`;
+  return `#/job/${encodeURIComponent(t.job_id)}`;
+}
+
+function qLogDetails(t, label) {
+  const det = h("details", { class: "notes q-log" },
+    h("summary", {}, ico("chevron"), label),
+    h("div", { class: "log", "data-log": t.task_id, text: "Wird geladen …" }));
+  if (Q.openLogs.has(t.task_id)) det.open = true;
+  det.addEventListener("toggle", () => {
+    if (det.open) { Q.openLogs.add(t.task_id); qPatchLog(t.task_id); qFetchLogs(); }
+    else Q.openLogs.delete(t.task_id);
+  });
+  return det;
+}
+
+function qRunningCard(t) {
+  const since = t.started || Date.now() / 1000;
+  const last = (t.log || []).slice(-1)[0] || "";
+  const confirming = Q.confirm === t.task_id && !t.cancel;
+  let actions;
+  if (t.cancel) {
+    actions = h("p", { class: "task-note" }, h("span", { class: "spinner sm" }), h("span", {}, h("strong", { text: "Wird abgebrochen. " }), cancelNote(t)));
+  } else if (confirming) {
+    actions = h("div", { class: "q-confirm" },
+      h("p", { class: "task-note warn" }, ico("info"), cancelNote(t)),
+      h("div", { class: "q-confirm-btns" },
+        h("button", { class: "btn sm danger", type: "button", "data-qkey": `yes:${t.task_id}`, onclick: () => { Q.confirm = null; cancelTask(t); } }, "Ja, abbrechen"),
+        h("button", { class: "btn ghost sm", type: "button", "data-qkey": `no:${t.task_id}`, onclick: () => { Q.confirm = null; qRender(true); } }, "Weiterlaufen lassen")));
+  } else {
+    actions = h("div", { class: "q-run-actions" },
+      t.job_id && h("a", { class: "btn ghost sm", href: qOpenHref(t), onclick: () => qDrawer().close() }, "Öffnen"),
+      h("button", { class: "btn sm", type: "button", "data-qkey": `cancel:${t.task_id}`, onclick: () => { Q.confirm = t.task_id; qRender(true); queueMicrotask(() => $(`#queue-body [data-qkey="no:${t.task_id}"]`)?.focus()); } }, ico("x"), "Abbrechen"));
+  }
+  return h("div", { class: "q-run" },
+    h("div", { class: "q-run-head" },
+      h("div", { class: "task-icon run" }, h("div", { class: "spinner" })),
+      h("div", { class: "grow" },
+        h("div", { class: "q-meta" }, h("span", { class: "badge accent", text: KIND_LABEL[t.kind] || t.kind }),
+          t.note && h("span", { class: "badge", text: t.note })),
+        h("div", { class: "q-label", title: t.label, text: shortLabel(t) })),
+      h("span", { class: "task-time", "data-since": since, text: fmtClock(Date.now() / 1000 - since) })),
+    h("div", { class: "q-step", "data-qf": `step:${t.task_id}`, text: t.cancel ? "Wird abgebrochen …" : humanStep(t.step, t.kind, t.job_id, t.state) }),
+    h("div", { class: "progress" }, h("i")),
+    h("div", { class: "q-last", "data-qf": `last:${t.task_id}`, title: last, text: last || "…" }),
+    actions,
+    qLogDetails(t, "Ganzes Protokoll"));
+}
+
+function qWaitRow(t, i, n) {
+  const btn = (name, label, to, disabled) => h("button", {
+    class: "icon-btn sm", type: "button", "aria-label": label, title: label, disabled,
+    "data-qkey": `${to}:${t.task_id}`, onclick: () => qMove(t, to),
+  }, ico(name));
+  const sub = t.position === 1 ? (Q.data?.paused ? "Als Nächstes, sobald du fortsetzt." : waitText(t)) : (t.note || (t.kind === "plate" ? "Vorschauen kommen vor anderen Aufgaben." : ""));
+  return h("li", { class: "q-row" },
+    h("span", { class: "q-pos", "aria-label": `Platz ${t.position}`, text: t.position }),
+    h("div", { class: "grow" },
+      h("div", { class: "q-meta" }, h("span", { class: "badge", text: KIND_LABEL[t.kind] || t.kind }),
+        t.note && t.position === 1 && h("span", { class: "badge", text: t.note })),
+      h("div", { class: "q-label", title: t.label, text: shortLabel(t) }),
+      sub && h("div", { class: "q-sub", text: sub })),
+    h("div", { class: "q-tools" },
+      btn("top", "Ganz nach vorne", "top", i === 0),
+      btn("up", "Nach vorne", "up", i === 0),
+      btn("down", "Nach hinten", "down", i === n - 1),
+      h("button", { class: "icon-btn sm q-x", type: "button", "aria-label": "Aus der Warteschlange nehmen", title: "Aus der Warteschlange nehmen",
+        "data-qkey": `cancel:${t.task_id}`, onclick: () => cancelTask(t) }, ico("x"))));
+}
+
+function qDoneRow(t) {
+  const ok = t.state === "done", bad = t.state === "failed";
+  const dur = t.started && t.ended ? fmtClock(t.ended - t.started) : null;
+  const when = t.ended ? fmtDate(new Date(t.ended * 1000).toISOString()) : "";
+  const stateText = ok ? "Fertig" : bad ? "Fehler" : t.started ? "Abgebrochen" : "Abgebrochen, nie gestartet";
+  const href = ok || t.kind !== "plate" ? qOpenHref(t) : null;
+  return h("li", { class: `q-row done ${t.state}` },
+    h("div", { class: `task-icon sm ${ok ? "ok" : bad ? "bad" : "idle"}` }, ico(ok ? "check" : bad ? "alert" : "stop")),
+    h("div", { class: "grow" },
+      h("div", { class: "q-label", title: t.label, text: shortLabel(t) }),
+      h("div", { class: "q-sub" }, [KIND_LABEL[t.kind] || t.kind, stateText, dur, when].filter(Boolean).join(" · ")),
+      bad && t.error && h("div", { class: "q-err", text: t.error }),
+      (bad || t.state === "cancelled") && (t.log || []).length ? qLogDetails(t, "Protokoll") : null),
+    h("div", { class: "q-tools" },
+      href && h("a", { class: "btn ghost sm", href, "data-qkey": `open:${t.task_id}`, onclick: () => qDrawer().close() }, "Öffnen"),
+      !ok && h("button", { class: "icon-btn sm", type: "button", "aria-label": "Nochmals versuchen", title: "Nochmals versuchen",
+        "data-qkey": `retry:${t.task_id}`, onclick: () => qRetry(t) }, ico("refresh")),
+      h("button", { class: "icon-btn sm", type: "button", "aria-label": "Aus der Liste entfernen", title: "Aus der Liste entfernen",
+        "data-qkey": `del:${t.task_id}`, onclick: () => qDelete(t) }, ico("trash"))));
+}
+
+/** Draw the drawer. Volatile text (step, last log line, time) is patched in place to keep clicks and focus. */
+function qRender(force) {
+  if (!qIsOpen()) return;
+  const body = $("#queue-body"), sub = $("#queue-sub");
+  const data = Q.data;
+  if (!data) {
+    if (Q.err) rc(body, h("div", { class: "error-box" }, ico("alert"), h("div", {}, h("strong", { text: "Die Warteschlange konnte nicht geladen werden." }), h("p", { text: Q.err }))));
+    else rc(body, h("div", { class: "q-loading" }, h("div", { class: "spinner" }), "Wird geladen …"));
+    return;
+  }
+  const tasks = data.tasks || [];
+  const run = tasks.filter((t) => t.state === "running");
+  const wait = tasks.filter((t) => t.state === "queued");
+  const done = tasks.filter((t) => isEndState(t.state));
+  const structKey = JSON.stringify([data.paused, Q.err, Q.confirm, Q.showAllDone,
+    tasks.map((t) => [t.task_id, t.state, t.position, t.cancel, t.note, t.label, t.job_title, t.job_id, t.error, t.ended, (t.log || []).length > 0])]);
+  if (!force && structKey === Q.structKey) { qPatchVolatile(); return; }
+  Q.structKey = structKey;
+
+  const c = qCounts();
+  sub.textContent = c.running || c.waiting
+    ? [c.running && "1 läuft", c.waiting && `${c.waiting} ${c.waiting === 1 ? "wartet" : "warten"}`].filter(Boolean).join(" · ")
+    : "Gerade nichts zu tun.";
+
+  const focusKey = document.activeElement?.closest?.("#queue-body") ? document.activeElement.dataset?.qkey : null;
+  const scroll = body.scrollTop;
+
+  const pauseBox = data.paused
+    ? h("div", { class: "q-pause on", role: "status" },
+      ico("pause"),
+      h("div", { class: "grow" }, h("strong", { text: "Pausiert" }),
+        h("p", { text: run.length ? "Die laufende Aufgabe wird noch fertig, danach wartet alles." : "Nichts Neues startet, bis du fortsetzt." })),
+      h("button", { class: "btn sm primary", type: "button", "data-qkey": "pause", onclick: () => qPause(false) }, ico("play"), "Fortsetzen"))
+    : h("div", { class: "q-pause" },
+      h("div", { class: "grow" }, h("strong", { text: "Läuft automatisch" }),
+        h("p", { text: "Pausieren: Die laufende Aufgabe wird fertig, danach wartet alles." })),
+      h("button", { class: "btn sm", type: "button", "data-qkey": "pause", onclick: () => qPause(true) }, ico("pause"), "Pausieren"));
+
+  const sections = [Q.err && h("p", { class: "q-warn" }, ico("alert"), `Keine Verbindung: ${Q.err}`), pauseBox];
+
+  if (!run.length && !wait.length) {
+    sections.push(h("div", { class: "q-empty" },
+      h("div", { class: "empty-icon" }, ico("queue")),
+      h("strong", { text: "Nichts in der Warteschlange" }),
+      h("p", { text: "Neue Videos, «Neu rendern» und Vorschauen erscheinen hier. Du kannst mehrere Videos auf einmal einreihen – sie laufen nacheinander." })));
+  }
+  if (run.length) {
+    sections.push(h("section", { class: "q-sec", "aria-label": "Läuft gerade" },
+      h("h3", { class: "q-h" }, "Läuft gerade"), run.map(qRunningCard)));
+  }
+  if (wait.length) {
+    sections.push(h("section", { class: "q-sec", "aria-label": "Wartet" },
+      h("h3", { class: "q-h" }, `Wartet`, h("span", { class: "q-count", text: wait.length })),
+      h("ol", { class: "q-list" }, wait.map((t, i) => qWaitRow(t, i, wait.length)))));
+  }
+  if (done.length) {
+    const shown = Q.showAllDone ? done : done.slice(0, 15);
+    sections.push(h("section", { class: "q-sec", "aria-label": "Erledigt" },
+      h("div", { class: "q-h-row" },
+        h("h3", { class: "q-h" }, "Erledigt", h("span", { class: "q-count", text: done.length })),
+        h("button", { class: "btn ghost sm", type: "button", "data-qkey": "clear", onclick: qClear }, ico("trash"), "Erledigte entfernen")),
+      h("ul", { class: "q-list" }, shown.map(qDoneRow)),
+      done.length > shown.length && h("button", { class: "btn ghost sm q-more", type: "button", "data-qkey": "more", onclick: () => { Q.showAllDone = true; qRender(true); } },
+        `Alle ${done.length} anzeigen`)));
+  }
+  rc(body, ...sections);
+  body.scrollTop = scroll;
+  for (const id of Q.openLogs) qPatchLog(id);
+  if (focusKey) body.querySelector(`[data-qkey="${CSS.escape(focusKey)}"]`)?.focus();
+}
+
+function qPatchVolatile() {
+  for (const t of (Q.data?.tasks || []).filter((x) => x.state === "running")) {
+    const step = document.querySelector(`#queue-body [data-qf="step:${t.task_id}"]`);
+    if (step) step.textContent = t.cancel ? "Wird abgebrochen …" : humanStep(t.step, t.kind, t.job_id, t.state);
+    const last = document.querySelector(`#queue-body [data-qf="last:${t.task_id}"]`);
+    if (last) { const l = (t.log || []).slice(-1)[0] || "…"; last.textContent = l; last.title = l; }
+  }
+}
+
+// Elapsed times tick every second without a redraw.
+setInterval(() => {
+  const now = Date.now() / 1000;
+  for (const el of document.querySelectorAll("[data-since]")) el.textContent = fmtClock(now - Number(el.dataset.since));
+}, 1000);
 
 // ---------------------------------------------------------------- router
 
@@ -335,6 +846,9 @@ async function showJobs() {
   S.page = "jobs"; S.job = null; S.jobId = null; S.trim = null; S.playerKey = null;
   document.title = "ClipForge – Prüfliste";
   setTopbar();
+  // A finished render watcher has nothing to show here.
+  Task.onUpdate = null; Task.onDone = null;
+  if (!Task.active) Task.stop();
   const app = $("#app");
   const listBox = h("div", { class: "jobs", "aria-busy": "true" },
     [0, 1, 2, 3].map(() => h("div", { class: "card job-card" },
@@ -343,51 +857,30 @@ async function showJobs() {
         h("div", { class: "skel", style: { height: "16px", width: "85%" } }),
         h("div", { class: "skel", style: { height: "12px", width: "55%" } }),
         h("div", { class: "skel", style: { height: "22px", width: "40%", marginTop: "auto" } })))));
-  const taskSlot = h("div", { style: { marginTop: "14px" } });
+  const queueSlot = h("div", { class: "jobs-queue" });
+  S.el.jobList = listBox;
+  S.el.jobsQueue = queueSlot;
   const page = h("div", { class: "page" },
-    await newJobForm(taskSlot),
+    await newJobForm(queueSlot),
     h("div", { class: "page-head" },
       h("div", {}, h("h1", { text: "Deine Videos" }), h("p", { text: "Wähle ein Video, um die Clip-Vorschläge zu prüfen." })),
       h("button", { class: "btn ghost sm", type: "button", onclick: () => loadJobList(listBox) }, ico("refresh"), "Aktualisieren"),
     ),
     listBox,
   );
+  if (S.page !== "jobs") return;
   rc(app, page);
   loadJobList(listBox);
-
-  // Resume a running "run" task (e.g. after reload).
-  Task.onUpdate = (t) => renderRunTask(taskSlot, t);
-  Task.onDone = (t) => {
-    renderRunTask(taskSlot, t);
-    if (t.state === "done") { toast("Das Video ist fertig verarbeitet."); loadJobList(listBox); }
-  };
-  if (Task.data && Task.data.kind === "run") renderRunTask(taskSlot, Task.data);
-  else {
-    try {
-      const tasks = await api("GET", "/api/tasks");
-      const run = (tasks || []).find((t) => t.kind === "run" && (t.state === "queued" || t.state === "running"));
-      if (run && !Task.id) { Task.start(run.task_id, "run"); }
-    } catch { /* ignore */ }
-  }
+  qRenderStrip();
+  qKick();
 }
 
-function renderRunTask(slot, t) {
-  if (S.page !== "jobs") return;
-  if (!t) { rc(slot, ); return; }
-  const done = t.state === "done";
-  rc(slot, taskPanel(t, {
-    title: "Video wird verarbeitet",
-    doneText: "Clips sind bereit",
-    doneAction: done && t.job_id ? h("a", { class: "btn primary sm", href: `#/job/${encodeURIComponent(t.job_id)}` }, "Clips prüfen") : null,
-    onClose: () => { Task.stop(); rc(slot, ); },
-  }));
-}
-
-async function loadJobList(box) {
-  box.setAttribute("aria-busy", "true");
+async function loadJobList(box, { quiet = false } = {}) {
+  if (!quiet) box.setAttribute("aria-busy", "true");
   let jobs;
   try { jobs = await api("GET", "/api/jobs"); }
   catch (e) {
+    if (quiet) return;
     rc(box, h("div", { class: "error-box", style: { gridColumn: "1 / -1" } }, ico("alert"),
       h("div", {}, h("strong", { text: "Die Liste konnte nicht geladen werden." }), h("p", { text: e.message }))));
     box.removeAttribute("aria-busy");
@@ -425,12 +918,23 @@ function jobCard(j) {
     ));
 }
 
-async function newJobForm(taskSlot) {
+/** Links / paths from the text box: one per line, quotes removed, no doubles. */
+function parseSources(text) {
+  const out = [];
+  for (const line of String(text || "").split(/\r?\n/)) {
+    const v = line.trim().replace(/^"(.*)"$/, "$1").trim();
+    if (v && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+async function newJobForm(queueSlot) {
   const o = await loadOptions();
   const df = o.defaults;
-  const src = h("input", {
-    class: "input big", type: "text", id: "nj-src", name: "source", autocomplete: "off", spellcheck: false,
-    placeholder: "YouTube-, Twitch- oder TikTok-Link oder Pfad wie C:\\Videos\\folge.mp4", "aria-label": "Link oder Dateipfad",
+  const src = h("textarea", {
+    class: "input big src-box", id: "nj-src", name: "source", autocomplete: "off", spellcheck: false, rows: 1,
+    placeholder: "YouTube-, Twitch- oder TikTok-Link oder Pfad wie C:\\Videos\\folge.mp4", "aria-label": "Links oder Dateipfade, einer pro Zeile",
+    "aria-describedby": "nj-count",
   });
   const style = h("select", { class: "select", id: "nj-style" },
     o.styles.map((s) => h("option", { value: s, text: STYLE_LABEL[s] || s, selected: s === df.style })));
@@ -444,7 +948,9 @@ async function newJobForm(taskSlot) {
       h("input", { type: "checkbox", value: p.name, checked: (df.platforms || []).includes(p.name) }), p.label)));
   const captions = h("input", { type: "checkbox", checked: !!df.captions });
   const hook = h("input", { type: "checkbox", checked: !!df.hook });
-  const startBtn = h("button", { class: "btn primary lg", type: "submit" }, ico("sparkle"), "Clips finden");
+  const startLabel = h("span", { text: "Clips finden" });
+  const startBtn = h("button", { class: "btn primary lg", type: "submit" }, ico("sparkle"), startLabel);
+  const count = h("p", { class: "hint src-count", id: "nj-count" });
 
   const opts = h("div", { class: "newjob-opts", id: "nj-opts", hidden: true },
     (o.platforms || []).length ? h("div", { class: "field field-wide" },
@@ -473,19 +979,40 @@ async function newJobForm(taskSlot) {
     opts.hidden = !open;
   });
 
+  // Grow with the lines (max 8), live count of what will be queued.
+  const updateCount = () => {
+    if (src.isConnected) {
+      src.style.height = "auto";
+      src.style.height = `${Math.min(src.scrollHeight + 2, 8 * 22 + 30)}px`;
+    }
+    const n = parseSources(src.value).length;
+    startLabel.textContent = n > 1 ? `${n} Videos einreihen` : "Clips finden";
+    rc(count, ico("info"), n > 1
+      ? h("span", {}, h("strong", { text: `${n} Videos` }), n > 50 ? " – höchstens 50 auf einmal." : " werden nacheinander verarbeitet.")
+      : "Mehrere Videos? Ein Link oder Pfad pro Zeile (Shift+Enter für eine neue Zeile).");
+    count.classList.toggle("bad", n > 50);
+  };
+  src.addEventListener("input", updateCount);
+  src.addEventListener("keydown", (e) => {
+    // Enter sends (like the old one-line box); Shift+Enter makes a new line.
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+  });
+  queueMicrotask(updateCount);
+
   const form = h("form", { class: "card newjob", novalidate: true },
     h("h2", { text: "Neues Video" }),
-    h("p", { class: "lead", text: "Link oder Datei einfügen – ClipForge findet die besten Momente und schneidet sie als Hochformat-Clips." }),
+    h("p", { class: "lead", text: "Link oder Datei einfügen – ClipForge findet die besten Momente und schneidet sie als Hochformat-Clips. Läuft schon etwas, kommt das Video in die Warteschlange." }),
     h("div", { class: "newjob-row" },
       h("div", { class: "input-wrap" }, ico("link"), src),
       startBtn),
-    h("div", {}, toggle, optSummary), opts, taskSlot);
+    count,
+    h("div", {}, toggle, optSummary), opts, queueSlot);
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
-    const source = src.value.trim().replace(/^"(.*)"$/, "$1");
-    if (!source) { src.focus(); toast("Bitte zuerst einen Link oder Dateipfad einfügen.", { type: "err" }); return; }
-    if (Task.active) { toast("Es läuft schon eine Aufgabe. Bitte warte, bis sie fertig ist.", { type: "err" }); return; }
+    const sources = parseSources(src.value);
+    if (!sources.length) { src.focus(); toast("Bitte zuerst einen Link oder Dateipfad einfügen.", { type: "err" }); return; }
+    if (sources.length > 50) { src.focus(); toast("Höchstens 50 Videos auf einmal.", { type: "err" }); return; }
     const fm = [...formats.querySelectorAll("input:checked")].map((i) => i.value);
     const options = {
       style: style.value, formats: fm.length ? fm : ["9x16"], captions: captions.checked, hook: hook.checked, layout: layout.value,
@@ -493,10 +1020,17 @@ async function newJobForm(taskSlot) {
     };
     startBtn.disabled = true;
     try {
-      const r = await api("POST", "/api/jobs", { source, options });
-      Task.start(r.task_id, "run");
-      src.value = "";
-      toast("Gestartet. Das dauert je nach Länge einige Minuten.");
+      const r = await api("POST", "/api/jobs", { sources, options });
+      const added = (r.task_ids || (r.task_id ? [r.task_id] : [])).length;
+      const again = (r.already_queued || []).length;
+      src.value = ""; updateCount();
+      const busyBefore = qCounts().running + qCounts().waiting > 0;
+      let msg;
+      if (!added) msg = again === 1 ? "Dieses Video wartet schon in der Warteschlange." : "Diese Videos warten schon in der Warteschlange.";
+      else if (added === 1 && !again) msg = busyBefore ? "1 Video eingereiht. Es startet, wenn die Aufgaben davor fertig sind." : "Gestartet. Das dauert je nach Länge einige Minuten.";
+      else msg = `${added} ${added === 1 ? "Video" : "Videos"} eingereiht${again ? ` · ${again} ${again === 1 ? "wartete" : "warteten"} schon` : ""}.`;
+      toast(msg, { action: { label: "Ansehen", fn: openQueue }, timeout: 5000 });
+      qKick();
     } catch (e) { toastErr(e); }
     finally { startBtn.disabled = false; }
   });
@@ -530,13 +1064,28 @@ async function showReview(jobId, clipId) {
 
   Task.onUpdate = () => renderTopArea();
   Task.onDone = onRenderDone;
-  if (!Task.id) {
+  if (!(Task.id && Task.data?.job_id === jobId)) {
     try {
       const tasks = await api("GET", "/api/tasks");
-      const t = (tasks || []).find((x) => x.job_id === jobId && (x.state === "queued" || x.state === "running"));
-      if (t) Task.start(t.task_id, t.kind);
+      if (S.jobId !== jobId) return;
+      const t = (tasks || []).find((x) => x.job_id === jobId && (x.kind === "render" || x.kind === "run") && isOpenState(x.state));
+      if (t && !(Task.active && Task.id === t.task_id)) Task.start(t.task_id, t.kind);
+      else renderTopArea();
     } catch { /* ignore */ }
   } else renderTopArea();
+  qKick();
+}
+
+/** A render/run of the open job appeared in the queue (other tab, CLI): show its progress here. */
+function qAttachTask() {
+  if (S.page !== "review" || !S.jobId || (Task.active && Task.data?.job_id === S.jobId)) return;
+  const t = (Q.data?.tasks || []).find((x) => x.job_id === S.jobId && (x.kind === "render" || x.kind === "run") && isOpenState(x.state));
+  if (!t || Task.id === t.task_id) return;
+  Task._logOpen = false;
+  Task.onUpdate = () => renderTopArea();
+  Task.onDone = onRenderDone;
+  Task.start(t.task_id, t.kind);
+  Task.data.job_id = S.jobId;
 }
 
 function reviewSkeleton() {
@@ -602,52 +1151,100 @@ function renderTopArea() {
   if (S.page !== "review" || !S.el.dirty) return;
   const t = Task.data;
   if (t && (t.job_id === S.jobId || (t.kind === "render" && !t.job_id))) {
+    // Same card as before: patch the changing text only (keeps clicks and focus on the buttons).
+    const key = JSON.stringify([t.task_id, t.state, t.position, t.cancel, Task._confirm, Q.data?.paused, t.error, !!qRunningOn(S.jobId)]);
+    const card = S.el.dirty.firstElementChild;
+    if (S.el.dirty._key === key && card?.classList.contains("task")) {
+      const stepEl = $(".task-step", card);
+      if (stepEl && t.state === "running" && !t.cancel) stepEl.textContent = humanStep(t.step, t.kind, t.job_id, t.state);
+      if (stepEl && t.state === "queued") stepEl.textContent = waitText(t);
+      const tm = $(".task-time", card);
+      if (tm && t.started) tm.textContent = fmtClock((t.ended || Date.now() / 1000) - t.started);
+      const log = $(".log", card), sum = $(".notes summary", card);
+      if (log) {
+        const atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 24;
+        log.textContent = (t.log || []).slice(-60).join("\n") || "Noch keine Einträge.";
+        if (atEnd) log.scrollTop = log.scrollHeight;
+      }
+      if (sum) rc(sum, ico("chevron"), `Protokoll (${(t.log || []).length} Zeilen)`);
+      return;
+    }
+    S.el.dirty._key = key;
     rc(S.el.dirty, taskPanel(t, {
-      title: t.kind === "run" ? "Video wird verarbeitet" : "Clips werden neu gerendert",
+      title: KIND_RUN_TITLE[t.kind] || "Läuft …",
       doneText: "Neu gerendert",
       onClose: () => { Task.stop(); renderTopArea(); },
+      onCancel: (x) => cancelTask(x),
+      hint: t.state === "queued"
+        ? "Du kannst weiter prüfen und ändern – was du bis zum Start änderst, wird mitgerendert."
+        : t.state === "running" && !t.cancel ? "Während des Renderns kannst du anschauen, aber nichts ändern." : null,
     }));
     return;
   }
-  if (S.job.busy) {
+  S.el.dirty._key = null;
+  const runHere = qRunningOn(S.jobId);
+  if (jobBusy(S.jobId, S.job.busy)) {
+    const what = runHere ? (KIND_LABEL[runHere.kind] || runHere.kind) : null;
     rc(S.el.dirty, h("div", { class: "dirtybar" }, h("div", { class: "spinner" }),
-      h("div", { class: "grow" }, h("strong", { text: "Für dieses Video läuft gerade eine Aufgabe." }),
-        h("span", { class: "muted", text: " Du kannst weiter prüfen; neu rendern geht erst danach." })),
-      h("button", { class: "btn sm", type: "button", onclick: refreshJob }, ico("refresh"), "Aktualisieren")));
+      h("div", { class: "grow" }, h("strong", { text: what ? `Für dieses Video läuft gerade: ${what}.` : "Für dieses Video läuft gerade eine Aufgabe." }),
+        h("span", { class: "muted", text: " Anschauen geht, Änderungen erst danach." })),
+      h("button", { class: "btn sm", type: "button", onclick: () => openQueue() }, ico("queue"), "Warteschlange")));
     return;
   }
   if (!S.job.dirty) { rc(S.el.dirty, ); return; }
   const waiting = S.job.clips.filter((c) => !c.rendered && c.review !== "rejected").length;
   const btn = h("button", { class: "btn primary", type: "button", onclick: startRender }, ico("refresh"), "Neu rendern");
+  const othersRun = (Q.data?.tasks || []).filter((x) => isOpenState(x.state)).length;
   rc(S.el.dirty, h("div", { class: "dirtybar", role: "region", "aria-label": "Nicht gerenderte Änderungen" },
     ico("info"),
     h("div", { class: "grow" },
       h("strong", { text: "Änderungen noch nicht gerendert" }),
       h("span", { class: "muted", text: waiting ? ` – ${waiting} ${waiting === 1 ? "Clip wartet" : "Clips warten"}. Nur geänderte Clips werden neu erstellt.` : " – Nur geänderte Clips werden neu erstellt." }),
+      othersRun ? h("div", { class: "muted small", text: `Es ${othersRun === 1 ? "ist schon 1 Aufgabe" : `sind schon ${othersRun} Aufgaben`} in der Warteschlange – «Neu rendern» reiht sich dahinter ein.` }) : null,
       !S.job.options_known && h("div", { class: "muted small", text: "Hinweis: Für dieses ältere Video sind die ursprünglichen Einstellungen unbekannt, es gelten die heutigen Standardwerte." })),
     btn));
 }
 
-async function startRender() {
-  if (Task.active) { toast("Es läuft schon eine Aufgabe. Bitte warten.", { type: "err" }); return; }
+async function startRender(ev) {
+  const btn = ev?.currentTarget;
+  if (btn) btn.disabled = true;
   try {
     const r = await api("POST", `/api/jobs/${encodeURIComponent(S.jobId)}/render`);
-    Task._logOpen = false;
-    Task.start(r.task_id, "render");
-    Task.data.job_id = S.jobId;
+    Task._logOpen = false; Task._confirm = false;
+    Task.onUpdate = () => renderTopArea();
+    Task.onDone = onRenderDone;
+    if (!(Task.id === r.task_id && Task.active)) { Task.start(r.task_id, "render"); Task.data.job_id = S.jobId; }
     renderTopArea();
-  } catch (e) { toastErr(e); }
+    qKick();
+    // Tell where it waits (the card shows it too).
+    try {
+      const t = await api("GET", `/api/tasks/${encodeURIComponent(r.task_id)}`);
+      if (t.state === "queued" && t.position) {
+        const runOther = (Q.data?.tasks || []).some((x) => x.state === "running");
+        if (runOther || t.position > 1 || Q.data?.paused) toast(`In der Warteschlange, Platz ${t.position}. Du kannst weiter prüfen.`, { action: { label: "Ansehen", fn: openQueue } });
+      }
+    } catch { /* the card polls anyway */ }
+  } catch (e) {
+    toastErr(e);
+    if (btn?.isConnected) btn.disabled = false;
+  }
 }
 
 async function onRenderDone(t) {
   renderTopArea();
+  qKick();
+  clearTimeout(Task.hideTimer);
   if (t.state === "done") {
     toast("Fertig gerendert. Die neuen Videos sind geladen.");
     await refreshJob();
-    clearTimeout(Task.hideTimer);
     Task.hideTimer = setTimeout(() => { if (Task.data?.task_id === t.task_id) { Task.stop(); renderTopArea(); } }, 5000);
+  } else if (t.state === "cancelled") {
+    toast("Rendern abgebrochen. Fertige Clips bleiben erhalten.");
+    await refreshJob();
+    Task.hideTimer = setTimeout(() => { if (Task.data?.task_id === t.task_id) { Task.stop(); renderTopArea(); } }, 6000);
   } else {
     toast(t.error || "Das Rendern ist fehlgeschlagen.", { type: "err" });
+    refreshJob();
   }
 }
 
@@ -1978,16 +2575,20 @@ function edRenderBar() {
 
 function edRenderBusy() {
   const ed = S.ed;
-  const busy = ed.st.busy || (Task.active && Task.data?.job_id === ed.jobId);
+  // Saving is refused only while a task RUNS on this job (not the editor's own preview).
+  const run = Q.data ? qRunningOn(ed.jobId) : null;
+  const own = run && run.kind === "plate" && run.task_id === ed.plateTask?.task_id;
+  const busy = Q.data ? !!run && !own : (ed.st.busy || (Task.data?.state === "running" && Task.data?.job_id === ed.jobId));
   const after = !busy && ed.justSaved && !edDirty() && !(clipById(ed.clipId) || ed.st.clip).rendered;
-  const key = `${busy}|${after}`;
+  const what = run && !own ? (KIND_LABEL[run.kind] || run.kind) : "";
+  const key = `${busy}|${after}|${what}`;
   if (ed.memo.busy === key) return;
   ed.memo.busy = key;
   if (busy) {
     rc(ed.el.busy, h("div", { class: "dirtybar ed-banner" }, h("div", { class: "spinner" }),
-      h("div", { class: "grow" }, h("strong", { text: "Für dieses Video läuft gerade eine Aufgabe." }),
+      h("div", { class: "grow" }, h("strong", { text: what ? `Für dieses Video läuft gerade: ${what}.` : "Für dieses Video läuft gerade eine Aufgabe." }),
         h("span", { class: "muted", text: " Du kannst weiter einstellen; speichern geht erst danach." })),
-      h("button", { class: "btn sm", type: "button", onclick: async () => { await edReload(); } }, ico("refresh"), "Prüfen")));
+      h("button", { class: "btn sm", type: "button", onclick: () => openQueue() }, ico("queue"), "Warteschlange")));
   } else if (after) {
     rc(ed.el.busy, h("div", { class: "ed-banner ed-saved" }, ico("check"),
       h("div", { class: "grow" }, h("strong", { text: "Gespeichert." }),
@@ -2077,17 +2678,28 @@ function edRenderMsg() {
   const st = ed.st, t = ed.plateTask;
   const running = t && (t.state === "queued" || t.state === "running");
   const picDirty = edPicDirty();
-  const elapsed = running ? Math.max(0, Math.round(Date.now() / 1000 - (t.started || Date.now() / 1000))) : 0;
-  const key = [running, t?.state, t?.error, st.plate, st.plate_fresh, picDirty, elapsed, ed.videoErr].join("|");
+  const elapsed = t?.state === "running" ? Math.max(0, Math.round(Date.now() / 1000 - (t.started || Date.now() / 1000))) : 0;
+  const waitInfo = t?.state === "queued" ? waitText(t) : "";
+  const key = [running, t?.state, t?.position, t?.cancel, waitInfo, t?.error, st.plate, st.plate_fresh, picDirty, elapsed, ed.videoErr].join("|");
   if (ed.memo.msg === key) return;
   ed.memo.msg = key;
   const makeBtn = (label, cls = "btn primary") => h("button", { class: cls, type: "button", onclick: edMakePlate }, ico("refresh"), label);
   let node = null;
-  if (running) {
+  const cancelBtn = (label) => h("button", { class: "btn sm ed-msg-cancel", type: "button", onclick: edCancelPlate }, ico("x"), label);
+  if (running && t.state === "queued") {
+    node = h("div", { class: "ed-msg center", role: "status" },
+      h("div", { class: "ed-msg-icon" }, ico("queue")),
+      h("strong", { text: t.position ? `In der Warteschlange, Platz ${t.position}` : "In der Warteschlange" }),
+      h("span", { class: "small", text: waitInfo }),
+      h("span", { class: "ed-msg-btns" },
+        h("button", { class: "btn sm", type: "button", onclick: () => openQueue() }, ico("queue"), "Ansehen"),
+        cancelBtn("Abbrechen")));
+  } else if (running) {
     node = h("div", { class: "ed-msg center", role: "status" },
       h("div", { class: "spinner lg" }),
-      h("strong", { text: "Vorschau wird erstellt …" }),
-      h("span", { class: "small", text: `${edPlateStep(t.step)} · ${elapsed} s` }));
+      h("strong", { text: t.cancel ? "Wird abgebrochen …" : "Vorschau wird erstellt …" }),
+      h("span", { class: "small", text: `${edPlateStep(t.step)} · ${elapsed} s` }),
+      !t.cancel && cancelBtn("Abbrechen"));
   } else if (t && t.state === "failed") {
     node = h("div", { class: "ed-msg center", role: "alert" }, ico("alert"),
       h("strong", { text: "Die Vorschau konnte nicht erstellt werden." }),
@@ -2130,7 +2742,10 @@ async function edMakePlate() {
   try {
     const r = await api("POST", edPath(ed, "plate"));
     if (S.ed === ed) edWatchPlate(r.task_id);
-  } catch (e) { toastErr(e); }
+    qKick();
+  } catch (e) {
+    toast(e.status === 409 ? `${e.message}. Die Vorschau geht, sobald sie fertig ist.` : e.message, { type: "err" });
+  }
 }
 function edWatchPlate(id, started) {
   const ed = S.ed;
@@ -2151,13 +2766,29 @@ function edWatchPlate(id, started) {
         return;
       }
       if (t.state === "failed") { edRenderMsg(); return; }
+      if (t.state === "cancelled") {
+        ed.plateTask = null; ed.memo.msg = null; edRenderMsg(); edRenderBusy();
+        toast("Vorschau abgebrochen.");
+        return;
+      }
     } catch (e) {
       if (e.status === 404) { ed.plateTask = { ...ed.plateTask, state: "failed", error: "Die Aufgabe ist nicht mehr bekannt (Server neu gestartet?)." }; edRenderMsg(); return; }
     }
-    edRenderMsg();
-    ed.plateTimer = setTimeout(tick, 800);
+    edRenderMsg(); edRenderBusy();
+    ed.plateTimer = setTimeout(tick, ed.plateTask?.state === "queued" ? 1500 : 800);
   };
   ed.plateTimer = setTimeout(tick, 400);
+}
+async function edCancelPlate() {
+  const ed = S.ed, t = ed?.plateTask;
+  if (!t || !isOpenState(t.state)) return;
+  const r = await cancelTask(t, { quiet: true });
+  if (!r || S.ed !== ed) return;
+  if (r.state === "cancelled") {
+    clearTimeout(ed.plateTimer);
+    ed.plateTask = null; ed.memo.msg = null; edRenderMsg(); edRenderBusy();
+    toast("Vorschau abgebrochen.");
+  } else { ed.plateTask = { ...ed.plateTask, ...r }; ed.memo.msg = null; edRenderMsg(); }
 }
 async function edResumePlate() {
   const ed = S.ed;
@@ -2797,7 +3428,7 @@ document.addEventListener("pointerdown", () => { S._userInteracted = true; }, { 
 document.addEventListener("keydown", (e) => {
   S._userInteracted = true;
   const help = $("#help-dialog");
-  if (help.open) return;
+  if (help.open || qIsOpen()) return;
   if (S.page === "editor") { edKey(e); return; }
   if (e.key === "Escape") {
     if (closePop()) { e.preventDefault(); return; }
@@ -2844,6 +3475,13 @@ $("#help-dialog").addEventListener("click", (e) => {
   if (e.target.closest("[data-close]") || e.target === e.currentTarget) e.currentTarget.close();
 });
 
+$("#queue-btn").addEventListener("click", openQueue);
+$("#queue-drawer").addEventListener("click", (e) => {
+  if (e.target.closest("[data-close]") || e.target === e.currentTarget) e.currentTarget.close();
+});
+$("#queue-drawer").addEventListener("close", () => { Q.confirm = null; document.body.append($("#toasts")); qKick(); });
+
 // ================================================================ start
 
 route();
+qPoll();

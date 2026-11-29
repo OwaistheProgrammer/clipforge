@@ -1,4 +1,4 @@
-"""Command line: clipforge run <file-or-url> | clipforge clean --older-than <days>."""
+"""Command line: clipforge run <file-or-url> | queue add <...> | ui | clean --older-than <days> | fonts."""
 
 from __future__ import annotations
 
@@ -12,15 +12,21 @@ import time
 from .config import STYLES_DIR, load_settings
 
 
-def _cmd_run(args) -> int:
-    from . import options, pipeline
-    from .models import Results
+def _run_options(args) -> dict:
+    from . import options
 
-    opts = options.clean({"profile": args.profile, "clips": args.clips, "min_score": args.min_score,
+    return options.clean({"profile": args.profile, "clips": args.clips, "min_score": args.min_score,
                           "captions": args.captions, "style": args.style, "hook": args.hook, "series": args.series,
                           "variant": args.variant, "formats": args.format, "layout": args.layout, "zoom": args.zoom,
                           "burned_subs": args.burned_subs, "mode": args.mode, "language": args.language,
                           "platforms": args.platform})
+
+
+def _cmd_run(args) -> int:
+    from . import options, pipeline
+    from .models import Results
+
+    opts = _run_options(args)
     settings = options.settings_for(opts, args.data_dir)
     print(f"Profil: {settings.profile_name}")
     job_dir = pipeline.run(args.source, settings, cookies_from_browser=args.cookies_from_browser, force=args.new_job,
@@ -62,6 +68,65 @@ def _cmd_fonts(args) -> int:
     return 0
 
 
+STATE = {"queued": "wartet", "running": "läuft", "done": "fertig", "failed": "Fehler", "cancelled": "abgebrochen"}
+
+
+def _server(args):
+    import httpx
+
+    return httpx.Client(base_url=f"http://127.0.0.1:{args.port}", timeout=30)
+
+
+def _call(args, method: str, url: str, **kw):
+    import httpx
+
+    try:
+        with _server(args) as c:
+            r = c.request(method, url, **kw)
+    except httpx.ConnectError:
+        raise SystemExit(f"Die Prüfliste läuft nicht (Port {args.port}). Zuerst starten: uv run clipforge ui")
+    if r.status_code >= 400:
+        try:
+            detail = r.json().get("detail")
+        except ValueError:
+            detail = r.text
+        raise SystemExit(f"FEHLER: {detail}")
+    return r.json()
+
+
+def _cmd_queue(args) -> int:
+    """The review server's queue (M14): add videos, list, pause, cancel."""
+    if args.action == "add":
+        if not args.sources:
+            raise SystemExit("Bitte mindestens einen Link oder Dateipfad angeben")
+        from pathlib import Path
+
+        from .stages import ingest
+        srcs = [s if ingest.is_url(s) else str(Path(s).expanduser().resolve()) for s in args.sources]
+        r = _call(args, "POST", "/api/jobs", json={"sources": srcs, "options": _run_options(args)})
+        print(f"{len(r['task_ids'])} Video(s) eingereiht" +
+              (f", {len(r['already_queued'])} warteten schon" if r["already_queued"] else "") + ".")
+        args.action = "list"
+    if args.action in ("pause", "resume"):
+        _call(args, "POST", "/api/queue/pause", json={"paused": args.action == "pause"})
+        args.action = "list"
+    if args.action == "cancel":
+        if not args.sources:
+            raise SystemExit("Bitte die Aufgabe nennen, z. B.: clipforge queue cancel t3")
+        for tid in args.sources:
+            _call(args, "POST", f"/api/tasks/{tid}/cancel")
+            print(f"{tid}: abgebrochen (eine laufende Aufgabe stoppt nach dem aktuellen Schritt).")
+        args.action = "list"
+    q = _call(args, "GET", "/api/queue")
+    print("Warteschlange" + (" (pausiert)" if q["paused"] else "") + ":")
+    if not q["tasks"]:
+        print("  leer")
+    for t in q["tasks"][:args.limit]:
+        step = f"  [{t['step']}]" if t["state"] == "running" and t.get("step") else ""
+        print(f"  {t['task_id']:>5}  {STATE.get(t['state'], t['state']):<11} {t['kind']:<7} {t.get('job_title') or t.get('label') or ''}{step}")
+    return 0
+
+
 def _cmd_ui(args) -> int:
     from .web import server
 
@@ -69,14 +134,8 @@ def _cmd_ui(args) -> int:
     return 0
 
 
-def main(argv: list[str] | None = None) -> int:
-    safe_console()
-    ap = argparse.ArgumentParser(prog="clipforge", description="Local AI clipping tool")
-    ap.add_argument("--data-dir", default=None, help="work folder (default: data/ or CLIPFORGE_DATA_DIR)")
-    sub = ap.add_subparsers(dest="cmd", required=True)
-
-    r = sub.add_parser("run", help="make short clips from a file or URL")
-    r.add_argument("source", help="video file path or URL")
+def _add_run_options(r) -> None:
+    """Options of a run (clipforge run and clipforge queue add)."""
     r.add_argument("--profile", choices=["fast", "balanced", "quality"], default=None)
     r.add_argument("--clips", type=int, default=None, help="at most this many finished clips (default from config)")
     r.add_argument("--style", choices=sorted(x.stem for x in STYLES_DIR.glob("*.json")), default=None,
@@ -105,6 +164,17 @@ def main(argv: list[str] | None = None) -> int:
                    help="a: download the whole video; b: sound first, then only the chosen parts (long links); "
                         "auto: b for links longer than mode_b_above_minutes (config/profiles.toml)")
     r.add_argument("--language", default=None, help="spoken language, e.g. de, en (default: auto)")
+
+
+def main(argv: list[str] | None = None) -> int:
+    safe_console()
+    ap = argparse.ArgumentParser(prog="clipforge", description="Local AI clipping tool")
+    ap.add_argument("--data-dir", default=None, help="work folder (default: data/ or CLIPFORGE_DATA_DIR)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    r = sub.add_parser("run", help="make short clips from a file or URL")
+    r.add_argument("source", help="video file path or URL")
+    _add_run_options(r)
     r.add_argument("--cookies-from-browser", default=None, help="e.g. chrome, edge, firefox (for own logins)")
     r.add_argument("--new-job", action="store_true", help="start a fresh job instead of reusing the cache")
     r.set_defaults(func=_cmd_run)
@@ -115,6 +185,14 @@ def main(argv: list[str] | None = None) -> int:
 
     f = sub.add_parser("fonts", help="download caption fonts for other scripts (Chinese, Arabic, Thai, ...)")
     f.set_defaults(func=_cmd_fonts)
+
+    q = sub.add_parser("queue", help="queue of the review page: add videos, list, pause, cancel (M14)")
+    q.add_argument("action", choices=["add", "list", "pause", "resume", "cancel"])
+    q.add_argument("sources", nargs="*", help="add: files or links; cancel: task ids like t3")
+    q.add_argument("--port", type=int, default=8765)
+    q.add_argument("--limit", type=int, default=20, help="list: show at most this many tasks")
+    _add_run_options(q)
+    q.set_defaults(func=_cmd_queue)
 
     u = sub.add_parser("ui", help="open the review page in the browser (accept, trim, correct, render again)")
     u.add_argument("--port", type=int, default=8765)

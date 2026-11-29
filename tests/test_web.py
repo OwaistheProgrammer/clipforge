@@ -140,11 +140,14 @@ def test_new_job_validation(env):
 def test_edits_refused_while_rendering(env):
     c, jd, _ = env
     store = c.app.state.store
-    t = {"task_id": "t9", "kind": "render", "job_id": JOB, "state": "running"}
-    store.tasks.items["t9"] = t
+    store.tasks.set_paused(True)
+    t = store.tasks.add("render", {"job_id": JOB}, job_id=JOB)
+    store.tasks.order.remove(t["task_id"])
+    t["state"] = "running"
     assert c.patch(f"/api/jobs/{JOB}/clips/c01", json={"review": "accepted"}).status_code == 409
     assert c.post(f"/api/jobs/{JOB}/words", json={"edits": []}).status_code == 409
-    assert c.post(f"/api/jobs/{JOB}/render").status_code == 409
+    nxt = c.post(f"/api/jobs/{JOB}/render").json()           # M14: waits behind the running one
+    assert nxt["queued"] and nxt["task_id"] != t["task_id"]
     t["state"] = "done"
     assert c.patch(f"/api/jobs/{JOB}/clips/c01", json={"review": "accepted"}).status_code == 200
 

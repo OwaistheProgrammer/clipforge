@@ -251,3 +251,7 @@ font_size = [40, 220]          # caption font size at 1080x1920
 position_y = [0.1, 0.95]       # caption centre, share of the height
 outline = [0, 20]
 words_per_line = [1, 8]
+
+[queue]                        # task queue of the review page (M14)
+keep_finished = 100            # finished tasks kept in the list
+log_lines = 200                # log lines kept per task

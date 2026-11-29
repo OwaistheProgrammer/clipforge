@@ -2,16 +2,13 @@
 
 Everything the page changes goes to review.json in the job (never into plan.json or the stage outputs).
 Rendering runs the normal pipeline in a background thread; its cache renders only the clips that changed.
-One task runs at a time (Whisper, the LLM and FFmpeg share the RAM).
+One task runs at a time (Whisper, the LLM and FFmpeg share the RAM): queue.py, kept in <data>/queue.json (M14).
 """
 
 from __future__ import annotations
 
-import collections
-import itertools
 import json
 import mimetypes
-import queue
 import re
 import threading
 import time
@@ -26,6 +23,7 @@ from pydantic import ValidationError
 
 from .. import options as run_options
 from .. import platforms, review, sources
+from .queue import Queue, QueueLocked
 from ..config import STYLES_DIR, Settings, load_settings
 from ..jobs import Job
 from ..models import (Candidates, ClipEdit, ClipQc, ClipReview, Plan, Transcript, PlannedClip, ProbeInfo, Reframe,
@@ -33,67 +31,11 @@ from ..models import (Candidates, ClipEdit, ClipQc, ClipReview, Plan, Transcript
 from ..stages import boundaries, ingest, quality
 
 STATIC = Path(__file__).parent / "static"
-LOG_LINES = 200
 TEMPLATES = "templates"          # <data>/templates/<name>.json: editor looks to reuse (M13)
 TEMPLATE_KEYS = ("style", "style_overrides", "layout", "hook", "captions")   # no crop: it belongs to one clip
 # Windows can map .js to text/plain in the registry (breaks module scripts); the libass wasm needs its type
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("application/wasm", ".wasm")
-
-
-# --- background tasks ---------------------------------------------------------------
-
-class Tasks:
-    """One worker thread, tasks run one after the other."""
-
-    def __init__(self) -> None:
-        self.items: dict[str, dict] = {}
-        self.q: queue.Queue = queue.Queue()
-        self.ids = itertools.count(1)
-        self.lock = threading.Lock()
-        threading.Thread(target=self._work, daemon=True, name="clipforge-tasks").start()
-
-    def add(self, kind: str, job_id: str | None, fn, clip_id: str | None = None) -> dict:
-        tid = f"t{next(self.ids)}"
-        t = {"task_id": tid, "kind": kind, "job_id": job_id, "clip_id": clip_id, "state": "queued", "step": "",
-             "log": collections.deque(maxlen=LOG_LINES), "error": None, "started": None, "ended": None}
-        with self.lock:
-            self.items[tid] = t
-        self.q.put((t, fn))
-        return t
-
-    def busy_job(self, job_id: str) -> bool:
-        return any(t["job_id"] == job_id and t["state"] in ("queued", "running") for t in self.all())
-
-    def all(self) -> list[dict]:
-        with self.lock:
-            return list(self.items.values())
-
-    def _work(self) -> None:
-        while True:
-            t, fn = self.q.get()
-            t["state"], t["started"] = "running", time.time()
-
-            def log(line: str, t=t) -> None:
-                line = str(line)
-                t["log"].append(line)
-                m = re.match(r"\s*\[run\]\s+(\S+)", line)
-                if m:
-                    t["step"] = m.group(1)
-                m = re.match(r"Job (\S+)\s", line)
-                if m and not t["job_id"]:
-                    t["job_id"] = m.group(1)
-            try:
-                fn(log)
-                t["state"] = "done"
-            except Exception as e:  # noqa: BLE001 - shown on the page
-                t["state"], t["error"] = "failed", f"{type(e).__name__}: {e}"[:500]
-                t["log"].append(f"FEHLER: {t['error']}")
-            t["ended"] = time.time()
-
-    @staticmethod
-    def view(t: dict) -> dict:
-        return {**t, "log": list(t["log"])}
 
 
 # --- reading jobs ----------------------------------------------------------------------
@@ -121,8 +63,11 @@ def job_title(job: Job, src: SourceInfo | None) -> str:
 class Store:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        self.tasks = Tasks()
         self.edit_lock = threading.Lock()
+        qc = settings.pipeline.get("queue", {})
+        self.tasks = Queue(Path(settings.data_dir) / "queue.json", start=False,   # runners: create_app
+                           start_lock=self.edit_lock, keep=qc.get("keep_finished", 100),
+                           log_lines=qc.get("log_lines", 200))
 
     @property
     def jobs_dir(self) -> Path:
@@ -254,7 +199,7 @@ class Store:
 
 # --- app ---------------------------------------------------------------------------------
 
-def create_app(settings: Settings) -> FastAPI:
+def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
     store = Store(settings)
     app = FastAPI(title="ClipForge", docs_url=None, redoc_url=None)
     # only pages opened as 127.0.0.1/localhost may use the API (no DNS rebinding from other sites)
@@ -351,6 +296,7 @@ def create_app(settings: Settings) -> FastAPI:
         not_busy(job_id)
         p = store.job_settings(job)[0].pipeline
         with store.edit_lock:
+            not_busy(job_id)       # again inside the lock: no task can start in between
             plan = job.load_model("plan.json", Plan)
             rev = review.load(job)
             base: PlannedClip | None = next((c for c in plan.clips if c.clip_id == clip_id), None)
@@ -415,6 +361,7 @@ def create_app(settings: Settings) -> FastAPI:
         by_start = {review.wkey(w.start): w for s in tr.segments for w in s.words}
         changed, log = 0, []
         with store.edit_lock:
+            not_busy(job_id)       # again inside the lock: no task can start in between
             rev = review.load(job)
             for ed in body.get("edits", []):
                 try:
@@ -472,6 +419,7 @@ def create_app(settings: Settings) -> FastAPI:
         seg_by_id = {x.id: x for x in tr.segments}
         cid = f"u_{moment_id}"
         with store.edit_lock:
+            not_busy(job_id)       # again inside the lock: no task can start in between
             rev = review.load(job)
             plan = job.load_model("plan.json", Plan)
             if any(c.candidate_id == moment_id and not c.series_id for c in plan.clips):
@@ -487,47 +435,116 @@ def create_app(settings: Settings) -> FastAPI:
     @app.post("/api/jobs/{job_id}/render")
     def render(job_id: str):
         job = store.job(job_id)
-        if store.tasks.busy_job(job_id):
-            raise HTTPException(409, "Für dieses Video läuft schon eine Aufgabe")
-        from .. import pipeline
-
-        def fn(log):
-            jset, opts = store.job_settings(job)
-            if opts is None:
-                opts = store.old_job_options(job)
-                log(f"Optionen: unbekannt (alter Job), Standardwerte mit Profil {opts['profile']}")
-            pipeline.run(job.manifest.source.value, jset, log=log, job_dir=job.dir, options=opts)
-        return {"task_id": store.tasks.add("render", job_id, fn)["task_id"]}
+        same = store.tasks.pending("render", job_id=job_id)
+        if same:                  # waits already: it reads the newest decisions when it starts (also behind a running one)
+            return {"task_id": same["task_id"], "queued": True}
+        src = _load(job, "source.json", SourceInfo)
+        t = store.tasks.add("render", {"job_id": job_id}, job_id=job_id, label=job_title(job, src))
+        return {"task_id": t["task_id"], "queued": True}
 
     @app.post("/api/jobs")
     def new_job(body: dict = Body(...)):
-        source = str(body.get("source") or "").strip().strip('"')
-        if not source:
+        """One source ("source") or many ("sources": list, or several lines in "source"): one task each."""
+        raw = body.get("sources") if isinstance(body.get("sources"), list) else str(body.get("source") or "").splitlines()
+        sources = []
+        for x in raw:
+            v = str(x or "").strip().strip('"')
+            if v and v not in sources:
+                sources.append(v)
+        if not sources:
             raise HTTPException(422, "Bitte einen Link oder Dateipfad angeben")
-        if not ingest.is_url(source) and not Path(source).expanduser().is_file():
-            raise HTTPException(422, "Datei nicht gefunden")
+        if len(sources) > 50:
+            raise HTTPException(422, "Höchstens 50 Videos auf einmal")
+        for v in sources:
+            if not ingest.is_url(v) and not Path(v).expanduser().is_file():
+                raise HTTPException(422, f"Datei nicht gefunden: {v}" if len(sources) > 1 else "Datei nicht gefunden")
         opts = run_options.clean(body.get("options"))
         try:
-            jset = run_options.settings_for(opts, settings.data_dir)
+            run_options.settings_for(opts, settings.data_dir)      # check now, run later
         except ValueError as e:
             raise HTTPException(422, str(e))
-        from .. import pipeline
-
-        def fn(log):
-            pipeline.run(source, jset, log=log, options=opts)
-        return {"task_id": store.tasks.add("run", None, fn)["task_id"], "job_id": None}
+        ids, again = [], []
+        for v in sources:
+            same = store.tasks.pending("run", spec={"source": v, "options": opts})   # other options: a new task
+            if same:
+                again.append(same["task_id"])
+                continue
+            ids.append(store.tasks.add("run", {"source": v, "options": opts}, label=v)["task_id"])
+        first = (ids or again)[0]
+        return {"task_id": first, "task_ids": ids, "already_queued": again, "job_id": None}
 
     @app.get("/api/tasks")
     def list_tasks():
-        return [Tasks.view(t) for t in sorted(store.tasks.all(), key=lambda t: int(t["task_id"][1:]),
-                                              reverse=True)]
+        return [store.tasks.view(t) for t in sorted(store.tasks.all(), key=lambda t: int(t["task_id"][1:]),
+                                                    reverse=True)]
+
+    titles: dict[str, str] = {}
+
+    def with_title(v: dict) -> dict:
+        """job_title: the video's title once the task knows its job (a new run learns it from its log)."""
+        jid = v.get("job_id")
+        if jid and jid not in titles:
+            try:
+                job = store.job(jid)
+                src = _load(job, "source.json", SourceInfo)
+                if src and src.title:
+                    titles[jid] = src.title
+            except HTTPException:
+                pass
+        v["job_title"] = titles.get(jid) if jid else None
+        return v
+
+    def queue_view(full: bool = False) -> dict:
+        out = store.tasks.listing(full)
+        out["tasks"] = [with_title(v) for v in out["tasks"]]
+        return out
+
+    @app.get("/api/queue")
+    def get_queue():
+        """Running, then waiting in order, then finished; logs only the last line (full log: /api/tasks/{id})."""
+        return queue_view()
+
+    def task_action(fn, *a):
+        try:
+            return fn(*a)
+        except KeyError:
+            raise HTTPException(404, "Aufgabe nicht gefunden")
+        except ValueError as e:
+            raise HTTPException(409, str(e))
+
+    @app.post("/api/tasks/{task_id}/cancel")
+    def cancel_task(task_id: str):
+        return store.tasks.view(task_action(store.tasks.cancel, task_id))
+
+    @app.post("/api/tasks/{task_id}/move")
+    def move_task(task_id: str, body: dict = Body(...)):
+        task_action(store.tasks.move, task_id, str(body.get("to", "")))
+        return queue_view()
+
+    @app.post("/api/tasks/{task_id}/retry")
+    def retry_task(task_id: str):
+        return with_title(store.tasks.view(task_action(store.tasks.retry, task_id)))
+
+    @app.delete("/api/tasks/{task_id}")
+    def delete_task(task_id: str):
+        task_action(store.tasks.remove, task_id)
+        return {"deleted": task_id}
+
+    @app.post("/api/queue/clear")
+    def clear_queue():
+        return {"removed": store.tasks.clear_finished()}
+
+    @app.post("/api/queue/pause")
+    def pause_queue(body: dict = Body(default={})):
+        store.tasks.set_paused(bool((body or {}).get("paused", True)))
+        return queue_view()
 
     @app.get("/api/tasks/{task_id}")
     def get_task(task_id: str):
         t = store.tasks.items.get(task_id)
         if t is None:
             raise HTTPException(404, "Aufgabe nicht gefunden")
-        return Tasks.view(t)
+        return {**with_title(store.tasks.view(t)), "paused": store.tasks.paused}
 
     @app.get("/api/jobs/{job_id}/preview")
     def preview(job_id: str, start: float, end: float | None = None):
@@ -672,6 +689,7 @@ def create_app(settings: Settings) -> FastAPI:
         want = body.pop("base", None)       # the clip the page opened; refuse when the plan changed since
         new = parse_edit(body)
         with store.edit_lock:
+            not_busy(job_id)       # again inside the lock: no task can start in between
             if isinstance(want, dict):
                 now = editor_clip(job, clip_id)
                 if (want.get("candidate_id") != now.candidate_id or abs(float(want.get("start", -1)) - now.start) > 1e-3
@@ -700,22 +718,48 @@ def create_app(settings: Settings) -> FastAPI:
     def make_plate(job_id: str, clip_id: str):
         """Render the clean editor video of this clip (picture as saved, no captions)."""
         job = store.job(job_id)
-        if store.tasks.busy_job(job_id):
-            raise HTTPException(409, "Für dieses Video läuft schon eine Aufgabe")
-        editor_clip(job, clip_id)
+        clip = editor_clip(job, clip_id)
+        same = store.tasks.pending("plate", job_id=job_id, clip_id=clip_id)   # runs after a running task
+        if same:
+            return {"task_id": same["task_id"]}
+        t = store.tasks.add("plate", {"job_id": job_id, "clip_id": clip_id}, job_id=job_id, clip_id=clip_id,
+                            label=f"Vorschau: {clip.title}")
+        return {"task_id": t["task_id"]}
+
+    # --- what each kind of task does (also for tasks kept from the last server run)
+    def run_task(spec, log):
         from .. import pipeline
 
-        def fn(log):
-            jset = store.job_settings(job)[0]
-            rev = review.load(job)
-            clip = editor_clip(job, clip_id, rev)
-            cp = review.clip_settings(jset.pipeline, clip.edit)
-            out = pipeline.plate(job.dir, clip_id, jset, log)
-            meta = out.with_suffix(".json")
-            tmp = meta.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"visual": review.visual_key(clip, cp)}), encoding="utf-8")
-            tmp.replace(meta)
-        return {"task_id": store.tasks.add("plate", job_id, fn, clip_id)["task_id"]}
+        opts = run_options.clean(spec.get("options"))
+        pipeline.run(spec["source"], run_options.settings_for(opts, settings.data_dir), log=log, options=opts)
+
+    def render_task(spec, log):
+        from .. import pipeline
+
+        job = store.job(spec["job_id"])
+        jset, opts = store.job_settings(job)
+        if opts is None:
+            opts = store.old_job_options(job)
+            log(f"Optionen: unbekannt (alter Job), Standardwerte mit Profil {opts['profile']}")
+        pipeline.run(job.manifest.source.value, jset, log=log, job_dir=job.dir, options=opts)
+
+    def plate_task(spec, log):
+        from .. import pipeline
+
+        job = store.job(spec["job_id"])
+        clip_id = spec["clip_id"]
+        jset = store.job_settings(job)[0]
+        clip = editor_clip(job, clip_id, review.load(job))
+        cp = review.clip_settings(jset.pipeline, clip.edit)
+        out = pipeline.plate(job.dir, clip_id, jset, log)
+        meta = out.with_suffix(".json")
+        tmp = meta.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"visual": review.visual_key(clip, cp)}), encoding="utf-8")
+        tmp.replace(meta)
+
+    store.tasks.runners.update({"run": run_task, "render": render_task, "plate": plate_task})
+    if start_queue:
+        store.tasks.start()
 
     # --- templates: saved looks for any clip
     def templates_dir() -> Path:
@@ -777,7 +821,10 @@ def serve(data_dir=None, host: str = "127.0.0.1", port: int = 8765, open_browser
     import uvicorn
 
     settings = load_settings(None, data_dir)
-    app = create_app(settings)
+    try:
+        app = create_app(settings)
+    except QueueLocked as e:
+        raise SystemExit(str(e))
     url = f"http://{'127.0.0.1' if host in ('0.0.0.0', '::') else host}:{port}/"
     print(f"ClipForge Prüfliste: {url}  (Daten: {settings.data_dir}, beenden mit Ctrl+C)")
     if open_browser:

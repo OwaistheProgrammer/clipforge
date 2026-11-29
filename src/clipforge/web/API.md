@@ -158,3 +158,34 @@ the saved times and picture settings.
 `GET /api/templates` → `[{"id": "mein-stil", "name": "Mein Stil", "edit": {…without crop_x…}}]`
 `POST /api/templates` body `{"name": "Mein Stil", "edit": {…}}` → the template (same name = overwrite).
 `DELETE /api/templates/{id}`. Stored in `<data>/templates/<id>.json`.
+
+## Queue (M14)
+One task runs at a time; the queue is kept in `<data>/queue.json` and survives a server restart (a task that was
+running is queued again first; its finished stages come from the cache). Editor previews (`plate`) go before other
+waiting tasks. Edits are refused (409) only while a task *runs* on the job; a waiting render reads them when it starts
+(a task starts only between two edits). One server per data folder (`queue.lock`; a second one stops with a message).
+Settings: `[queue] keep_finished`, `log_lines` in `config/pipeline.toml`.
+
+`POST /api/jobs` body `{"sources": ["https://…", "C:\video.mp4"], "options": {…}}` (or several lines in `source`)
+→ `{"task_id": "t5", "task_ids": ["t5", "t6"], "already_queued": ["t2"], "job_id": null}`; at most 50 at once,
+a source already waiting with the same options is not added twice. `POST /api/jobs/{job_id}/render` returns the waiting render if there is one;
+render returns `{"task_id": "t7", "queued": true}`; render and `…/plate` are also queued while another task runs on the job (they start after it).
+
+`GET /api/queue` →
+```json
+{"paused": false, "tasks": [{"task_id": "t5", "kind": "run" | "render" | "plate", "label": "https://…",
+  "state": "running" | "queued" | "done" | "failed" | "cancelled", "position": 1 | null, "step": "transcribe",
+  "job_id": "…" | null, "job_title": "video title" | null, "clip_id": null, "log": ["last line"], "error": null, "note": "Nach Neustart fortgesetzt",
+  "cancel": false, "created": 1764400000.0, "started": null, "ended": null}]}
+```
+Order: running, then waiting (position 1 = next), then finished (newest first, the last 100 are kept).
+`POST /api/tasks/{id}/cancel` → the task (a waiting one is cancelled at once, a running one gets `cancel: true` and stops
+after its current step, e.g. after the LLM answer). `POST /api/tasks/{id}/move` body `{"to": "up" | "down" | "top" |
+"bottom"}` → the queue (waiting tasks only, else 409). `DELETE /api/tasks/{id}` (finished only). `POST /api/queue/clear`
+→ `{"removed": n}` (finished tasks). `POST /api/tasks/{id}/retry` → a new waiting task with the same work (failed or
+cancelled tasks only, else 409; returns the waiting one if the same work waits already). `GET /api/tasks/{id}` → the
+task with its full log and `paused` (of the queue). `GET /api/tasks` → all tasks with full logs, newest first. `POST /api/queue/pause` body `{"paused": true | false}` (no body = pause) → the queue (a running task
+finishes, the next one waits).
+
+CLI (talks to the running server): `clipforge queue add <links or files> [run options]`, `clipforge queue list`,
+`clipforge queue pause | resume`, `clipforge queue cancel t3`.
