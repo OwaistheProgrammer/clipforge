@@ -43,11 +43,49 @@ class Manifest(BaseModel):
 
 class SourceInfo(BaseModel):
     schema_version: int = SCHEMA_VERSION
-    path: str                      # absolute path of the video used for analysis/render
+    path: str                      # mode a: the video used for analysis/render; mode b: the audio-only file
     original: str                  # what the user passed in
     video_id: str | None = None    # for URLs
     title: str | None = None
     converted_to_cfr: bool = False
+    # M9 mode b (metadata + audio first, video only in sections). Old source.json files lack these = mode a.
+    mode: Literal["a", "b"] = "a"
+    url: str | None = None         # mode b: where the sections are downloaded from
+    duration_s: float | None = None  # mode b: from the metadata (there is no full video file to probe)
+    width: int | None = None
+    height: int | None = None
+    fps: float | None = None
+    has_video: bool | None = None
+    format_id: str | None = None   # mode b: yt-dlp format chosen from the metadata, sections use the same
+
+
+# fields that only mode b writes: mode a source.json files stay byte-identical (their cache keys too)
+MODE_B_FIELDS = {"mode", "url", "duration_s", "width", "height", "fps", "has_video", "format_id"}
+
+
+class Section(BaseModel):
+    """A downloaded piece of the source video (mode b). Source time t is at file time t - offset_s."""
+    file: str                      # file name inside the job's source/ folder, e.g. sec_01.mp4
+    offset_s: float                # REAL source time of the file's first frame (measured, not the requested start)
+    duration_s: float              # measured with ffprobe
+    requested: tuple[float, float]  # what we asked yt-dlp for (source time)
+    method: str = ""               # how offset_s was measured: "xcorr" (audio match) or "ffprobe"
+    match: float | None = None     # xcorr: peak correlation 0-1 (low = unsure)
+    width: int = 0                 # video size and yt-dlp format of the file: a section that does not fit
+    height: int = 0                # the current probe.json / source.json is not used
+    format_id: str | None = None
+
+    @property
+    def end_s(self) -> float:
+        return self.offset_s + self.duration_s
+
+
+class Sections(BaseModel):
+    """sections.json (mode b). Kept apart from source.json so adding sections does not change the cache keys
+    of select/titles/critic, which hash source.json."""
+    schema_version: int = SCHEMA_VERSION
+    url: str
+    items: list[Section] = []
 
 
 class HeatPoint(BaseModel):

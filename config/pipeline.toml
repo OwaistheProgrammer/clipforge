@@ -98,6 +98,19 @@ fr = "Partie {part}/{parts}"
 it = "Parte {part}/{parts}"
 default = "Part {part}/{parts}"
 
+[mode_b]                        # M9: long URLs: metadata + audio first, then only the chosen sections in full quality
+mode = "auto"                  # auto: mode b when the URL is longer than mode_b_above_minutes (config/profiles.toml)
+                               # a: always download the whole video | b: always sections (CLI: --mode auto|a|b)
+pad_s = 60                     # extra video before and after each clip (room to move the clip edges later)
+max_height = 1080              # video height of the sections (and of mode a downloads)
+merge_gap_s = 30               # two sections closer than this are downloaded as one
+cover_margin_s = 0.5           # a section must reach this far past the clip edges to count as covering it
+match_before_s = 12            # offset measurement: the section may start this much before the requested start
+match_after_s = 0.5            # ... or this much after it (a keyframe cut only starts earlier)
+match_seconds = 20             # ... compared by this many seconds of sound
+min_match = 0.5                # correlation below this: not trusted, fall back to the ffprobe start and warn
+min_peak_margin = 0.15         # the best match must beat the second best (more than 0.1 s away) by this much
+
 [boundaries]
 pad_before_s = 0.15
 pad_after_s = 0.30

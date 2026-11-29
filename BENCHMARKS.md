@@ -148,6 +148,17 @@ Der Kritiker sieht die fertig geplanten Clips mit 6 Sätzen davor und danach und
 Ein erster v2-Lauf (20 Videos) hatte 0 gültige Korrekturen: `start_seg`/`end_seg` waren im Schema optional, Ollama liess sie weg (behoben: Pflichtfeld, `null` erlaubt). v1 widerspricht sich oft («endet zu früh», kürzt aber das Ende).
 **Entscheid:** Der Kritiker verschiebt keine Zeiten (`[critic] move_times = false`). Er gibt Teilnoten und Hinweise, «reject» → Status «Bitte prüfen». Standard bleibt `critic_v1` (deutsche Hinweise; v2 schrieb Englisch). Technische Fehler (Stille am Rand, Wort angeschnitten) werden weiter automatisch korrigiert. Ergebnisse: `eval/results/20261129-*_critic_*.json`.
 
+### 1b. Modus B (M9, 2026-11-29, YouTube k9LRyn0sMGQ, 18.5 Min, 1080p)
+| Schritt | Modus B | Modus A |
+|---|---|---|
+| Metadaten | 2.7 s | – |
+| Ton allein | 15 MB in ca. 10 s | – |
+| Video | 1 Abschnitt 432–788 s: 57 MB in 189 s | ganzes Video 311 MB |
+| Ganzer Lauf (mit LLM) | 623 s, 2 Clips | 433 s (M1, 3 Clips) |
+| Zweiter Lauf | 6 s, nichts neu geladen | – |
+
+Zeitversatz der Abschnitte: Ton-Abgleich mit `audio.wav` ergab 300.500 s bei gewünschten 300.5 s (Korrelation 1.00) und 432.32 bei 432.3. Abschnitte laden langsam (ca. 0.3 MB/s, YouTube drosselt Abschnitte); bei 10 Clips ca. 10–15 Min. Modus B lohnt sich darum vor allem bei langen Streams (Speicher, R11), nicht für Tempo.
+
 ## 6. Festgelegte Standardwerte
 Siehe `config/profiles.toml` und `config/devices.toml`.
 

@@ -10,10 +10,9 @@ from __future__ import annotations
 import difflib
 import statistics
 from functools import lru_cache
-from pathlib import Path
 
-from .. import tools
-from ..models import BurnedSubs, OcrHit, PlannedClip, ProbeInfo, SourceInfo, Transcript
+from .. import sources, tools
+from ..models import BurnedSubs, OcrHit, PlannedClip, ProbeInfo, Transcript
 from ..text import join_words
 
 VERSION = "4"
@@ -144,7 +143,7 @@ def run(job, clip: PlannedClip, pipeline: dict) -> dict:
     if not cfg["detect"]:
         job.save_model(name, BurnedSubs(detected=False, frames=0, frames_with_subs=0))
         return {"outputs": [name]}
-    src = job.load_model("source.json", SourceInfo)
+    video, offset = sources.source_for(job, clip.start, clip.end)
     probe = job.load_model("probe.json", ProbeInfo)
     tr = job.load_model("transcript.json", Transcript)
     w = min(cfg["analysis_width"], probe.width) // 2 * 2
@@ -152,7 +151,7 @@ def run(job, clip: PlannedClip, pipeline: dict) -> dict:
     dur = clip.end - clip.start
     fps = cfg["samples_per_clip"] / dur
     samples = [(t, read_text(frame))
-               for t, frame in tools.read_frames(Path(src.path), clip.start, dur, fps, w, h)]
+               for t, frame in tools.read_frames(video, clip.start, dur, fps, w, h, offset)]
     result = decide(samples, tr, cfg)
     job.save_model(name, result)
     msg = (f"{clip.clip_id}: burned-in subtitles found at {result.y0:.0%}-{result.y1:.0%} of the height "

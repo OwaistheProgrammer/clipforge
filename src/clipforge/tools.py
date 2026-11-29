@@ -42,12 +42,14 @@ def ffprobe_json(path: Path) -> dict:
     return json.loads(proc.stdout)
 
 
-def read_frames(path: Path, start: float, duration: float, fps: float, width: int, height: int):
-    """Yield (t_source, frame_bgr) decoded by FFmpeg at a low fps, streamed (no big buffers)."""
+def read_frames(path: Path, start: float, duration: float, fps: float, width: int, height: int,
+                offset: float = 0.0):
+    """Yield (t_source, frame_bgr) decoded by FFmpeg at a low fps, streamed (no big buffers).
+    offset: source time of the file's start (mode b section, see sources.source_for); 0 for the full source."""
     import numpy as np
 
     args = [_exe("ffmpeg"), "-hide_banner", "-loglevel", "error",
-            "-ss", f"{start:.3f}", "-t", f"{duration:.3f}", "-i", str(path),
+            "-ss", f"{max(0.0, start - offset):.3f}", "-t", f"{duration:.3f}", "-i", str(path),
             "-vf", f"fps={fps},scale={width}:{height}", "-an",
             "-f", "rawvideo", "-pix_fmt", "bgr24", "pipe:1"]
     size = width * height * 3

@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from pydantic import ValidationError
 
+from ..sources import VideoUnavailable
+
 from ..models import (Candidates, ClipFix, ClipQc, Critique, Critiques, PlannedClip, QcCheck, QcFixes, QcRound,
                       QcTech, Transcript)
 
@@ -105,11 +107,15 @@ def issues_of(qc: ClipQc) -> list[str]:
 
 
 def run_rounds(job, settings, plan_clips: list[PlannedClip], render_clip, check_clip, critic_round, score_clip,
-               log=print, done_key=None, words: list | None = None) -> dict[str, ClipQc]:
+               log=print, done_key=None, words: list | None = None,
+               duration: float | None = None) -> dict[str, ClipQc]:
     """plan_clips: clips as boundaries planned them (earlier fixes are applied here). render_clip(clip), check_clip(clip) -> QcTech,
     critic_round(n, [(clip, failed checks)]) -> {clip_id: Critique}, score_clip(clip, critique, checks) -> ClipScore.
     done_key(clip) -> str: identifies the finished clip and all settings; a clip whose qc.json has the same key
     is not checked again (reruns stay the same and need no LLM).
+    duration: length of the source; new times never go past it.
+    render_clip may raise VideoUnavailable (mode b could not load more video): the clip keeps its last
+    rendered times and becomes needs_review.
     Writes qc/fixes.json and clips/<id>/qc.json, returns the qc per clip."""
     p = settings.pipeline
     qcfg, ccfg = p.get("qc", {}), p.get("critic", {})
@@ -147,15 +153,27 @@ def run_rounds(job, settings, plan_clips: list[PlannedClip], render_clip, check_
                                       ccfg.get("reject_is_review", True), words, ccfg.get("move_times", False))
             rounds[c.clip_id].append(QcRound(round=rnd, start=c.start, end=c.end, status=status,
                                              checks=tech.checks, critic=crit))
+            if status == "fix" and duration:
+                new = (max(0.0, new[0]), min(duration, new[1]))
+                if not min_s <= new[1] - new[0] <= max_s:
+                    status, new, why = "needs_review", None, why + " (new times outside the video)"
+                    rounds[c.clip_id][-1] = rounds[c.clip_id][-1].model_copy(update={"status": status})
             if status == "fix":
                 log(f"  [qc]    {c.clip_id} round {rnd}: {c.start:.1f}-{c.end:.1f} -> {new[0]:.1f}-{new[1]:.1f} ({why})")
+                c2 = c.model_copy(update={"start": new[0], "end": new[1]})
+                try:
+                    render_clip(c2)
+                except VideoUnavailable as e:   # keep the clip as it was rendered, a person decides
+                    status, why = "needs_review", f"could not load the video for the new times: {str(e)[:160]}"
+                    log(f"  [qc]    {c.clip_id}: {why}")
+                    rounds[c.clip_id][-1] = rounds[c.clip_id][-1].model_copy(update={"status": status})
+                    final[c.clip_id] = (status, crit, tech)
+                    continue
                 fixes.fixes[c.clip_id] = ClipFix(clip_id=c.clip_id, orig_start=orig[c.clip_id][0],
                                                  orig_end=orig[c.clip_id][1], start=new[0], end=new[1],
                                                  round=rnd, why=why)
                 job.save_model(FIXES, fixes)
-                c2 = c.model_copy(update={"start": new[0], "end": new[1]})
                 by_id[c.clip_id] = c2
-                render_clip(c2)
                 nxt.append(c2)
             else:
                 if status == "needs_review":

@@ -43,6 +43,8 @@ def _cmd_run(args) -> int:
         settings.pipeline["layout"]["blur_zoom"] = args.zoom
     if args.burned_subs:
         settings.pipeline["burned_subs"]["action"] = args.burned_subs
+    if args.mode:
+        settings.pipeline.setdefault("mode_b", {})["mode"] = args.mode
     if args.language:
         from .stages.transcribe import check_language
 
@@ -113,6 +115,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--zoom", type=float, default=None, help="blur/black: zoom in from the sides, e.g. 1.3")
     r.add_argument("--burned-subs", choices=["keep", "crop", "cover", "delogo", "ignore"], default=None,
                    help="what to do when the video already has subtitles in the picture (default from config)")
+    r.add_argument("--mode", choices=["auto", "a", "b"], default=None,
+                   help="a: download the whole video; b: sound first, then only the chosen parts (long links); "
+                        "auto: b for links longer than mode_b_above_minutes (config/profiles.toml)")
     r.add_argument("--language", default=None, help="spoken language, e.g. de, en (default: auto)")
     r.add_argument("--cookies-from-browser", default=None, help="e.g. chrome, edge, firefox (for own logins)")
     r.add_argument("--new-job", action="store_true", help="start a fresh job instead of reusing the cache")

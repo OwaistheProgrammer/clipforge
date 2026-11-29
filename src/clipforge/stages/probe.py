@@ -40,9 +40,20 @@ def probe_file(path: Path) -> ProbeInfo:
                      has_audio=any(s.get("codec_type") == "audio" for s in streams))
 
 
+def probe_mode_b(src: SourceInfo) -> ProbeInfo:
+    """Mode b: there is no full video file. Size and fps come from the metadata (the format the sections
+    are downloaded in; unknown size = 0, fetch_sections then takes it from the first section). The length
+    comes from the audio-only file: audio.wav defines source time (the metadata length is whole seconds)."""
+    a = probe_file(Path(src.path))
+    has_video = bool(src.has_video)
+    return ProbeInfo(duration_s=float(a.duration_s or src.duration_s or 0.0), width=src.width or 0,
+                     height=src.height or 0, fps=float(src.fps or 0.0) if has_video else 0.0,
+                     has_audio=a.has_audio, has_video=has_video)
+
+
 def run(job) -> dict:
     src = job.load_model("source.json", SourceInfo)
-    info = probe_file(Path(src.path))
+    info = probe_mode_b(src) if src.mode == "b" else probe_file(Path(src.path))
     hm = job.path("heatmap.json")
     if hm.exists():
         info.heatmap = [HeatPoint(**h) for h in json.loads(hm.read_text(encoding="utf-8"))]

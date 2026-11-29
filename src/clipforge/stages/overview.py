@@ -49,12 +49,20 @@ def heat_svg(heat: list[HeatPoint], duration: float) -> str:
             f'<polygon points="{" ".join(pts)}"/></svg>')
 
 
+def _picture(mid: str, thumbs: set[str] | None) -> str:
+    if thumbs is None or mid in thumbs:
+        return f'<img src="thumbs/{mid}.jpg" alt="">'
+    return '<div class="nothumb">kein Bild (Video nicht geladen)</div>'
+
+
 def render_html(title: str, duration: float, moments: list[Candidate], rendered: dict[str, str],
                 heat: list[HeatPoint], render_min: int, language: str | None, stories: list | None = None,
-                series_files: dict[str, list[str]] | None = None, checked: dict[str, dict] | None = None) -> str:
+                series_files: dict[str, list[str]] | None = None, checked: dict[str, dict] | None = None,
+                thumbs: set[str] | None = None) -> str:
     """moments: all candidates; rendered: candidate id -> clip file name (relative to the page).
     stories: longer stories (select_v5+), series_files: story id -> part files in order.
-    checked: candidate id -> quality result (status, issues, parts, total, rounds, start, end)."""
+    checked: candidate id -> quality result (status, issues, parts, total, rounds, start, end).
+    thumbs: ids that have a picture in thumbs/ (None = all; mode b has none outside the downloaded sections)."""
     checked = checked or {}
     bars, cards = [], []
     series_files = series_files or {}
@@ -66,7 +74,7 @@ def render_html(title: str, duration: float, moments: list[Candidate], rendered:
             media = "".join(f'<figure><figcaption>Teil {k}/{len(files)}</figcaption><video controls preload="none" '
                             f'src="{html.escape(f)}"></video></figure>' for k, f in enumerate(files, 1))
         else:
-            media = f'<img src="thumbs/{s.id}.jpg" alt="">'
+            media = _picture(s.id, thumbs)
         parts = len(s.parts) or 1
         status = f"{len(files)} Teile fertig" if files else f"{parts} Teile, nicht gerendert"
         story_cards.append(f"""
@@ -86,8 +94,9 @@ def render_html(title: str, duration: float, moments: list[Candidate], rendered:
         bars.append(f'<a class="bar {cls}" href="#{c.id}" style="left:{left:.2f}%;width:{width:.2f}%" '
                     f'title="{c.score} - {html.escape(c.title)}">{c.score}</a>')
         clip = rendered.get(c.id)
-        media = (f'<video controls preload="none" poster="thumbs/{c.id}.jpg" src="{html.escape(clip)}"></video>'
-                 if clip else f'<img src="thumbs/{c.id}.jpg" alt="">')
+        poster = f' poster="thumbs/{c.id}.jpg"' if thumbs is None or c.id in thumbs else ""
+        media = (f'<video controls preload="none"{poster} src="{html.escape(clip)}"></video>'
+                 if clip else _picture(c.id, thumbs))
         status = "Clip fertig" if clip else "nicht gerendert"
         q = checked.get(c.id)
         quality_html = ""
@@ -145,6 +154,8 @@ h1 {{ font-size:22px; margin:0 0 4px; }}
   border-top:4px solid var(--weak); }}
 .card.good {{ border-top-color:var(--good); }} .card.ok {{ border-top-color:var(--ok); }}
 .card img, .card video {{ display:block; width:100%; aspect-ratio:16/9; object-fit:cover; background:#000; }}
+.nothumb {{ display:flex; align-items:center; justify-content:center; width:100%; aspect-ratio:16/9;
+  background:#2a2a28; color:#cfcfc8; font-size:13px; text-align:center; }}
 .card video {{ aspect-ratio:auto; max-height:520px; object-fit:contain; }}
 .info {{ padding:12px 14px 14px; }}
 .top {{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:12px; color:var(--muted); }}

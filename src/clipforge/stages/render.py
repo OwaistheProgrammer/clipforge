@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .. import tools
-from ..models import BurnedSubs, FormatPlan, PlannedClip, ProbeInfo, Reframe, SourceInfo
+from .. import sources, tools
+from ..models import BurnedSubs, FormatPlan, PlannedClip, ProbeInfo, Reframe
 from .reframe import crop_x_expr, crop_xy, fitted_box
 
 VERSION = "4"
@@ -82,7 +82,9 @@ def zoom_filter(fp: FormatPlan, ramp_s: float = 0.35) -> str:
 
 def build_args(src: Path, clip: PlannedClip, vf_core: str, ass_name: str, out_name: str,
                encoder: str, profile_render: dict, render_cfg: dict, fonts_rel: str | None,
-               pre: str = "", add_captions: bool = True) -> list[str]:
+               pre: str = "", add_captions: bool = True, offset: float = 0.0) -> list[str]:
+    """offset: source time of the file start (mode b section). Clip times are source time, the seek is
+    file time; after the input seek FFmpeg starts at t=0, so ASS and crop expressions stay clip-relative."""
     sub = (f",subtitles={ass_name}" + (f":fontsdir={fonts_rel}" if fonts_rel else "")) if add_captions else ""
     vf = f"{pre}{vf_core}{sub}"
     if encoder == "h264_qsv":
@@ -92,7 +94,7 @@ def build_args(src: Path, clip: PlannedClip, vf_core: str, ass_name: str, out_na
         venc = ["-c:v", "libx264", "-preset", render_cfg["libx264_preset"], "-crf", str(render_cfg["libx264_crf"]),
                 "-pix_fmt", "yuv420p"]
     return [
-        "-ss", f"{clip.start:.3f}", "-i", str(src), "-t", f"{clip.end - clip.start:.3f}",
+        "-ss", f"{max(0.0, clip.start - offset):.3f}", "-i", str(src), "-t", f"{clip.end - clip.start:.3f}",
         "-vf", vf,
         "-af", f"loudnorm={render_cfg['loudnorm']}", "-ar", str(render_cfg["audio_rate"]),
         *venc,
@@ -103,7 +105,7 @@ def build_args(src: Path, clip: PlannedClip, vf_core: str, ass_name: str, out_na
 
 
 def run(job, clip: PlannedClip, settings, fonts_dir: Path | None, fmt: str) -> dict:
-    src = job.load_model("source.json", SourceInfo)
+    video, offset = sources.source_for(job, clip.start, clip.end)
     probe = job.load_model("probe.json", ProbeInfo)
     fp = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats[fmt]
     bs = job.load_model(f"clips/{clip.clip_id}/burned_subs.json", BurnedSubs)
@@ -122,11 +124,11 @@ def run(job, clip: PlannedClip, settings, fonts_dir: Path | None, fmt: str) -> d
         if enc not in available:
             continue
         try:
-            tools.ffmpeg(build_args(Path(src.path), clip,
+            tools.ffmpeg(build_args(video, clip,
                                     layout_filter(fp, x, y, settings.pipeline["layout"]) + zoom_filter(fp),
                                     f"captions_{fmt}.ass", f"clip_{fmt}.mp4", enc,
                                     settings.profile["render"], settings.pipeline["render"], fonts_rel,
-                                    pre, fp.add_captions), cwd=folder)
+                                    pre, fp.add_captions, offset), cwd=folder)
             used = enc
             break
         except tools.ToolError as e:

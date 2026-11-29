@@ -11,9 +11,9 @@ from pathlib import Path
 
 import cv2
 
-from .. import tools
+from .. import sources, tools
 from ..config import ROOT
-from ..models import Face, FaceSample, ProbeInfo, SourceInfo, Tracks
+from ..models import Face, FaceSample, ProbeInfo, Tracks
 
 VERSION = "1"
 
@@ -58,13 +58,14 @@ def link_tracks(samples: list[FaceSample], iou_match: float, max_gap_s: float) -
 
 
 def detect(video: Path, start: float, end: float, src_w: int, src_h: int, fps: float,
-           analysis_h: int, model: Path, score_threshold: float) -> list[FaceSample]:
+           analysis_h: int, model: Path, score_threshold: float, offset: float = 0.0) -> list[FaceSample]:
+    """offset: source time of the file start (mode b section), sample times stay in source time."""
     h = min(analysis_h, src_h) // 2 * 2
     w = int(round(src_w * h / src_h / 2)) * 2
     pw, ph = _ceil32(w), _ceil32(h)
     det = cv2.FaceDetectorYN.create(str(model), "", (pw, ph), score_threshold, 0.3, 5000)
     samples: list[FaceSample] = []
-    for t, frame in tools.read_frames(video, start, end - start, fps, w, h):
+    for t, frame in tools.read_frames(video, start, end - start, fps, w, h, offset):
         padded = cv2.copyMakeBorder(frame, 0, ph - h, 0, pw - w, cv2.BORDER_CONSTANT, value=0)
         _, faces = det.detect(padded)
         out = []
@@ -77,12 +78,12 @@ def detect(video: Path, start: float, end: float, src_w: int, src_h: int, fps: f
 
 
 def run(job, clip, settings) -> dict:
-    src = job.load_model("source.json", SourceInfo)
+    video, offset = sources.source_for(job, clip.start, clip.end)
     probe = job.load_model("probe.json", ProbeInfo)
     fc = settings.pipeline["faces"]
     fps = settings.profile["faces"]["sample_fps"]
-    samples = detect(Path(src.path), clip.start, clip.end, probe.width, probe.height, fps,
-                     fc["analysis_height"], ROOT / fc["model"], fc["score_threshold"])
+    samples = detect(video, clip.start, clip.end, probe.width, probe.height, fps,
+                     fc["analysis_height"], ROOT / fc["model"], fc["score_threshold"], offset)
     dominant = link_tracks(samples, fc["iou_match"], fc["max_gap_s"])
     name = f"clips/{clip.clip_id}/tracks.json"
     job.save_model(name, Tracks(sample_fps=fps, analysis_height=fc["analysis_height"],

@@ -5,16 +5,33 @@ from __future__ import annotations
 import time
 from pathlib import Path
 
+from . import sources
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
 from .models import Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
-from .stages import (audio, boundaries, captions, critic, export, ingest, probe, qc, quality, render, reframe, score,
-                     select, signals, subs, titles, track)
+from .stages import (audio, boundaries, captions, critic, export, fetch_sections, ingest, probe, qc, quality, render,
+                     reframe, score, select, signals, subs, titles, track)
 from .stages import transcribe as transcribe_stage
 
 
 def _style_key(name: str) -> str:
     return json_key(ROOT / "styles" / f"{name}.json")
+
+
+def _ingest_mode_key(job, ref: SourceRef, mode_req: str, mb: dict) -> dict:
+    """Extra ingest key parts for mode b. Mode a keeps the key from before M9 (old URL jobs stay cached):
+    --mode b adds them; --mode a on a job that is in mode b adds {"mode": "a"} so it is downloaded whole."""
+    if ref.kind == "file":
+        return {}
+    if mode_req == "b":
+        return {"mode": "b", "max_height": mb.get("max_height", 1080)}
+    if mode_req == "a" and job.path("source.json").exists():
+        try:
+            if job.load_model("source.json", SourceInfo).mode == "b":
+                return {"mode": "a"}
+        except ValueError:
+            pass
+    return {}
 
 
 def run(source: str, settings: Settings, cookies_from_browser: str | None = None,
@@ -43,16 +60,30 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
         return rec
 
     # ingest: for files the key includes size+mtime, for URLs the URL itself
+    # (mode a/b only matters for URLs: local file keys stay as before M9)
+    mb = p.get("mode_b", {})
+    mode_req = mb.get("mode", "auto")
     ing_key = file_key(Path(ref.value)) if ref.kind == "file" else ref.value
+    url_mode = _ingest_mode_key(job, ref, mode_req, mb)
     stage("ingest", ingest.VERSION, make_cache_key("ingest", ingest.VERSION, src=ing_key, heat=heatmap or [],
-                                                   title=title),
+                                                   title=title, **url_mode),
           lambda: ingest.run(job, source, settings.devices["render"]["encoders"], cookies_from_browser,
-                             settings.data_dir / "downloads", heatmap, title))
-    video = Path(job.load_model("source.json", SourceInfo).path)
+                             settings.data_dir / "downloads", heatmap, title, mode_req,
+                             prof.get("mode_b_above_minutes"), mb.get("max_height", 1080)))
+    src_info = job.load_model("source.json", SourceInfo)
+    mode_b = src_info.mode == "b"
+    if job.manifest.mode != ("B" if mode_b else "A"):
+        job.manifest.mode = "B" if mode_b else "A"
+        job.save_manifest()
+    if mode_b:
+        log("Modus B: nur Ton geladen, Video folgt in Abschnitten")
+    video = Path(src_info.path)     # mode b: the audio-only file
     vkey = file_key(video)
 
     stage("probe", probe.VERSION, make_cache_key("probe", probe.VERSION, video=vkey,
-                                                 heat=json_key(job.path("heatmap.json"))), lambda: probe.run(job))
+                                                 heat=json_key(job.path("heatmap.json")),
+                                                 **({"src": json_key(job.path("source.json"))} if mode_b else {})),
+          lambda: probe.run(job))
     stage("audio", audio.VERSION, make_cache_key("audio", audio.VERSION, video=vkey), lambda: audio.run(job))
     stage("transcribe", transcribe_stage.VERSION,
           make_cache_key("transcribe", transcribe_stage.VERSION, audio=file_key(job.path("audio.wav")),
@@ -112,12 +143,22 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
     fonts_dir = captions.ensure_job_fonts(job, p["output"]["style"])
     caption_y = captions.load_style(p["output"]["style"]).get("position_y", 0.68)
     script_fonts = sorted(captions.load_style(p["output"]["style"])["script_fonts"].items())
+    if mode_b:   # download the video around each clip (with a buffer), nothing twice
+        stage("fetch_sections", fetch_sections.VERSION,
+              make_cache_key("fetch_sections", fetch_sections.VERSION, url=src_info.url, fmt=src_info.format_id,
+                             ranges=[(c.start, c.end) for c in clips],
+                             cfg={k: mb.get(k) for k in ("pad_s", "max_height", "merge_gap_s", "cover_margin_s",
+                                                         "match_before_s", "match_after_s", "match_seconds",
+                                                         "min_match", "min_peak_margin")}),
+              lambda: fetch_sections.run(job, settings, clips, cookies_from_browser, log))
     tkey = json_key(job.path("transcript.json"))
     lang = job.load_model("transcript.json", Transcript).language
     def render_clip(clip):
         cid = clip.clip_id
         log(f" clip {cid}: {clip.start:.1f}-{clip.end:.1f}s ({clip.end - clip.start:.0f}s) score {clip.score} - {clip.title}")
         win = {"start": clip.start, "end": clip.end}
+        all_warnings.extend(fetch_sections.ensure(job, settings, clip, cookies_from_browser, log))  # mode b: load more
+        vkey = sources.video_key(job, clip.start, clip.end)     # mode a: the whole file, as before
         stage(f"track:{cid}", track.VERSION,
               make_cache_key("track", track.VERSION, video=vkey, win=win, faces=prof["faces"], cfg=p["faces"]),
               lambda: track.run(job, clip, settings))
@@ -151,8 +192,14 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                   lambda: render.run(job, clip, settings, fonts_dir, fmt))
 
 
+    skipped: set[str] = set()
     for clip in clips:
-        render_clip(clip)
+        try:
+            render_clip(clip)
+        except sources.VideoUnavailable as e:   # mode b: the video for this clip could not be downloaded
+            skipped.add(clip.clip_id)
+            all_warnings.append(f"{clip.clip_id}: not rendered, {str(e)[:200]}")
+            log(f"  [warn]  {clip.clip_id}: not rendered, {e}")
 
     if qc_on:
         fmt0 = p["output"]["formats"][0]
@@ -220,11 +267,12 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                                   cap=p.get("captions"), llm=prof["llm"], mocked=llm_fn is not None,
                                   prompt=select.prompt_hash(critic.prompt_name(p)), transcript=tkey)
 
-        quality.run_rounds(job, settings, plan.clips, render_clip, check_clip, critic_round, score_clip, log,
-                           done_key, all_words)
+        quality.run_rounds(job, settings, [c for c in plan.clips if c.clip_id not in skipped], render_clip,
+                           check_clip, critic_round, score_clip, log, done_key, all_words,
+                           job.load_model("probe.json", ProbeInfo).duration_s)
 
     # export always reruns (cheap) so results.json reflects all warnings of this run
     job.run_stage("export", export.VERSION, f"run:{time.time()}", lambda: export.run(job, settings.profile_name, all_warnings, p["clips"]["render_min_score"],
-                                     p["output"]["formats"], qc_on), log)
+                                     p["output"]["formats"], qc_on, skipped), log)
     log(f"Fertig in {time.perf_counter() - t_start:.0f}s -> {job.path('export')}")
     return job.dir

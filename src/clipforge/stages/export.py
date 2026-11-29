@@ -10,6 +10,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from ..models import Candidates, ClipQc, ClipResult, Plan, ProbeInfo, Reframe, Results, SourceInfo, Transcript
+from .. import sources
 from . import overview, quality
 
 VERSION = "4"
@@ -22,10 +23,12 @@ def slug(text: str, max_len: int = 40) -> str:
 
 
 def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
-        formats: list[str] | None = None, qc_on: bool = True) -> dict:
+        formats: list[str] | None = None, qc_on: bool = True, skip: set[str] | None = None) -> dict:
+    """skip: clip ids that were not rendered in this run (mode b: video could not be downloaded)."""
     formats = formats or ["9x16"]
     plan = job.load_model("plan.json", Plan)
     clips = quality.apply_fixes(plan.clips, quality.load_fixes(job)) if qc_on else plan.clips
+    clips = [c for c in clips if c.clip_id not in (skip or set())]
     planned = {c.clip_id: c for c in plan.clips}
     src = job.load_model("source.json", SourceInfo)
     tr = job.load_model("transcript.json", Transcript)
@@ -83,11 +86,17 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
         outputs.append(f"export/{base}.srt")
 
     # overview page with every moment, rendered or not
+    # mode b: only moments inside a downloaded section get a picture, the page shows a placeholder for the others
+    thumbs = set()
     for c in [*cands.candidates, *cands.stories]:
-        overview.thumbnail(Path(src.path), (c.start + c.end) / 2, out_dir / "thumbs" / f"{c.id}.jpg")
+        t = (c.start + c.end) / 2
+        found = sources.locate(job, t)
+        if found is not None:
+            overview.thumbnail(found[0], max(0.0, t - found[1]), out_dir / "thumbs" / f"{c.id}.jpg")
+            thumbs.add(c.id)
     page = overview.render_html(src.title or Path(src.original).name, probe.duration_s, cands.candidates, rendered,
                                 probe.heatmap, render_min_score, tr.language, cands.stories, series_files,
-                                checked)
+                                checked, thumbs)
     (out_dir / "overview.html").write_text(page, encoding="utf-8")
 
     job.save_model("results.json", Results(job_id=job.manifest.job_id, source=src.original, language=tr.language,
