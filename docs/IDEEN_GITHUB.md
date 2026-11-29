@@ -1,6 +1,6 @@
 # Ideen aus GitHub-Clip-Repos
 
-Stand: 2026-11-30. Das ist eine Ideenliste, kein Auftrag. Gebaut wird erst, wenn der Nutzer ClipForge mehr nutzt und
+Stand: 2026-11-30 (Teil 2: Markt und Nutzer weiter unten). Das ist eine Ideenliste, kein Auftrag. Gebaut wird erst, wenn der Nutzer ClipForge mehr nutzt und
 eine Idee freigibt. Jede Idee wird dann wie bisher gemessen (Golden Set, BENCHMARKS.md), bevor sie Standard wird.
 Fremder Code wird nicht kopiert. Wir übernehmen nur die Idee und bauen sie sauber als Stufe in ClipForge ein.
 
@@ -67,3 +67,75 @@ Die Ideen passen gut zur vereinbarten Reihenfolge:
 4. **Signale ausbauen:** I4 messen. Nur übernehmen, wenn es auf dem Golden Set besser als Lachen allein ist.
 5. **M17 Selbstlernen:** I6 (braucht echte Aufrufzahlen der eigenen Clips).
 6. Danach nach Wunsch: I8–I12, ganz am Schluss I15.
+
+---
+
+# Teil 2: Markt und Nutzer (Recherche 2026-11-30)
+
+Angeschaut: die kommerziellen Tools (OpusClip, Vizard, Klap, Submagic, Munch, Eklipse, StreamLadder), Bewertungen
+(Trustpilot, G2, Capterra, Test-Blogs) und weitere Repos (z. B. [Clips Kitty](https://github.com/ColinGPT9/clips-studio),
+763 Sterne, und [Clip-Anything](https://github.com/SamurAIGPT/Clip-Anything), 323 Sterne).
+Vorsicht: Viele Vergleiche stammen von Anbietern selbst. Preise und Prozentzahlen widersprechen sich zwischen den Quellen.
+
+## 5. Was die kommerziellen Tools gut machen
+
+| Tool | Preis (ca., Monat) | Stärke |
+|---|---|---|
+| OpusClip | ab $15 | gilt als beste Auswahl, Viral-Score, «ReframeAnything» folgt auch bewegten Personen, Planen und Posten |
+| Vizard | ab $14.50 (Jahr) bis $29 | sehr lange Videos, schnell, gute Untertitel |
+| Klap | ab $14 (Jahr) bis $29 | sehr einfach, pro Clip bezahlt |
+| Submagic | ab $19 | beste Untertitel und Effekte, aber kein Zuschnitt, Video-Länge begrenzt |
+| Munch | ca. $38–49 | Marketing, Trend-Daten |
+| Eklipse | – | Twitch: Kill-Feed, Chat-Tempo, Lautstärke-Spitzen |
+
+## 6. Was die Nutzer wollen und worüber sie klagen
+
+| # | Wunsch / Klage (wie oft) | Quelle | ClipForge heute |
+|---|---|---|---|
+| N1 | **Clip beginnt oder endet mitten im Satz.** Vizard nennt das selbst die häufigste Klage. (sehr oft) | Vizard-Blog, Bewertungen | gut: Stufe `boundaries` schneidet an Satzgrenzen, Kritiker prüft. Auf dem Golden Set messen, wie oft es trotzdem passiert |
+| N2 | **Bei 2+ Personen ist die falsche Person im Bild.** Häufigste Klage bei Podcasts. Wer nicht in die Kamera schaut, wird verloren. (sehr oft) | Tests OpusClip vs. Vizard | teilweise: split pro Abschnitt (neu), folgen. Fehlt: wer *spricht* (I2, M18) |
+| N3 | **Die KI verpasst die besten Momente.** Man muss nachkontrollieren. (oft) | G2, GetApp, Substack | Heatmap gut, ohne Heatmap schwach. Prüfliste ist da. Lernen aus Aufrufen (I6, M17) |
+| N4 | **Fehler in den Untertiteln**, vor allem bei mehreren Sprechern. (oft) | Trustpilot, Tests | Wortkorrektur im Editor ist da. Fachwort-Liste fehlt (I5) |
+| N5 | **Credits, Limits, Wasserzeichen, Projekte laufen nach 3 Tagen ab.** (oft) | Preis-Seiten, Trustpilot | **Vorteil ClipForge:** lokal, keine Limits |
+| N6 | **Langsam, fehlgeschlagene Projekte, Qualität schwankt.** (oft) | Trustpilot OpusClip | Warteschlange mit Fortsetzen. Tempo okay (ca. 7 min für 18 min Video) |
+| N7 | **Alle Clips sehen gleich aus** («template fatigue»). (manchmal) | Test-Blogs | 4 Stile. Mehr Stile und Stil-Kopie (I11) |
+| N8 | **Untertitel-Position passt nicht nach Layout-Wechsel.** (Vizard) | Test-Blog | **gelöst:** Untertitel weichen Gesichtern aus, Naht bei split |
+| N9 | **Streamer:** Clips aus 6–8-Stunden-VODs, Chat-Tempo plus Lautstärke. «Just Chatting» ist am schwersten. (oft) | Eklipse, Choppity | Modus B lädt nur Abschnitte. Chat fehlt (M15, I3) |
+| N10 | **Podcaster:** richtige Sprecher-Namen, reiner Ton (RSS), ganzes Transkript | Podcast-Rankings | Transkript ist da. Sprecher (M18), Ton-Podcast (I12) fehlen |
+| N11 | **Direkt posten und planen** | fast alle Tools | fehlt (I15) |
+| N12 | **Alles auf dem eigenen PC, nichts hochladen** (Open-Source-Nutzer) | Repos | **Vorteil ClipForge** |
+
+## 7. Was andere haben und ClipForge noch nicht (neue Ideen)
+
+| # | Idee | Wer hat es | Aufwand | Nutzen |
+|---|---|---|---|---|
+| **I16** | **Suche mit eigenem Wunsch** («Clip Anything»): Du schreibst «alle Stellen, wo sie über Geld reden» oder «die lustigsten Fails». Die Auswahl sucht genau danach | OpusClip ClipAnything, Clip-Anything, Clips Kitty «Ask» | S–M | hoch: einfach (ein Feld plus Prompt-Variante), passt zu `select` |
+| **I17** | **Titel, Beschreibung und Hashtags pro Plattform** zum Kopieren (heute gibt es nur Titel) | Clips Kitty, opensource-clipping, OpenShorts | S | hoch: spart Arbeit bei jedem Post |
+| **I18** | **Vorschaubild (Cover)**: gutes Standbild mit grossem Titel | AutoClip, OpenShorts, HotClip | S | mittel |
+| **I19** | **Marke:** Logo oder Wasserzeichen, Intro/Outro-Karte pro Profil | Clips Kitty, opensource-clipping, OpusClip | S | mittel: wichtig für Kanäle mit Marke |
+| **I20** | **Mit Worten nachbessern** («Clip 2 später anfangen, Untertitel grösser»), die KI ändert die Einstellungen | Clips Kitty «AI edit chat» | M | mittel: geht teilweise schon über MCP mit Claude |
+| **I21** | **Ersteller-Profil:** lernt pro Kanal, welche Themen und Titel passen | Clips Kitty, SupoClip | M | passt zu M17 |
+| **I22** | **Lange Fassung:** 16:9-Highlight-Video aus mehreren Momenten (Best-of, Stream-Zusammenfassung) | Clips Kitty, Twitch «Recaps» | M | mittel: für YouTube-Hauptkanal |
+| **I23** | **Export in Schnittprogramme** (DaVinci Resolve / Premiere als XML oder EDL), um dort weiterzuarbeiten | Profi-Wunsch, selten angeboten | S–M | für Leute mit Editor |
+| **I24** | **Untertitel übersetzen:** Clip auf Deutsch, Untertitel auf Englisch (oder umgekehrt) | OpusClip, Vizard, Clips Kitty | M | mittel: mehr Reichweite. Wir haben 24 Schriften schon |
+| **I25** | **Sport-Modus:** Tore und Körbe über die Spielstand-Anzeige erkennen | Clips Kitty | L | nur wenn du Sport clippst |
+| **I26** | **Reaktions-Videos:** Webcam oben, das angeschaute Video unten | Clips Kitty | S | facecam-Layout gibt es schon fast |
+
+**Nicht übernehmen:** KI-Schauspieler, KI-Stimmen und Synchronisation (weg vom Kern), Handy-App, Team-Arbeitsplätze (erst mit Web-App, siehe WEBAPP.md).
+
+## 8. Was ClipForge besser macht als die meisten
+
+- läuft lokal, ohne Credits, Limits und Wasserzeichen (N5, N12)
+- misst die Auswahl auf einem Golden Set. Das macht keiner der Konkurrenten öffentlich.
+- Heatmap und Lachen als Signale, Kritiker-Runde, Serien mit Cliffhanger
+- Untertitel weichen Gesichtern und Safe Zones aus (N8), 24 Schriftsysteme
+- eingebrannte Original-Untertitel werden erkannt und entfernt
+- KI frei wählbar (lokal oder Cloud), MCP-Server
+
+## 9. Empfohlene Reihenfolge für später (wenn du ClipForge mehr nutzt)
+
+1. **Kleine Gewinne:** I17 (Hashtags und Beschreibung), I16 (Suche mit eigenem Wunsch), I1 (Anfang mit Gesicht), I5 (Fachwort-Liste)
+2. **M15 Twitch** mit I3 und I7, dann **M18 Sprecher** mit I2 (löst N2, die häufigste Klage)
+3. **Aussehen:** I19 (Marke), I18 (Cover), I13, mehr Stile (N7)
+4. **M17 Lernen** mit I6 und I21
+5. Rest nach Bedarf: I22, I24, I23, I9, I12, ganz am Schluss Posten (I15)
