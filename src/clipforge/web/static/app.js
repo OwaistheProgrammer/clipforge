@@ -2924,6 +2924,7 @@ function edApply(st, resetDraft) {
   ed.fonts = st.fonts || {}; ed.fallback = st.fallback_font; ed.zone = st.safe_zone || null;
   ed.capY = st.caption_y ?? null; ed.capDef = st.caption_y_default ?? null;
   ed.resolved = st.resolved_layout || null;
+  ed.layoutNote = st.layout_note || null;   // why a chosen split/facecam was not possible
   ed.base = st.base || null;   // the clip this editor opened (the server refuses a save after a new plan)
   ed.saved = canonEdit(st.edit);
   ed.assFor = editKey(ed.saved);
@@ -3823,10 +3824,14 @@ function edPicturePanel() {
   const note = h("p", { class: "hint ed-pic-note" });
   syncs.push(() => {
     const dirty = edPicDirty();
-    note.classList.toggle("warn", dirty);
-    rc(note, ico(dirty ? "alert" : "info"), dirty
+    const lay = edLayout();
+    const missed = !dirty && ed.layoutNote && ["split", "facecam"].includes(lay) && ed.resolved !== lay;
+    note.classList.toggle("warn", dirty || !!missed);
+    rc(note, ico(dirty || missed ? "alert" : "info"), dirty
       ? "Noch nicht in der Vorschau: erst «Speichern», dann «Vorschau erstellen»."
-      : "Bildänderungen brauchen eine neue Vorschau (dauert ein paar Sekunden).");
+      : missed
+        ? `«${LAYOUT_LABEL[lay] || lay}» passt bei diesem Clip nicht: ${ed.layoutNote} Die Vorschau zeigt darum «${LAYOUT_SHORT[ed.resolved] || ed.resolved}».`
+        : "Bildänderungen brauchen eine neue Vorschau (dauert ein paar Sekunden).");
   });
   return h("div", { class: "ed-panel-body" }, note,
     h("div", { class: "ed-section" }, h("div", { class: "ed-section-head" }, h("h3", { text: "Bildaufteilung" })), cards),

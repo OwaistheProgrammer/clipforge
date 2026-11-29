@@ -698,7 +698,7 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
         size = cp["format_sizes"][fmt]
         plate_rel = f"clips/{clip_id}/plate_{fmt}.mp4"
         side = _plate_meta(job, clip_id, fmt)
-        ass, notes, info, resolved = "", [], {}, None
+        ass, notes, info, resolved, layout_note = "", [], {}, None, None
         if job.path(f"clips/{clip_id}/reframe.json").exists():
             fps = job.load_model(f"clips/{clip_id}/reframe.json", Reframe).formats
             if fmt in fps:
@@ -706,6 +706,7 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
                 ass = texts[f"captions_{fmt}.ass"]
                 lay = fps[fmt].layout
                 resolved = "crop" if lay in ("face_center", "center") else lay
+                layout_note = fps[fmt].note
         pos = info.get(fmt, {})
         from ..stages import cliffhanger
         cliff = None
@@ -731,7 +732,7 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
                 "ass": ass, "notes": notes, "fonts": {} if light else font_map(job, style),
                 "fallback_font": style["font"].lower(),
                 "caption_y": pos.get("center"), "caption_y_default": pos.get("default"),
-                "resolved_layout": resolved, "cliff": cliff,
+                "resolved_layout": resolved, "layout_note": layout_note, "cliff": cliff,
                 "busy": store.tasks.busy_job(job.manifest.job_id)}
 
     def _plate_meta(job: Job, clip_id: str, fmt: str) -> dict | None:

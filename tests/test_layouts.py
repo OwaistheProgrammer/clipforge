@@ -160,6 +160,89 @@ def test_split_falls_back_when_not_possible():
     assert wide.layout != "split"                                 # stacking only for tall formats
 
 
+def _two(n: int) -> list[list[Face]]:
+    return [[Face(x=0.2, y=0.2, w=0.1, h=0.2, score=0.9, track_id=0),
+             Face(x=0.7, y=0.2, w=0.09, h=0.19, score=0.9, track_id=1)]] * n
+
+
+def _one_right(n: int) -> list[list[Face]]:
+    return [[Face(x=0.7, y=0.2, w=0.09, h=0.19, score=0.9, track_id=1)]] * n
+
+
+def test_chosen_split_needs_less_than_auto():
+    # 2 s with both people, 4 s with only the right one: the left is seen in a third of the frames
+    t = tracks_with(_two(10) + _one_right(20), dominant=1)
+    assert reframe.two_speakers(t, reframe.DEFAULTS) is None                  # auto: too rare
+    assert reframe.two_speakers(t, reframe.DEFAULTS, chosen=True) is not None
+    assert reframe.plan(t, 1920, 1080, 1080, 1920, layout="auto", layout_cfg=CFG).layout != "split"
+
+
+def test_chosen_split_uses_the_two_people_seen_most():
+    third = Face(x=0.45, y=0.1, w=0.05, h=0.1, score=0.9, track_id=2)
+    t = tracks_with([f + [third] for f in _two(6)] + _two(14))
+    (lx, _), (rx, _) = reframe.two_speakers(t, reframe.DEFAULTS, chosen=True)
+    assert abs(lx - 0.25) < 0.01 and abs(rx - 0.745) < 0.01
+
+
+def test_split_per_shot_switches_to_alt_layout():
+    # 4 s both, 4 s only the right person (a cut), 4 s both again
+    t = tracks_with(_two(20) + _one_right(20) + _two(20), dominant=1)
+    fp = reframe.plan(t, 1920, 1080, 1080, 1920, layout="split", layout_cfg=CFG, clip_start=0.0, clip_end=12.0)
+    assert fp.layout == "split" and fp.alt is not None and fp.alt.layout == "face_center"
+    assert fp.split_ranges == [(0.0, 3.9), (7.9, 12.0)]
+    vf = render.picture_filter(fp, 1920, 1080, {})
+    assert vf.startswith("split=2[mix_s][mix_a];[mix_s]split=2[pin0][pin1];")
+    assert "overlay=0:0:enable='between(t,0.000,3.900)+between(t,7.900,12.000)'" in vf
+    # the person never stands next to the other one for long: no split, the editor gets a reason
+    blink = tracks_with((_two(2) + _one_right(8)) * 6, dominant=1)
+    fp2 = reframe.plan(blink, 1920, 1080, 1080, 1920, layout="split", layout_cfg=CFG, clip_start=0.0, clip_end=12.0)
+    assert not fp2.panels and fp2.note and "gleichzeitig" in fp2.note
+    # both visible almost all the time: stacked the whole clip, no alt
+    full = reframe.plan(TWO, 1920, 1080, 1080, 1920, layout="split", layout_cfg=CFG)
+    assert full.panels and full.alt is None and not full.split_ranges and full.note is None
+
+
+def test_split_note_when_only_one_person():
+    fp = reframe.plan(ONE, 1920, 1080, 1080, 1920, layout="split", layout_cfg=CFG)
+    assert fp.note == "Es ist meistens nur eine Person zu sehen."
+    assert reframe.plan(ONE, 1920, 1080, 1080, 1920, layout="auto", layout_cfg=CFG).note is None
+
+
+def test_split_per_shot_caption_heights():
+    t = tracks_with(_two(20) + _one_right(20), dominant=1)
+    fp = reframe.plan(t, 1920, 1080, 1080, 1920, layout="split", layout_cfg=CFG, clip_start=0.0, clip_end=8.0)
+    from clipforge.models import PlannedClip, Word
+    style = captions.load_style("default")
+    words = [Word(w=f"w{i}", start=i * 0.5, end=i * 0.5 + 0.4, p=0.9) for i in range(16)]
+    clip = PlannedClip.model_construct(clip_id="c01", start=0.0, end=8.0)
+    cs = captions.split_centres(words, style, fp, 0.5, None, (0.14, 0.8), {}, None, None, clip, 8.0,
+                                None, None, None, 2.5)
+    lines = [(ln[0].start, ln[-1].end) for ln in captions.group_lines(
+        words, *[captions.scaled_style(style, 1080, 1920, 0.5)[k] for k in ("words_per_line", "max_line_chars",
+                                                                              "break_gap_s")])]
+    for (a, b), c in zip(lines, cs):
+        assert c == (0.5 if (a + b) / 2 <= fp.split_ranges[0][1] else fp.alt.caption_center_y)
+
+
+def test_split_per_shot_renders_with_ffmpeg(tmp_path):
+    import json
+    import shutil
+    import subprocess
+
+    if not shutil.which("ffmpeg"):
+        pytest.skip("ffmpeg missing")
+    t = tracks_with(_two(15) + _one_right(15), dominant=1)
+    fp = reframe.plan(t, 960, 540, 270, 480, layout="split", layout_cfg=CFG, clip_start=0.0, clip_end=6.0)
+    assert fp.alt is not None
+    out = tmp_path / "s.mp4"
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
+                    "-i", "testsrc2=s=960x540:r=10:d=6", "-vf", render.picture_filter(fp, 960, 540, {}),
+                    "-c:v", "libx264", "-preset", "ultrafast", str(out)], check=True)
+    info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_streams", "-of", "json",
+                                      str(out)], capture_output=True, check=True).stdout)["streams"][0]
+    assert (info["width"], info["height"], int(info["nb_read_frames"])) == (270, 480, 60)
+
+
 ZOOM = {**CFG, "peak_zoom": 1.12, "peak_zoom_before_s": 0.3, "peak_zoom_hold_s": 2.0, "peak_zoom_anchor_y": 0.4}
 
 

@@ -12,7 +12,7 @@ from .. import sources, tools
 from ..models import BurnedSubs, FormatPlan, PlannedClip, ProbeInfo, Reframe
 from .reframe import crop_x_expr, crop_xy, fitted_box
 
-VERSION = "4"
+VERSION = "5"
 
 
 def band_px(bs: BurnedSubs, src_w: int, src_h: int) -> tuple[int, int, int, int]:
@@ -80,6 +80,22 @@ def zoom_filter(fp: FormatPlan, ramp_s: float = 0.35) -> str:
             f"crop={W}:{H}:'(iw-{W})/2':'(ih-{H})*{fp.zoom_anchor_y:.3f}'")
 
 
+def picture_filter(fp: FormatPlan, src_w: int, src_h: int, layout_cfg: dict) -> str:
+    """Layout (and zoom) filter of a plan. Split per shot: the stacked picture over the alt plan (crop/blur),
+    shown only inside fp.split_ranges."""
+    def one(f: FormatPlan) -> str:
+        x, y = crop_xy(f, src_w, src_h)
+        if len(f.keyframes) > 1:
+            x = crop_x_expr(f, src_w, src_h)
+        return layout_filter(f, x, y, layout_cfg) + zoom_filter(f)
+
+    if not (fp.alt and fp.split_ranges):
+        return one(fp)
+    on = "+".join(f"between(t,{a:.3f},{b:.3f})" for a, b in fp.split_ranges)
+    return (f"split=2[mix_s][mix_a];[mix_s]{one(fp)}[mix_sv];[mix_a]{one(fp.alt)}[mix_av];"
+            f"[mix_av][mix_sv]overlay=0:0:enable='{on}',setsar=1")
+
+
 def build_args(src: Path, clip: PlannedClip, vf_core: str, ass_name: str, out_name: str,
                encoder: str, profile_render: dict, render_cfg: dict, fonts_rel: str | None,
                pre: str = "", add_captions: bool = True, offset: float = 0.0) -> list[str]:
@@ -114,9 +130,6 @@ def run(job, clip: PlannedClip, settings, fonts_dir: Path | None, fmt: str, plat
     probe = job.load_model("probe.json", ProbeInfo)
     fp = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats[fmt]
     bs = job.load_model(f"clips/{clip.clip_id}/burned_subs.json", BurnedSubs)
-    x, y = crop_xy(fp, probe.width, probe.height)
-    if len(fp.keyframes) > 1:
-        x = crop_x_expr(fp, probe.width, probe.height)
     band = band_px(bs, probe.width, probe.height) if bs.detected else None
     pre = hide_filter(fp.burned_subs_action, band, p["burned_subs"]["blur"])
     folder = job.path(f"clips/{clip.clip_id}")
@@ -126,7 +139,7 @@ def run(job, clip: PlannedClip, settings, fonts_dir: Path | None, fmt: str, plat
     available = tools.available_encoders()
     warnings, used = [], None
     out_name = f"plate_{fmt}.mp4" if plate else f"clip_{fmt}.mp4"
-    core = layout_filter(fp, x, y, p["layout"]) + zoom_filter(fp)
+    core = picture_filter(fp, probe.width, probe.height, p["layout"])
     if plate:
         core += f",scale={fp.out_w // 4 * 2}:{fp.out_h // 4 * 2}"
     for enc in order:

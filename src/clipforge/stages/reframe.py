@@ -20,12 +20,14 @@ import statistics
 
 from ..models import BurnedSubs, FormatPlan, Keyframe, Panel, ProbeInfo, Reframe, Tracks
 
-VERSION = "5"
+VERSION = "6"
 ACTIONS = ("keep", "crop", "cover", "delogo", "ignore")
 LAYOUTS = ("auto", "crop", "blur", "black", "split", "facecam")
 # fallbacks when config/pipeline.toml [layout] lacks a key (the config values win)
 DEFAULTS = {"blur_zoom": 1.0, "auto_face_share": 0.5, "auto_second_face": 0.5, "auto_same_aspect": 0.2,
             "caption_in_video": 0.8, "split_min_share": 0.5, "split_min_distance": 0.2, "split_zoom_h": 0.8,
+            "split_chosen_min_share": 0.2, "split_fill_gap_s": 1.0, "split_min_range_s": 2.0,
+            "split_full_share": 0.9,
             "facecam_max_area": 0.02, "facecam_max_move": 0.03, "facecam_min_share": 0.6, "facecam_share": 0.4,
             "facecam_pad": 3.0, "peak_zoom": 1.0, "peak_zoom_before_s": 0.3, "peak_zoom_hold_s": 2.0,
             "peak_zoom_anchor_y": 0.4}
@@ -149,14 +151,74 @@ def spots(tracks: Tracks, rx: float, ry: float, max_area: float | None = None) -
     return sorted(out, key=lambda s: s["share"], reverse=True)
 
 
-def two_speakers(tracks: Tracks, cfg: dict) -> tuple[tuple[float, float], tuple[float, float]] | None:
-    """Exactly two places side by side with a face most of the time: centres (left, right), else None.
-    Three or more such places: None (decision 2026-11-28: split at most two people)."""
-    found = [s for s in spots(tracks, cfg["split_min_distance"] / 2, 0.25) if s["share"] >= cfg["split_min_share"]]
-    if len(found) != 2 or abs(found[0]["cx"] - found[1]["cx"]) < cfg["split_min_distance"]:
+def two_speakers(tracks: Tracks, cfg: dict, chosen: bool = False) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    """Two places side by side with a face: centres (left, right), else None.
+    auto: exactly two places seen most of the time; three or more: None (decision 2026-11-28: split at most
+    two people). chosen (the person picked split): a lower share is enough and the two places seen most
+    that are far enough apart are used."""
+    dist = cfg["split_min_distance"]
+    share = cfg["split_chosen_min_share"] if chosen else cfg["split_min_share"]
+    found = [s for s in spots(tracks, dist / 2, 0.25) if s["share"] >= share]
+    if chosen and found:
+        far = [s for s in found[1:] if abs(s["cx"] - found[0]["cx"]) >= dist]
+        found = [found[0], far[0]] if far else found[:1]
+    if len(found) != 2 or abs(found[0]["cx"] - found[1]["cx"]) < dist:
         return None
     left, right = sorted(found, key=lambda s: s["cx"])
     return (left["cx"], left["cy"]), (right["cx"], right["cy"])
+
+
+def split_reason(tracks: Tracks, cfg: dict) -> str:
+    """Why a chosen split did not fit (German, shown in the editor)."""
+    found = [s for s in spots(tracks, cfg["split_min_distance"] / 2, 0.25)
+             if s["share"] >= cfg["split_chosen_min_share"]]
+    if not found:
+        return "Es wurde kaum ein Gesicht gefunden."
+    if len(found) == 1:
+        return "Es ist meistens nur eine Person zu sehen."
+    if two_speakers(tracks, cfg, chosen=True):
+        return "Die zwei Personen sind nie lange genug gleichzeitig zu sehen."
+    return "Die zwei Personen stehen zu nah beieinander."
+
+
+def outside(tracks: Tracks, ranges: list[tuple[float, float]], clip_start: float) -> Tracks:
+    """The face samples outside the stacked ranges, with the main face of those samples."""
+    keep = [s for s in tracks.samples if not any(a <= s.t - clip_start <= b for a, b in ranges)]
+    rest = tracks.model_copy(update={"samples": keep})
+    weights = _track_weights(rest)
+    return rest.model_copy(update={"dominant_track_id": max(weights, key=weights.get) if weights else None})
+
+
+def both_visible(tracks: Tracks, pair, clip_start: float, clip_end: float, cfg: dict) -> list[tuple[float, float]]:
+    """Clip-relative (start, end) ranges in which both split places show a face. Short gaps (a missed
+    detection, a glance away) are filled, short ranges dropped, so the layout does not flicker."""
+    if not pair or not tracks.samples:
+        return []
+    rx = cfg["split_min_distance"] / 2
+    times = sorted(s.t for s in tracks.samples)
+    step = statistics.median([b - a for a, b in zip(times, times[1:])]) if len(times) > 1 else 0.5
+    marks = []
+    for s in sorted(tracks.samples, key=lambda s: s.t):
+        both = all(any(abs(f.x + f.w / 2 - cx) <= rx and abs(f.y + f.h / 2 - cy) <= 0.25 for f in s.faces)
+                   for cx, cy in pair)
+        marks.append((s.t - clip_start, both))
+    runs: list[list[float]] = []
+    for t, ok in marks:
+        if not ok:
+            continue
+        a, b = t - step / 2, t + step / 2
+        if runs and a - runs[-1][1] <= cfg["split_fill_gap_s"]:
+            runs[-1][1] = b
+        else:
+            runs.append([a, b])
+    length = clip_end - clip_start
+    edge = max(step, cfg["split_fill_gap_s"])     # no short flash of the other layout at the start or end
+    out = []
+    for a, b in runs:
+        a, b = max(a, 0.0), min(b, length)
+        if b - a >= min(cfg["split_min_range_s"], length * cfg["split_full_share"]):   # short clips: share
+            out.append((round(0.0 if a < edge else a, 3), round(length if length - b < edge else b, 3)))
+    return out
 
 
 def facecam_box(tracks: Tracks, cfg: dict) -> tuple[float, float, float, float] | None:
@@ -219,16 +281,37 @@ def plan(tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int,
         raise ValueError(f"unknown layout '{layout}', choose one of {LAYOUTS}")
     cfg = {**DEFAULTS, **(layout_cfg or {})}
     mode = choose_layout(layout, tracks, src_w, src_h, out_w, out_h, cfg)
+    note = None
     if mode in ("split", "facecam"):
-        panels = split_panels(mode, tracks, src_w, src_h, out_w, out_h, cfg)
+        chosen = layout == mode
+        panels = split_panels(mode, tracks, src_w, src_h, out_w, out_h, cfg, chosen=chosen)
+        ranges, alt = [], None
+        if panels and mode == "split":
+            # stacked only while both people are on screen; other shots (a cut, one person) get crop/blur
+            end = clip_end if clip_end is not None else max((s.t for s in tracks.samples), default=clip_start)
+            ranges = both_visible(tracks, two_speakers(tracks, cfg, chosen=chosen), clip_start, end, cfg)
+            covered = sum(b - a for a, b in ranges) / max(end - clip_start, 1e-6)
+            if not ranges:
+                panels = []
+            elif covered < cfg["split_full_share"]:
+                rest = outside(tracks, ranges, clip_start)        # decide and follow on the other shots only
+                other = choose_layout("auto", rest, src_w, src_h, out_w, out_h, {**cfg, "auto_split": False})
+                alt = plan(rest, src_w, src_h, out_w, out_h, bs, action, other, cfg, caption_y,
+                           clip_start, None, clip_end)
+            else:
+                ranges = []
         if panels:
             act = action if (bs and bs.detected) else "none"
             act = "cover" if act == "crop" else act       # no room to crop around their band in a split
             seam = panels[0].out_h / out_h
             return FormatPlan(layout=mode, out_w=out_w, out_h=out_h, crop_w=src_w, crop_h=src_h,
                               keyframes=[Keyframe(t=0.0, cx=0.5, cy=0.5)], burned_subs_action=act,
-                              caption_center_y=round(seam, 4), add_captions=act != "keep", panels=panels)
+                              caption_center_y=round(seam, 4), add_captions=act != "keep", panels=panels,
+                              split_ranges=ranges, alt=alt)
         # asked for split/facecam but the clip does not fit it: decide like auto, without stacking
+        if layout == mode:
+            note = (split_reason(tracks, cfg) if mode == "split"
+                    else "Keine kleine, feste Webcam am Bildrand gefunden.")
         mode = choose_layout("auto", tracks, src_w, src_h, out_w, out_h, {**cfg, "auto_split": False})
     detected = bool(bs and bs.detected)
     act = action if detected else "none"
@@ -287,7 +370,7 @@ def plan(tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int,
                       zoom=zoom, zoom_factor=cfg["peak_zoom"] if zoom else 1.0,
                       zoom_anchor_y=cfg["peak_zoom_anchor_y"],
                       burned_subs_action=act, caption_center_y=round(min(max(cap, 0.05), 0.95), 4),
-                      add_captions=act != "keep")
+                      add_captions=act != "keep", note=note)
 
 
 def _region(cx: float, cy: float, rw: float, rh: float, src_w: int, src_h: int) -> tuple[int, int, int, int]:
@@ -300,10 +383,10 @@ def _region(cx: float, cy: float, rw: float, rh: float, src_w: int, src_h: int) 
 
 
 def split_panels(mode: str, tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int,
-                 cfg: dict) -> list[Panel]:
+                 cfg: dict, chosen: bool = False) -> list[Panel]:
     """Two stacked panels for split (speakers) or facecam (webcam + game). [] when it does not apply."""
     if mode == "split":
-        pair = two_speakers(tracks, cfg)
+        pair = two_speakers(tracks, cfg, chosen=chosen)
         if not pair:
             return []
         top_h = out_h // 4 * 2

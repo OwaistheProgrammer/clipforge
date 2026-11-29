@@ -381,6 +381,10 @@ class FormatPlan(BaseModel):
     zoom: list[tuple[float, float]] = []     # crop only: (start, end) clip-relative seconds of a punch-in zoom
     zoom_factor: float = 1.0
     zoom_anchor_y: float = 0.4               # zoom centre height in the output (0 top, 1 bottom)
+    note: str | None = None                  # why a chosen layout (split/facecam) was not used, for the editor
+    # split per shot: stacked only in these clip-relative (start, end) ranges, the alt plan (crop/blur) elsewhere
+    split_ranges: list[tuple[float, float]] = []
+    alt: FormatPlan | None = None
 
 
 class Reframe(BaseModel):

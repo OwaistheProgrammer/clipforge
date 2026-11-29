@@ -41,3 +41,5 @@ Status: ⬜ offen · 🔄 in Arbeit · ✅ fertig
 - **Automatischer Video-Editor** für eigene Videos (YouTube, TikTok, Reels): automatischer Schnitt (Pausen, Füllwörter, Versprecher), Effekte, Bilder/B-Roll, Designs, Sounds und Musik. Wiederverwenden aus ClipForge: Transkript mit Wortzeiten, Render-Pipeline, ASS-Untertitel, Stile als JSON, Reframing, LLM-Anbindung.
 
 Die Reihenfolge von Phase 3 bis 5 kann sich ändern, sobald klar ist, wie viele Clips du postest (viele → M15/M16 früher, wenige → M10/M13 früher).
+
+> Ideas from popular GitHub clip repos (2026-11-30, not approved yet): see [docs/IDEEN_GITHUB.md](docs/IDEEN_GITHUB.md).

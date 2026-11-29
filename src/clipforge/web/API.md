@@ -127,13 +127,16 @@ The ASS text comes from the same Python code as the export, so the preview is th
  "safe_zone": {"top": 0.12, …, "platforms": ["TikTok"]} | null, "limits": [0.14, 0.8],
  "plate": "/media/<job>/clips/c01/plate_9x16.mp4?v=…" | null, "plate_fresh": true,
  "ass": "[Script Info]…", "notes": [], "fonts": {"anton": "/media/<job>/fonts/Anton-Regular.ttf?v=…"},
- "fallback_font": "anton", "caption_y": 0.58, "caption_y_default": 0.58, "resolved_layout": "blur" | null,
+ "fallback_font": "anton", "caption_y": 0.58, "caption_y_default": 0.58, "resolved_layout": "blur" | null, "layout_note": "…" | null,
  "cliff": {"auto": "Watch him get speechless", "next": "Teil 2 folgt", "mode": "llm", "seconds": 2.5} | null,
  "busy": false}
 ```
 `caption_y` = caption centre (share of the height) the ASS really uses; `caption_y_default` = the same without the
 person's `position_y` (layout, burned subtitles and safe zone count). `resolved_layout` = what the last reframe chose
-(`auto` → crop / blur / split …; for the plate as saved), null before the first plate/render. `notes` are German.
+(`auto` → crop / blur / split …; for the plate as saved), null before the first plate/render. `layout_note` (German):
+why a chosen split/facecam did not fit this clip (then `resolved_layout` is the layout used instead). A split clip
+may switch to crop/blur in shots where only one person is visible (`split_ranges`/`alt` in reframe.json).
+`notes` are German.
 `cliff` (story parts that have a next part, M12): the end card. `auto` = the LLM's teaser line ("" when none),
 `next` = the second line; `edit.cliff_text` = the person's own line (null = auto, "" = no card, max 80 characters).
 `edit` = what the person set for this clip (null / {} = as the run options say). `style` = the effective values.

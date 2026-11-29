@@ -466,6 +466,26 @@ def run(job, clip: PlannedClip, pipeline: dict, rev=None) -> dict:
     return {"outputs": outputs, "warnings": warn, "notes": notes}
 
 
+def split_centres(words: list[Word], style: dict, fp: FormatPlan, seam: float, zone: dict | None,
+                  limits: tuple[float, float], cc: dict, tracks: Tracks | None, probe: ProbeInfo | None,
+                  clip: PlannedClip, clip_len: float, label, hook, cliff, cliff_s) -> list[float]:
+    """Split per shot: a line in a stacked part sits on the seam, others where the alt plan (crop/blur) wants
+    them, keeping away from faces like a normal crop."""
+    sc = scaled_style(style, fp.out_w, fp.out_h, seam, zone)
+    lines = [(ln[0].start, ln[-1].end) for ln in group_lines(words, sc["words_per_line"],
+                                                              sc["max_line_chars"], sc["break_gap_s"])]
+    half = sc["font_size"] * cc.get("line_height", 1.3) / 2 / fp.out_h
+    alt_default = fp.alt.caption_center_y or style.get("position_y", 0.68)
+    if zone is not None:
+        alt_default = safe_center(alt_default, limits, half)
+    bands = (face_bands(tracks, fp.alt, probe.width, probe.height, clip.start, cc.get("face_pad", 0.03))
+             if tracks and probe and cc.get("avoid_faces", True) else [])
+    reserved = top_layout(style, fp.out_w, fp.out_h, clip_len, label, hook, zone, cliff, cliff_s)["reserved"]
+    alt = caption_centres(lines, bands, alt_default, half, limits[0], limits[1], reserved=reserved)
+    stacked = lambda a, b: any(r0 <= (a + b) / 2 <= r1 for r0, r1 in fp.split_ranges)
+    return [seam if stacked(a, b) else c for (a, b), c in zip(lines, alt)]
+
+
 def build(job, clip: PlannedClip, pipeline: dict, rev=None, formats: dict | None = None,
           info: dict | None = None) -> tuple[dict[str, str], list[str], list[str], list[str]]:
     """ASS per format and the SRT as texts (file name -> text), outputs, notes, warnings.
@@ -527,6 +547,10 @@ def build(job, clip: PlannedClip, pipeline: dict, rev=None, formats: dict | None
             moved = sum(1 for c in centres if c != (center or style.get("position_y", 0.68)))
             if moved:
                 notes.append(f"{name}: {moved} von {len(centres)} Untertitel-Zeilen weichen einem Gesicht aus")
+        if burn and fp.alt and fp.split_ranges:
+            centres = split_centres(words, style, fp, center or style.get("position_y", 0.68), zone,
+                                    (safe_top, safe_bottom), cc, tracks, probe, clip, clip_len, label, hook,
+                                    cliff, cliff_s)
         if info is not None:
             info[name] = {"center": round(center or style.get("position_y", 0.68), 4), "default": round(default, 4)}
         texts[f"captions_{name}.ass"] = build_ass(words if burn else [], style, fp.out_w, fp.out_h, clip_len, center,
