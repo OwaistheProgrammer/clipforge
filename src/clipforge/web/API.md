@@ -189,3 +189,45 @@ finishes, the next one waits).
 
 CLI (talks to the running server): `clipforge queue add <links or files> [run options]`, `clipforge queue list`,
 `clipforge queue pause | resume`, `clipforge queue cancel t3`.
+
+## Settings (M14b)
+The same as `clipforge setup`: choices go to `config/local.toml` (not in git), keys only to `.env`. Key values
+are never sent back, only whether a key is set. Changing requests are accepted only from this computer, only as
+JSON and not from another website (Origin check): 403 / 415 / 422 otherwise.
+
+`GET /api/settings` →
+```json
+{"llm": {"provider": "anthropic" | "", "model": "claude-opus-5-5", "base_url": ""},
+ "transcribe": {"provider": "local" | "groq" | "openai", "model": ""},
+ "profile": "" | "fast" | "balanced" | "quality", "data_dir": "", "data_dir_running": "C:\…\data",
+ "restart_needed": false, "local_file": "…\config\local.toml", "local_exists": true,
+ "providers": [{"name": "gemini", "label": "Gemini (Google, free tier)", "kind": "gemini", "local": false,
+                "key_env": "GEMINI_API_KEY", "key_set": true, "key_url": "https://…", "model": "", "base_url": "…"}],
+ "whisper": [{"name": "local", "label": "Lokal (Standard, gratis)", "key_env": null, "key_set": null},
+             {"name": "groq", "label": "…", "key_env": "GROQ_API_KEY", "key_set": false, "key_url": "…", "model": "…"}],
+ "hardware": {"cpu_cores": 8, "ram_gb": 31.6, "ffmpeg": true, "encoders": ["h264_qsv", "libx264"],
+              "openvino": ["CPU", "GPU", "NPU"], "nvidia": false, "fonts_extra": 24},
+ "advice": ["…"]}
+```
+`llm.provider` "" = the shared default (Ollama from `profiles.toml`). `restart_needed`: a new data folder counts
+after `clipforge ui` is started again.
+
+`POST /api/settings` body (any part) `{"llm": {"provider", "model", "base_url"?}, "transcribe": {"provider"},
+"profile": "", "data_dir": ""}` → the settings (as GET). An empty `llm.provider`, `transcribe.provider: "local"`,
+`profile: ""` or `data_dir: ""` removes that setting. New tasks use the new settings; jobs made before keep the
+AI and transcription they were made with (stored in their `options.json`), so a rerender never redoes them.
+
+`POST /api/settings/key` body `{"name": "GEMINI_API_KEY", "value": "…"}` → `{"name", "key_set"}`; only the key
+names of the providers; empty value removes the key.
+
+`GET /api/settings/models?provider=gemini&base_url=` → `{"models": ["…"]}` (free: only the list; 424 with a
+message if the provider cannot be reached or the key is missing). It sends the stored key to the provider, so
+it is refused from other websites too (Origin / `Sec-Fetch-Site` check, 403). `base_url` counts only for local
+servers and `custom`; a cloud provider's key only ever goes to its own address.
+
+Run options (`POST /api/jobs`) never choose the AI or the cloud Whisper: that is a setting of this computer.
+
+`POST /api/settings/test` body `{"llm": {"provider", "model", "base_url"?}}` (or `{}` = the saved choice) →
+`{"ok": true, "message": "OK", "seconds": 2.1, "llm": "gemini gemini-x"}`. One tiny call (a fraction of a cent with
+paid providers); 409 while a task runs (a local model and Whisper never share the RAM). Can take a minute with a
+local model (it loads first).

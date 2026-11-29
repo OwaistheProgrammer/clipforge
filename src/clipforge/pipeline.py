@@ -57,7 +57,7 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
         job = Job.create(settings.jobs_dir, ref, settings.profile_name)
     log(f"Job {job.manifest.job_id}  ({job.dir})")
     if options is not None:
-        run_options.save(job, options, settings.profile_name)
+        run_options.save(job, options, settings.profile_name, run_options.engines(settings))
     all_warnings: list[str] = []
 
     def stage(name, version, key, fn):
@@ -100,7 +100,8 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
     stage("audio", audio.VERSION, make_cache_key("audio", audio.VERSION, video=vkey), lambda: audio.run(job))
     stage("transcribe", transcribe_stage.VERSION,
           make_cache_key("transcribe", transcribe_stage.VERSION, audio=file_key(job.path("audio.wav")),
-                         cfg=prof["transcribe"], seg=p["segments"], tr=p["transcribe"]),
+                         cfg=prof["transcribe"], seg=p["segments"], tr=p["transcribe"],
+                         **({"cloud": prof["transcribe_cloud"]} if prof.get("transcribe_cloud") else {})),
           lambda: transcribe_stage.run(job, prof, settings.devices, p, log))
     stage("signals", signals.VERSION,
           make_cache_key("signals", signals.VERSION, probe=json_key(job.path("probe.json")),

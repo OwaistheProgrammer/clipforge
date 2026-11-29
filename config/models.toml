@@ -1,0 +1,29 @@
+# Model files that are not in git (M14b). Get them with: uv run clipforge models
+# Files that already exist are never downloaded again. faster-whisper (CPU) loads its own model on first use.
+
+[files.faces]
+label = "Face detection (YuNet), needed"
+path = "models/faces/face_detection_yunet_2023mar.onnx"
+url = "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"
+mb = 0.3
+needed = true
+
+[files.sound]
+label = "Laughter and applause (YAMNet), recommended"
+path = "models/audio/yamnet.tflite"
+url = "https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/1/yamnet.tflite"
+mb = 4
+needed = true
+
+# OpenVINO Whisper: fast on Intel graphics (profiles fast and balanced). Without it, faster-whisper on the CPU.
+[whisper.small]
+label = "Whisper small for Intel GPU (profile fast)"
+path = "models/ov/whisper-small-int8-ov"
+repo = "OpenVINO/whisper-small-int8-ov"
+mb = 245
+
+[whisper.turbo]
+label = "Whisper large-v3-turbo for Intel GPU (profile balanced)"
+path = "models/ov/whisper-large-v3-turbo-int8-ov"
+repo = "OpenVINO/whisper-large-v3-turbo-int8-ov"
+mb = 790

@@ -219,7 +219,7 @@ def main() -> None:
         old = json.loads(args.rescore.read_text(encoding="utf-8"))
         args.prompt = args.prompt or old["summary"]["prompt"]
         args.profile = old["summary"].get("profile", args.profile)
-    settings = load_settings(args.profile, ROOT / "data" / "eval")
+    settings = load_settings(args.profile, ROOT / "data" / "eval", use_local=False)
     if args.prompt:
         settings.pipeline.setdefault("critic", {})["prompt"] = args.prompt
     prompt = critic.prompt_name(settings.pipeline)

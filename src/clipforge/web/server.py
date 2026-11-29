@@ -9,13 +9,15 @@ from __future__ import annotations
 
 import json
 import mimetypes
+import os
 import re
 import threading
 import time
 import webbrowser
 from pathlib import Path
+from urllib.parse import urlsplit
 
-from fastapi import Body, FastAPI, HTTPException
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -24,7 +26,7 @@ from pydantic import ValidationError
 from .. import options as run_options
 from .. import platforms, review, sources
 from .queue import Queue, QueueLocked
-from ..config import STYLES_DIR, Settings, load_settings
+from ..config import STYLES_DIR, Settings, load_settings, shared_profile
 from ..jobs import Job
 from ..models import (Candidates, ClipEdit, ClipQc, ClipReview, Plan, Transcript, PlannedClip, ProbeInfo, Reframe,
                       Results, SourceInfo)
@@ -87,10 +89,15 @@ class Store:
         mode a/b download, see pipeline.run."""
         opts = run_options.load(job)
         try:
-            return run_options.settings_for(opts if opts is not None else self.old_job_options(job),
-                                            self.settings.data_dir), opts
+            s = run_options.settings_for(opts if opts is not None else self.old_job_options(job),
+                                         self.settings.data_dir)
         except ValueError:        # e.g. a style that no longer exists
-            return load_settings(job.manifest.profile, self.settings.data_dir), None
+            s, opts = load_settings(job.manifest.profile, self.settings.data_dir), None
+        if not (opts or {}).get("llm"):
+            # made before M14b: with the shared profile's engines (a provider chosen later must not redo it)
+            s.profile["llm"] = shared_profile(s.profile_name)["llm"]
+            s.profile.pop("transcribe_cloud", None)
+        return s, opts
 
     @staticmethod
     def old_job_options(job: Job) -> dict:
@@ -459,6 +466,8 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
             if not ingest.is_url(v) and not Path(v).expanduser().is_file():
                 raise HTTPException(422, f"Datei nicht gefunden: {v}" if len(sources) > 1 else "Datei nicht gefunden")
         opts = run_options.clean(body.get("options"))
+        for k in run_options.ENGINES:          # which AI runs is a setting of this computer, not of a request
+            opts.pop(k, None)
         try:
             run_options.settings_for(opts, settings.data_dir)      # check now, run later
         except ValueError as e:
@@ -538,6 +547,81 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
     def pause_queue(body: dict = Body(default={})):
         store.tasks.set_paused(bool((body or {}).get("paused", True)))
         return queue_view()
+
+    # --- settings (M14b): the same as `clipforge setup`; keys go to .env and never come back
+    from .. import setup_wizard as sw
+
+    def from_this_computer(request: Request, json_body: bool = True) -> None:
+        """Settings only from this computer and from this page (not from another website, not even a GET:
+        the model list sends a stored key to the provider)."""
+        host = request.client.host if request.client else ""
+        if host not in ("127.0.0.1", "::1", "localhost", "testclient"):
+            raise HTTPException(403, "Einstellungen lassen sich nur auf diesem Computer ändern")
+        origin = request.headers.get("origin")
+        if origin and (urlsplit(origin).hostname or "") not in ("127.0.0.1", "localhost", "::1", "testserver"):
+            raise HTTPException(403, "Anfrage von einer fremden Seite abgelehnt")
+        if request.headers.get("sec-fetch-site", "same-origin") not in ("same-origin", "none"):
+            raise HTTPException(403, "Anfrage von einer fremden Seite abgelehnt")
+        if json_body and not request.headers.get("content-type", "").startswith("application/json"):
+            raise HTTPException(415, "JSON erwartet")
+
+    def settings_view() -> dict:
+        st = sw.status()
+        hw = sw.hardware()
+        from ..config import ROOT
+        running = Path(settings.data_dir).resolve()
+        wanted = Path(st["data_dir"]).expanduser() if st["data_dir"] else ROOT / "data"
+        # a new data folder counts after a restart (the queue and the jobs live there)
+        st.update(hardware=hw, advice=sw.advice(hw), data_dir_running=str(running),
+                  restart_needed=wanted.resolve() != running)
+        return st
+
+    @app.get("/api/settings")
+    def get_settings():
+        return settings_view()
+
+    @app.post("/api/settings")
+    def set_settings(request: Request, body: dict = Body(...)):
+        from_this_computer(request)
+        try:
+            sw.save(sw.check_choice(body))
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        return settings_view()
+
+    @app.post("/api/settings/key")
+    def set_key(request: Request, body: dict = Body(...)):
+        from_this_computer(request)
+        name = str(body.get("name") or "")
+        try:
+            sw.save_key(name, str(body.get("value") or ""))
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        return {"name": name, "key_set": sw.has_key(name)}
+
+    @app.get("/api/settings/models")
+    def settings_models(request: Request, provider: str, base_url: str = ""):
+        from .. import llm as llm_mod
+        from_this_computer(request, json_body=False)
+        try:
+            choice = sw.check_choice({"llm": {"provider": provider, "base_url": base_url}})["llm"]
+            return {"models": llm_mod.list_models(choice, settings.ollama_url)}
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        except llm_mod.LlmUnavailable as e:
+            raise HTTPException(424, str(e))
+
+    @app.post("/api/settings/test")
+    def settings_test(request: Request, body: dict = Body(default={})):
+        """One tiny call. Not while a task runs (Whisper and a local LLM never share the RAM)."""
+        from_this_computer(request)
+        if any(t.get("state") == "running" for t in store.tasks.all()):
+            raise HTTPException(409, "Gerade läuft eine Aufgabe. Test geht, sobald sie fertig ist.")
+        try:
+            choice = sw.check_choice({"llm": body.get("llm")}) if body.get("llm") else None
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        return sw.test_llm(choice)
 
     @app.get("/api/tasks/{task_id}")
     def get_task(task_id: str):

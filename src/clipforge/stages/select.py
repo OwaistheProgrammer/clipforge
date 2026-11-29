@@ -11,7 +11,6 @@ import math
 import re
 from typing import Callable
 
-import httpx
 from pydantic import ValidationError
 
 from ..config import PROMPTS_DIR
@@ -24,8 +23,8 @@ VERSION = "4"
 LlmFn = Callable[[str], str]  # prompt -> raw JSON text
 
 
-class LlmUnavailable(RuntimeError):
-    pass
+from .. import llm as llm_mod  # noqa: E402
+from ..llm import LlmUnavailable  # noqa: E402,F401  (kept here: older imports use select.LlmUnavailable)
 
 
 # --- prompt -----------------------------------------------------------------
@@ -130,31 +129,18 @@ def build_prompt(template: str, segs: list[Segment], n_clips: int, min_s: float,
 # --- Ollama -----------------------------------------------------------------
 
 def ollama_preflight(url: str, model: str) -> None:
-    try:
-        r = httpx.get(f"{url}/api/tags", timeout=5)
-        r.raise_for_status()
-    except httpx.HTTPError as e:
-        raise LlmUnavailable(f"Ollama is not reachable at {url}. Start the Ollama app. ({e})") from e
-    names = {m.get("name") for m in r.json().get("models", [])}
-    if model not in names:
-        raise LlmUnavailable(f"Ollama model '{model}' not installed. Run: ollama pull {model}")
+    """Kept for eval scripts; the stages use llm.make (any provider)."""
+    llm_mod._ollama_preflight({"base_url": url, "model": model})
 
 
 def ollama_fn(url: str, llm: dict, timeout_s: float, schema: type = LlmSelection) -> LlmFn:
-    def call(prompt: str) -> str:
-        body = {
-            "model": llm["model"],
-            "messages": [{"role": "user", "content": prompt}],
-            "stream": False,
-            "think": False,
-            "format": schema.model_json_schema(),
-            "keep_alive": 0,  # unload right after: RAM is the bottleneck
-            "options": {"num_ctx": llm.get("num_ctx", 32768), "temperature": llm.get("temperature", 0.2)},
-        }
-        r = httpx.post(f"{url}/api/chat", json=body, timeout=timeout_s)
-        r.raise_for_status()
-        return r.json()["message"]["content"]
-    return call
+    """Kept for eval scripts; the stages use llm.make (any provider)."""
+    return llm_mod._ollama({**llm, "base_url": url}, timeout_s, schema)
+
+
+def make_llm(settings, schema: type, timeout_s: float) -> LlmFn:
+    """The run's LLM (provider from profiles.toml or config/local.toml), raises LlmUnavailable."""
+    return llm_mod.make(settings.profile["llm"], timeout_s, schema, settings.ollama_url)
 
 
 # --- validation and repair --------------------------------------------------
@@ -351,7 +337,10 @@ def select(transcript: Transcript, llm_fn: LlmFn | None, n_clips: int, min_s: fl
             marks = block_marks(units, heat, sig_cfg["hot_share"], sig_cfg["warm_share"])
         wins = windows(units, max_chars)
         total = max(units[-1].end - units[0].start, 1.0)
+        stop = False
         for wi, win in enumerate(wins):
+            if stop:
+                break
             share = (win[-1].end - win[0].start) / total
             per_window = n_clips if len(wins) == 1 else max(2, math.ceil(n_clips * share))
             prompt = build_prompt(template, win, per_window, min_s, max_s, transcript.language, reason_language,
@@ -366,6 +355,11 @@ def select(transcript: Transcript, llm_fn: LlmFn | None, n_clips: int, min_s: fl
                     if series:
                         stories += resolve_stories(sel, segs, series["story_min_s"], series["story_max_s"])
                     break
+                except llm_mod.LlmCallError as e:
+                    warnings.append(f"LLM call failed (window {wi + 1}, try {attempt + 1}): {str(e)[:200]}")
+                    if e.permanent:            # key wrong or model unknown: no other window can work either
+                        stop = True
+                        break
                 except (ValidationError, ValueError, json.JSONDecodeError) as e:
                     warnings.append(f"invalid LLM answer (window {wi + 1}, try {attempt + 1}): {str(e)[:160]}")
         # overlaps between windows
@@ -407,8 +401,8 @@ def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
     warnings: list[str] = []
     if llm_fn is None:
         try:
-            ollama_preflight(settings.ollama_url, llm["model"])
-            llm_fn = ollama_fn(settings.ollama_url, llm, sel_cfg["timeout_s"], schema_for(prompt_text(active_prompt(p))))
+            llm_fn = make_llm(settings, schema_for(prompt_text(active_prompt(p))), sel_cfg["timeout_s"])
+            log(f"          LLM: {llm_mod.describe(llm)}")
         except LlmUnavailable as e:
             warnings.append(str(e))
             log(f"  [warn]  {e}")
@@ -422,6 +416,8 @@ def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
         int(sel_cfg["max_transcript_tokens"] * sel_cfg["chars_per_token"]), sel_cfg["retries"], log,
         sel_cfg.get("block_s", 0.0), clip_cfg["fallback_clips"], signals, p["signals"], source.title, series, stories)
     warnings += w2
-    job.save_model("candidates.json", Candidates(prompt_version=active_prompt(p), model=llm["model"],
+    job.save_model("candidates.json", Candidates(prompt_version=active_prompt(p), model=llm.get("model", ""),
                                                  fallback_used=fallback, candidates=picked, stories=stories))
-    return {"outputs": ["candidates.json"], "device": "CPU", "warnings": warnings}
+    # no clip from the LLM (down, key wrong, credit used up): usable, but not cached, so a fixed key counts next run
+    no_llm = llm_fn is None or not any(c.llm_score is not None for c in picked)
+    return {"outputs": ["candidates.json"], "device": "CPU", "warnings": warnings, "retry": no_llm}

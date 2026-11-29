@@ -1,7 +1,8 @@
 """Run options (CLI flags or the review UI) on top of config/: one place, stored per job.
 
 A job remembers the options of its last run in options.json, so a rerender from the review UI
-uses the same style, formats and layout as the run that made the clips.
+uses the same style, formats and layout as the run that made the clips. It also remembers the LLM and the
+cloud transcription it was made with (M14b): switching the provider later does not redo old jobs.
 """
 
 from __future__ import annotations
@@ -15,12 +16,19 @@ CHOICES = {"layout": ("auto", "crop", "blur", "black", "split", "facecam"), "var
            "mode": ("auto", "a", "b"), "burned_subs": ("keep", "crop", "cover", "delogo", "ignore"),
            "profile": ("fast", "balanced", "quality")}
 KEYS = ("profile", "clips", "min_score", "captions", "style", "hook", "series", "variant", "formats", "layout",
-        "zoom", "burned_subs", "mode", "language", "platforms")
+        "zoom", "burned_subs", "mode", "language", "platforms", "llm", "transcribe_cloud")
+ENGINES = ("llm", "transcribe_cloud")       # dicts: which LLM / cloud Whisper made the job
 
 
 def clean(opts: dict | None) -> dict:
     """Only known keys with a value; formats as a list."""
     out = {k: v for k, v in (opts or {}).items() if k in KEYS and v is not None and v != ""}
+    for k in ENGINES:
+        if k in out and not isinstance(out[k], dict):
+            del out[k]
+        elif k in out:
+            from .llm import RUN_FIELDS
+            out[k] = {a: b for a, b in out[k].items() if a in RUN_FIELDS and isinstance(b, str | int | float)}
     if "platforms" in out:
         from .platforms import names
 
@@ -91,7 +99,19 @@ def apply(settings: Settings, opts: dict) -> Settings:
         from .stages.transcribe import check_language
 
         p["transcribe"]["language"] = check_language(o["language"])
+    if o.get("llm"):
+        settings.profile["llm"] = dict(o["llm"])
+    if "transcribe_cloud" in o:
+        if o["transcribe_cloud"]:
+            settings.profile["transcribe_cloud"] = dict(o["transcribe_cloud"])
+        else:
+            settings.profile.pop("transcribe_cloud", None)
     return settings
+
+
+def engines(settings: Settings) -> dict:
+    """The LLM and cloud transcription of this run (stored with the job)."""
+    return {"llm": dict(settings.profile["llm"]), "transcribe_cloud": dict(settings.profile.get("transcribe_cloud") or {})}
 
 
 def settings_for(opts: dict | None, data_dir=None) -> Settings:
@@ -99,9 +119,10 @@ def settings_for(opts: dict | None, data_dir=None) -> Settings:
     return apply(load_settings(o.get("profile"), data_dir), o)
 
 
-def save(job, opts: dict | None, profile_name: str) -> None:
+def save(job, opts: dict | None, profile_name: str, used: dict | None = None) -> None:
     o = clean(opts)
     o["profile"] = profile_name
+    o.update(used or {})
     job.path(OPTIONS).write_text(json.dumps(o, ensure_ascii=False, indent=1), encoding="utf-8")
 
 

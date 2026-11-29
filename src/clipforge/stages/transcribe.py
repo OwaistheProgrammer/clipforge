@@ -245,7 +245,25 @@ def run(job, profile: dict, devices: dict, pipeline: dict, log=print) -> dict:
     forced = check_language(tr_cfg.get("language", "auto"))
     n_win = int(tr_cfg.get("language_windows", 5))
     order = [device] + [d for d in devices["stages"]["transcribe"] if d != device]
-    if forced != "auto":
+    cloud = profile.get("transcribe_cloud")
+    if cloud:            # M14b: Whisper at Groq/OpenAI with the person's key; any failure -> local below
+        from . import transcribe_cloud
+        try:
+            c = transcribe_cloud.preset(cloud)
+            log(f"          cloud transcription: {c['provider']} {c['model']}")
+            cuts = quiet_cuts(audio, transcribe_cloud.piece_s(c), tr_cfg["cut_search_s"])
+            raw, language = transcribe_cloud.transcribe(audio, c, cuts, None if forced == "auto" else forced, log)
+            words = _clean_words(raw) or None
+            if words is None:
+                raise transcribe_cloud.CloudUnavailable("no words came back")
+            engine, model, device = f"cloud:{c['provider']}", c["model"], "cloud"
+        except Exception as e:  # noqa: BLE001 - CloudUnavailable, or anything odd: local Whisper always works
+            warnings.append(f"cloud transcription failed, local Whisper instead: {e}")
+            log(f"  [warn]  {e}")
+            words, language = None, None
+    if words is not None:
+        pass
+    elif forced != "auto":
         language = forced
         log(f"          language set to {language}")
     elif n_win > 1:
@@ -264,7 +282,7 @@ def run(job, profile: dict, devices: dict, pipeline: dict, log=print) -> dict:
             log(f"          language {language} (heard: {', '.join(x or '?' for x in heard)})")
             if len(set(x for x in heard if x)) > 1:
                 warnings.append(f"several languages heard ({', '.join(x or '?' for x in heard)}), using {language}")
-    if engine == "openvino":
+    if words is None and engine == "openvino":
         for dev in order:
             try:
                 results, language, crashed = transcribe_openvino(audio, model, dev, tr_cfg["chunk_minutes"] * 60,

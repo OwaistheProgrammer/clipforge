@@ -53,7 +53,7 @@ def main() -> None:
 
     cfg = tomllib.loads((ROOT / "eval" / "golden.toml").read_text(encoding="utf-8"))
     st = cfg["settings"]
-    settings = load_settings(args.profile, ROOT / "data" / "eval")
+    settings = load_settings(args.profile, ROOT / "data" / "eval", use_local=False)
     if args.prompt:
         settings.pipeline["select"]["prompt"] = args.prompt
     for item in args.set:

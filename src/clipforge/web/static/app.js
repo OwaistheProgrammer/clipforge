@@ -792,12 +792,15 @@ setInterval(() => {
 function parseHash() {
   const p = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
   if (p[0] === "job" && p[1]) return { page: "review", jobId: p[1], clipId: p[2] || null, edit: p[3] === "edit" && !!p[2] };
+  if (p[0] === "settings") return { page: "settings" };
   return { page: "jobs" };
 }
 
 async function route() {
   closePop();
   const r = parseHash();
+  const gear = $("#settings-btn");
+  if (gear) { if (r.page === "settings") gear.setAttribute("aria-current", "page"); else gear.removeAttribute("aria-current"); }
   // Leaving the editor (back button, Esc, link): ask when there are unsaved changes.
   if (S.page === "editor") {
     const same = r.page === "review" && r.edit && r.jobId === S.jobId && r.clipId === S.ed?.clipId;
@@ -828,6 +831,8 @@ async function route() {
       return;
     }
     await showReview(r.jobId, r.clipId);
+  } else if (r.page === "settings") {
+    await showSettings();
   } else {
     await showJobs();
   }
@@ -1006,7 +1011,7 @@ async function newJobForm(queueSlot) {
       h("div", { class: "input-wrap" }, ico("link"), src),
       startBtn),
     count,
-    h("div", {}, toggle, optSummary), opts, queueSlot);
+    h("div", { class: "newjob-foot" }, h("div", {}, toggle, optSummary), settingsLine()), opts, queueSlot);
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -1035,6 +1040,605 @@ async function newJobForm(queueSlot) {
     finally { startBtn.disabled = false; }
   });
   return form;
+}
+
+// ================================================================ SETTINGS PAGE (M14b)
+
+/** German names and one-line descriptions (the presets in config/llm.toml carry English labels). */
+const PROVIDER_DE = {
+  "": ["Standard", "Ollama auf diesem Computer, mit den Werten aus profiles.toml (wie bisher)."],
+  ollama: ["Ollama", "Läuft auf diesem Computer. Das Standard-Modell braucht ca. 24 GB RAM."],
+  lmstudio: ["LM Studio", "Lokales Programm mit eigenem Server. Dort zuerst ein Modell laden."],
+  llamacpp: ["llama.cpp-Server", "Lokaler Server für GGUF-Modelle."],
+  vllm: ["vLLM", "Auf diesem Computer oder einem eigenen Server."],
+  openai: ["OpenAI", "ChatGPT-Modelle. Kostenpflichtig."],
+  openrouter: ["OpenRouter", "Viele Modelle mit einem einzigen Schlüssel."],
+  groq: ["Groq", "Sehr schnelle Open-Source-Modelle. Gratis-Stufe."],
+  anthropic: ["Claude (Anthropic)", "Sehr gute Auswahl. Kostenpflichtig."],
+  gemini: ["Gemini (Google)", "Gute Modelle mit Gratis-Stufe."],
+  custom: ["Anderer Server", "Jeder Server, der wie OpenAI antwortet."],
+};
+const WHISPER_DE = {
+  local: ["Lokal", "Whisper auf diesem Computer. Gratis, der Ton bleibt hier."],
+  groq: ["Groq Whisper", "Sehr schnell. Gratis-Stufe."],
+  openai: ["OpenAI Whisper", "Kostenpflichtig."],
+};
+const ENCODER_DE = {
+  h264_qsv: "Intel Quick Sync", hevc_qsv: "Intel Quick Sync (HEVC)", av1_qsv: "Intel Quick Sync (AV1)",
+  h264_nvenc: "NVIDIA NVENC", hevc_nvenc: "NVIDIA NVENC (HEVC)", h264_amf: "AMD AMF", hevc_amf: "AMD AMF (HEVC)",
+  h264_mf: "Windows Media Foundation", h264_videotoolbox: "Apple VideoToolbox", libx264: "CPU (x264)",
+};
+const PROFILE_DE = [["", "Standard"], ["fast", "Schnell"], ["balanced", "Ausgewogen"], ["quality", "Beste Qualität"]];
+const STD_PROVIDER = { name: "", kind: "ollama", local: true, key_env: null, key_set: null, model: "", base_url: "" };
+
+const SET = {
+  data: null, err: null, loading: false,
+  llm: null, saved: null,            // draft / saved {provider, model, base_url}
+  tr: "local", profile: "", dataDir: "",
+  keys: {},                          // typed (unsaved) key per env name, memory only
+  models: {},                        // "provider|base" -> {state, list, msg}
+  modelText: false,                  // true: type the model name instead of the list
+  test: null, testing: null,         // last result {ok, message, seconds, llm, key} / start time
+  busy: {}, genErr: null,
+};
+
+const provName = (p) => (PROVIDER_DE[p.name] || [p.label || p.name])[0];
+const provDesc = (p) => (PROVIDER_DE[p.name] || [, ""])[1];
+function setProv(name) {
+  if (!name) return STD_PROVIDER;
+  return SET.data?.providers.find((p) => p.name === name) || null;
+}
+const needsServer = (p) => !!p && (p.name === "custom" || (p.kind === "openai" && p.local));
+const needsKey = (p) => !!p && !!p.key_env && !p.local;
+/** What a choice means in the end (empty model / address = the provider's default). */
+function effLlm(x) {
+  const p = setProv(x?.provider || "");
+  if (!p || !p.name) return { provider: "" };
+  return { provider: p.name, model: x.model || p.model || "", base_url: needsServer(p) ? (x.base_url || p.base_url || "") : "" };
+}
+const llmKey = (x) => JSON.stringify(effLlm(x));
+const llmDirty = () => !!SET.llm && llmKey(SET.llm) !== llmKey(SET.saved);
+const trDirty = () => !!SET.data && SET.tr !== SET.data.transcribe.provider;
+const genDirty = () => !!SET.data && (SET.profile !== SET.data.profile || SET.dataDir.trim() !== SET.data.data_dir);
+const modelsKey = () => `${SET.llm.provider}|${effLlm(SET.llm).base_url}`;
+
+/** Short "which AI" text, e.g. for the start page: "Claude (Anthropic) · Cloud". */
+function llmSummary(d) {
+  const p = (d.llm.provider && d.providers.find((x) => x.name === d.llm.provider)) || STD_PROVIDER;
+  if (!p.name) return { name: "Ollama", where: "lokal" };
+  const model = d.llm.model || p.model;
+  return { name: provName(p), where: p.local ? "lokal" : "Cloud", model };
+}
+
+/** Start page: one quiet line "KI: Ollama (lokal) · Ändern". */
+function settingsLine() {
+  const el = h("a", { class: "set-line", href: "#/settings", title: "Einstellungen öffnen" }, ico("gear"), h("span", { class: "muted", text: "Einstellungen" }));
+  api("GET", "/api/settings").then((d) => {
+    const s = llmSummary(d);
+    const tr = d.transcribe.provider !== "local" ? (WHISPER_DE[d.transcribe.provider] || [d.transcribe.provider])[0] : null;
+    rc(el, ico("gear"),
+      h("span", { class: "set-line-text" }, "KI: ", h("strong", { text: s.name }), ` (${s.where})`,
+        tr && h("span", {}, " · Ton: ", h("strong", { text: tr }))),
+      h("span", { class: "set-line-link", text: "Ändern" }));
+    el.setAttribute("aria-label", `KI: ${s.name} (${s.where})${tr ? `, Transkription: ${tr}` : ""}. Einstellungen ändern`);
+  }).catch(() => { /* the plain link stays */ });
+  return el;
+}
+
+function setFromData(d, { keepDrafts = false } = {}) {
+  SET.data = d;
+  SET.saved = { provider: d.llm.provider || "", model: d.llm.model || "", base_url: d.llm.base_url || "" };
+  if (!keepDrafts || !SET.llm) {
+    const p = setProv(SET.saved.provider) || STD_PROVIDER;
+    SET.llm = { ...SET.saved, model: SET.saved.model || p.model || "", base_url: SET.saved.base_url || p.base_url || "" };
+    if (!setProv(SET.llm.provider)) SET.llm = { provider: "", model: "", base_url: "" };
+  }
+  if (!keepDrafts) { SET.tr = d.transcribe.provider || "local"; SET.profile = d.profile || ""; SET.dataDir = d.data_dir || ""; }
+}
+
+async function showSettings() {
+  S.page = "settings"; S.job = null; S.jobId = null; S.trim = null; S.playerKey = null;
+  document.title = "Einstellungen – ClipForge";
+  setTopbar(h("a", { class: "btn ghost sm", href: "#/" }, ico("back"), "Alle Videos"));
+  Task.onUpdate = null; Task.onDone = null;
+  if (!Task.active) Task.stop();
+  SET.err = null; SET.test = null; SET.modelText = false; SET.genErr = null;
+  SET.loading = true;
+  renderSettings();
+  try {
+    const d = await api("GET", "/api/settings");
+    setFromData(d);
+  } catch (e) { SET.err = e.message; }
+  SET.loading = false;
+  if (S.page !== "settings") return;
+  renderSettings();
+  window.scrollTo(0, 0);
+  $("#app").focus({ preventScroll: true });
+  setAutoLoadModels();
+  qRenderStrip();
+  qKick();
+}
+
+/** Rebuild the page from SET (inputs keep their text through SET; focus and caret are put back). */
+function renderSettings() {
+  if (S.page !== "settings") return;
+  const act = document.activeElement;
+  const focusId = act && act.id && act.closest?.("#app") ? act.id : null;
+  const caret = focusId && typeof act.selectionStart === "number" ? [act.selectionStart, act.selectionEnd] : null;
+  const head = h("div", { class: "page-head" },
+    h("div", {}, h("h1", { text: "Einstellungen" }),
+      h("p", { text: "Welche KI die Clips auswählt, wie der Ton zu Text wird und wo ClipForge arbeitet." })));
+  let body;
+  if (SET.err) {
+    body = h("div", { class: "error-box" }, ico("alert"),
+      h("div", {}, h("strong", { text: "Die Einstellungen konnten nicht geladen werden." }), h("p", { text: SET.err }),
+        h("button", { class: "btn sm", type: "button", style: { marginTop: "10px" }, onclick: showSettings }, ico("refresh"), "Nochmals versuchen")));
+  } else if (!SET.data) {
+    body = h("div", { class: "set-grid", "aria-busy": "true" },
+      [180, 420, 220].map((ht) => h("div", { class: "card set-card" },
+        h("div", { class: "skel", style: { height: "18px", width: "40%" } }),
+        h("div", { class: "skel", style: { height: `${ht}px`, marginTop: "14px" } }))));
+  } else {
+    body = h("div", { class: "set-grid" }, setLlmCard(), setWhisperCard(), setGeneralCard(), setHardwareCard(), setInfoCard());
+  }
+  rc($("#app"), h("div", { class: "page set-page" }, head, body));
+  if (focusId) {
+    const el = document.getElementById(focusId);
+    if (el) {
+      el.focus({ preventScroll: true });
+      if (caret && typeof el.setSelectionRange === "function") { try { el.setSelectionRange(caret[0], caret[1]); } catch { /* not a text field */ } }
+    }
+  }
+}
+
+function setCardHead(iconName, title, lead, id) {
+  return h("div", { class: "set-card-head" },
+    h("div", { class: "set-card-icon", "aria-hidden": "true" }, ico(iconName)),
+    h("div", { class: "grow" }, h("h2", { id, text: title }), lead && h("p", { class: "muted", text: lead })));
+}
+
+function setBadges(p) {
+  const out = [];
+  if (!p.name || p.local) out.push(h("span", { class: "badge ok", text: "lokal · gratis" }));
+  else if (p.name === "custom") out.push(h("span", { class: "badge", text: "eigener Server" }));
+  else out.push(h("span", { class: "badge accent", text: "Cloud · Schlüssel nötig" }));
+  if (p.key_env && !p.local) {
+    if (p.key_set) out.push(h("span", { class: "badge ok", title: "Schlüssel ist gespeichert" }, ico("check"), "Schlüssel"));
+    else if (p.name !== "custom") out.push(h("span", { class: "badge warn", text: "Schlüssel fehlt" }));
+  }
+  return out;
+}
+
+/** One radio card. */
+function pickCard({ group, value, checked, title, desc, badges, current, onpick }) {
+  const id = `set-${group}-${value || "std"}`;
+  const input = h("input", { type: "radio", name: `set-${group}`, id, value, checked });
+  input.addEventListener("change", () => { if (input.checked) onpick(value); });
+  return h("label", { class: `pick ${checked ? "on" : ""}`, for: id },
+    input,
+    h("span", { class: "pick-dot", "aria-hidden": "true" }),
+    h("span", { class: "pick-body" },
+      h("span", { class: "pick-title" }, h("span", { text: title }), current && h("span", { class: "pick-now", text: "aktiv" })),
+      desc && h("span", { class: "pick-desc", text: desc }),
+      badges?.length ? h("span", { class: "pick-badges" }, badges) : null));
+}
+
+// ---- key field (LLM and Whisper share it; one key name can serve both, e.g. GROQ_API_KEY)
+
+function keyField(entry, idBase, { optional = false } = {}) {
+  const name = entry.key_env;
+  const id = `${idBase}-key`;
+  const busy = SET.busy[`key:${name}`];
+  const inp = h("input", {
+    class: "input", type: "password", id, autocomplete: "new-password", spellcheck: false, value: SET.keys[name] || "",
+    placeholder: entry.key_set ? "Neuen Schlüssel einfügen (ersetzt den alten)" : "Schlüssel hier einfügen",
+    "aria-describedby": `${id}-state`,
+  });
+  const saveBtn = h("button", { class: "btn", type: "button", id: `${id}-save`, disabled: busy || !(SET.keys[name] || "").trim() },
+    busy ? h("span", { class: "spinner sm" }) : ico("key"), "Schlüssel speichern");
+  inp.addEventListener("input", () => { SET.keys[name] = inp.value; saveBtn.disabled = !inp.value.trim(); });
+  inp.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); if (inp.value.trim()) saveKey(name, inp.value.trim(), id); } });
+  saveBtn.addEventListener("click", () => saveKey(name, inp.value.trim(), id));
+  const state = entry.key_set
+    ? h("span", { class: "set-ok" }, ico("check"), "gespeichert")
+    : h("span", { class: optional ? "muted" : "set-warn" }, optional ? "kein Schlüssel" : "fehlt noch");
+  return h("div", { class: "field" },
+    h("label", { for: id }, optional ? "API-Schlüssel (nur falls dein Server einen braucht)" : "API-Schlüssel", h("span", { class: "set-env", text: name })),
+    h("div", { class: "set-row" }, h("div", { class: "grow" }, inp), saveBtn),
+    h("div", { class: "set-keystate small", id: `${id}-state` },
+      h("span", {}, "Schlüssel: ", state),
+      entry.key_url && h("a", { href: entry.key_url, target: "_blank", rel: "noopener noreferrer", class: "set-ext" }, "Schlüssel holen", ico("external")),
+      entry.key_set && h("button", { class: "link-btn", type: "button", onclick: () => removeKey(name, id) }, "Entfernen")),
+    h("p", { class: "hint" }, ico("info"), "Der Schlüssel kommt in die Datei .env und wird nie wieder angezeigt."));
+}
+
+function markKey(name, set) {
+  for (const list of [SET.data.providers, SET.data.whisper]) for (const p of list) if (p.key_env === name) p.key_set = set;
+}
+
+async function saveKey(name, value, focusId) {
+  if (!value) return;
+  SET.busy[`key:${name}`] = true; renderSettings();
+  try {
+    const r = await api("POST", "/api/settings/key", { name, value });
+    markKey(name, !!r.key_set);
+    SET.keys[name] = "";
+    // the list of a provider depends on its key: load again
+    for (const k of Object.keys(SET.models)) if (setProv(k.split("|")[0])?.key_env === name) delete SET.models[k];
+    toast("Schlüssel gespeichert.");
+    SET.busy[`key:${name}`] = false; renderSettings();
+    $(`#${focusId}`)?.focus();
+    setAutoLoadModels();
+  } catch (e) {
+    toastErr(e);
+    SET.busy[`key:${name}`] = false; renderSettings();
+  }
+}
+
+async function removeKey(name, focusId) {
+  if (!window.confirm(`Schlüssel ${name} aus der Datei .env entfernen?`)) return;
+  try {
+    const r = await api("POST", "/api/settings/key", { name, value: "" });
+    markKey(name, !!r.key_set);
+    toast("Schlüssel entfernt.");
+    renderSettings();
+    $(`#${focusId}`)?.focus();
+  } catch (e) { toastErr(e); }
+}
+
+// ---- AI for the selection
+
+function setLlmCard() {
+  const d = SET.data;
+  const cur = SET.llm.provider;
+  const locals = [STD_PROVIDER, ...d.providers.filter((p) => p.local)];
+  const clouds = d.providers.filter((p) => !p.local);
+  const card = (p) => pickCard({
+    group: "llm", value: p.name, checked: cur === p.name, title: p.name ? provName(p) : "Standard (Ollama)",
+    desc: p.name ? provDesc(p) : PROVIDER_DE[""][1], badges: setBadges(p), current: SET.saved.provider === p.name, onpick: pickLlm,
+  });
+  const now = llmSummary(d);
+  return h("section", { class: "card set-card", "aria-labelledby": "set-llm-h" },
+    setCardHead("sparkle", "KI für die Auswahl", "Sie liest das Transkript, wählt die besten Momente und schreibt Titel.", "set-llm-h"),
+    h("p", { class: "set-now small" }, "Jetzt gespeichert: ", h("strong", { text: now.name }), ` (${now.where})`,
+      now.model ? h("span", { class: "muted", text: ` · ${now.model}` }) : null),
+    h("fieldset", { class: "set-picks" },
+      h("legend", { class: "q-h", text: "Auf diesem Computer" }),
+      h("div", { class: "pick-grid" }, locals.map(card))),
+    h("fieldset", { class: "set-picks" },
+      h("legend", { class: "q-h", text: "In der Cloud" }),
+      h("div", { class: "pick-grid" }, clouds.map(card))),
+    setLlmDetail());
+}
+
+function pickLlm(name) {
+  const p = setProv(name);
+  const same = SET.saved.provider === name;
+  SET.llm = {
+    provider: name,
+    model: name ? (same && SET.saved.model) || p.model || "" : "",
+    base_url: name ? (same && SET.saved.base_url) || p.base_url || "" : "",
+  };
+  SET.modelText = false; SET.test = null;
+  renderSettings();
+  setAutoLoadModels();
+}
+
+/** Free list for local providers and for cloud ones with a key (no cost). */
+function setAutoLoadModels() {
+  if (!SET.data || !SET.llm?.provider) return;
+  const p = setProv(SET.llm.provider);
+  if (!p || SET.models[modelsKey()]) return;
+  if ((p.local || p.key_set) && (!needsServer(p) || effLlm(SET.llm).base_url)) loadModels({ quiet: true });
+}
+
+async function loadModels({ quiet = false } = {}) {
+  const key = modelsKey();
+  const { provider, base_url } = effLlm(SET.llm);
+  SET.models[key] = { state: "loading", list: [] };
+  renderSettings();
+  try {
+    const r = await api("GET", `/api/settings/models?provider=${enc(provider)}&base_url=${enc(base_url || "")}`);
+    SET.models[key] = { state: "ok", list: [...new Set(r.models || [])] };
+    if (!quiet && !SET.models[key].list.length) toast("Keine Modelle gefunden. Du kannst den Namen selbst eintippen.", { type: "err" });
+  } catch (e) {
+    SET.models[key] = { state: "err", list: [], msg: e.status === 424 || e.status === 422 ? e.message : `Liste nicht erreichbar: ${e.message}` };
+  }
+  if (S.page !== "settings") return;
+  renderSettings();
+}
+
+function modelField(p) {
+  const m = SET.models[modelsKey()];
+  const list = m?.state === "ok" ? m.list : [];
+  const loading = m?.state === "loading";
+  const useList = list.length > 0 && !SET.modelText;
+  let control;
+  if (useList) {
+    const val = SET.llm.model;
+    const opts = [...list];
+    if (val && !opts.includes(val)) opts.unshift(val);
+    control = h("select", { class: "select", id: "set-model", "aria-describedby": "set-model-hint" },
+      !val && h("option", { value: "", text: "Bitte wählen …", selected: true, disabled: true }),
+      opts.map((x) => h("option", { value: x, text: x === p.model ? `${x} (Vorschlag)` : x, selected: x === val })),
+      h("option", { value: "__other", text: "Anderes Modell eintippen …" }));
+    control.addEventListener("change", () => {
+      if (control.value === "__other") { SET.modelText = true; renderSettings(); $("#set-model")?.focus(); return; }
+      SET.llm.model = control.value; setLlmChanged();
+    });
+  } else {
+    control = h("input", {
+      class: "input", id: "set-model", value: SET.llm.model || "", autocomplete: "off", spellcheck: false,
+      placeholder: p.model || "Modellname, z. B. aus der Liste des Anbieters", "aria-describedby": "set-model-hint",
+    });
+    control.addEventListener("input", () => { SET.llm.model = control.value.trim(); setLlmChanged(); });
+  }
+  const loadBtn = h("button", { class: "btn", type: "button", id: "set-model-load", disabled: loading, onclick: () => loadModels() },
+    loading ? h("span", { class: "spinner sm" }) : ico("refresh"), m?.state === "ok" ? "Neu laden" : "Modelle laden");
+  let hint;
+  if (loading) hint = h("p", { class: "hint", id: "set-model-hint" }, "Liste wird geladen …");
+  else if (m?.state === "err") {
+    const msg = String(m.msg || "");
+    hint = h("p", { class: "hint warn", id: "set-model-hint" }, ico("alert"),
+      h("span", {}, h("strong", { text: "Liste nicht erreichbar. " }), "Du kannst den Namen auch selbst eintippen.",
+        h("span", { class: "set-test-msg", title: msg, text: msg.length > 180 ? `${msg.slice(0, 180)} …` : msg })));
+  }
+  else if (m?.state === "ok") {
+    hint = h("p", { class: "hint", id: "set-model-hint" }, ico("info"),
+      h("span", {}, list.length ? `${list.length} ${list.length === 1 ? "Modell" : "Modelle"} gefunden.` : "Keine Modelle gefunden.",
+        useList ? "" : " ",
+        !useList && list.length ? h("button", { class: "link-btn", type: "button", onclick: () => { SET.modelText = false; renderSettings(); $("#set-model")?.focus(); } }, "Aus der Liste wählen") : null));
+  } else hint = h("p", { class: "hint", id: "set-model-hint" }, ico("info"), p.model ? `Vorschlag: ${p.model}. «Modelle laden» zeigt, was es gibt.` : "«Modelle laden» zeigt, was es gibt, oder Namen eintippen.");
+  return h("div", { class: "field" },
+    h("label", { for: "set-model", text: "Modell" }),
+    h("div", { class: "set-row" }, h("div", { class: "grow" }, control), loadBtn),
+    hint);
+}
+
+/** Text fields changed: no full rebuild (keeps the caret), only the save state and an old test result. */
+function setLlmChanged() {
+  const dirty = llmDirty();
+  const save = $("#set-llm-save");
+  if (save) save.disabled = !!SET.busy.llm || !dirty;
+  const badge = $("#set-llm-dirty");
+  if (badge) badge.hidden = !dirty;
+  if (SET.test && SET.test.key !== llmKey(SET.llm)) { SET.test = null; rc($("#set-test-out")); }
+}
+
+function setLlmDetail() {
+  const p = setProv(SET.llm.provider) || STD_PROVIDER;
+  const parts = [];
+  if (!p.name) {
+    parts.push(h("p", { class: "hint" }, ico("info"), "Nutzt Ollama auf diesem Computer mit dem Modell aus config/profiles.toml. Gratis, nichts verlässt den Computer."));
+  } else {
+    if (needsKey(p)) parts.push(keyField(p, "set-llm", { optional: p.name === "custom" }));
+    if (needsServer(p)) {
+      const srv = h("input", {
+        class: "input", id: "set-base", value: SET.llm.base_url || "", autocomplete: "off", spellcheck: false, inputmode: "url",
+        placeholder: p.base_url || "http://127.0.0.1:8080/v1", "aria-describedby": "set-base-hint",
+      });
+      srv.addEventListener("input", () => { SET.llm.base_url = srv.value.trim(); setLlmChanged(); });
+      srv.addEventListener("change", () => { renderSettings(); });   // the model list belongs to the address
+      parts.push(h("div", { class: "field" },
+        h("label", { for: "set-base", text: "Server-Adresse" }), srv,
+        h("p", { class: "hint", id: "set-base-hint" }, ico("info"), p.local ? "Wo der Server läuft. Meist passt der Vorschlag." : "Adresse mit http:// oder https://, meistens mit /v1 am Ende.")));
+    }
+    parts.push(modelField(p));
+  }
+  // test + save
+  const testing = !!SET.testing;
+  const testBtn = h("button", { class: "btn", type: "button", id: "set-test", disabled: testing, onclick: testLlm },
+    testing ? h("span", { class: "spinner sm" }) : ico("play"), testing ? "Teste …" : "Verbindung testen");
+  const dirty = llmDirty();
+  const saveBtn = h("button", { class: "btn primary", type: "button", id: "set-llm-save", disabled: !!SET.busy.llm || !dirty, onclick: saveLlm },
+    SET.busy.llm ? h("span", { class: "spinner sm" }) : ico("check"), "Speichern");
+  const costNote = p.local || !p.name
+    ? "Ein kurzer Test. Ein lokales Modell lädt zuerst, das kann eine Minute dauern."
+    : "Ein kurzer Test-Aufruf. Bei bezahlten Anbietern kostet er einen Bruchteil eines Rappens.";
+  const out = h("div", { id: "set-test-out", "aria-live": "polite" });
+  if (testing) {
+    out.append(h("div", { class: "set-test run" }, h("span", { class: "spinner sm" }),
+      h("span", {}, "Warte auf Antwort … ", h("span", { class: "tabular", "data-since": SET.testing, text: fmtClock(Date.now() / 1000 - SET.testing) }))));
+  } else if (SET.test && SET.test.key === llmKey(SET.llm)) {
+    const t = SET.test;
+    out.append(h("div", { class: `set-test ${t.ok ? "ok" : "bad"}`, role: t.ok ? "status" : "alert" },
+      ico(t.ok ? "check" : "alert"),
+      h("span", {}, t.ok ? h("strong", { text: "Verbindung OK" }) : h("strong", { text: "Test fehlgeschlagen" }),
+        t.ok && t.seconds !== undefined ? ` · ${fmtSec(t.seconds)}` : "",
+        t.llm ? h("span", { class: "muted", text: ` · ${t.llm}` }) : null,
+        !t.ok || (t.message && t.message !== "OK") ? h("span", { class: "set-test-msg", text: t.message || "" }) : null)));
+  }
+  return h("div", { class: "set-detail" },
+    h("h3", { class: "set-detail-h" }, p.name ? provName(p) : "Standard"),
+    parts,
+    h("div", { class: "set-actions" },
+      testBtn,
+      h("span", { class: "grow" }),
+      h("span", { class: "badge warn dot", id: "set-llm-dirty", hidden: !dirty, text: "Nicht gespeichert" }),
+      saveBtn),
+    h("p", { class: "hint" }, ico("info"), costNote),
+    out);
+}
+
+function llmBody() {
+  const e = effLlm(SET.llm);
+  if (!e.provider) return {};
+  const out = { provider: e.provider, model: SET.llm.model || "" };
+  if (needsServer(setProv(e.provider))) out.base_url = SET.llm.base_url || "";
+  return out;
+}
+
+function llmProblem() {
+  const p = setProv(SET.llm.provider);
+  if (!p || !p.name) return null;
+  if (needsServer(p) && !effLlm(SET.llm).base_url) return ["Bitte die Server-Adresse eintragen.", "#set-base"];
+  if (needsServer(p) && !/^https?:\/\/\S+$/.test(effLlm(SET.llm).base_url)) return ["Die Server-Adresse muss mit http:// oder https:// beginnen.", "#set-base"];
+  if (!effLlm(SET.llm).model) return ["Bitte ein Modell wählen oder eintippen.", "#set-model"];
+  return null;
+}
+
+async function testLlm() {
+  const bad = llmProblem();
+  if (bad) { toast(bad[0], { type: "err" }); $(bad[1])?.focus(); return; }
+  const key = llmKey(SET.llm);
+  // "Standard" is Ollama; {} would test the saved choice instead.
+  const llm = SET.llm.provider ? llmBody() : { provider: "ollama" };
+  SET.testing = Date.now() / 1000; SET.test = null;
+  renderSettings();
+  try {
+    const r = await api("POST", "/api/settings/test", { llm });
+    SET.test = { ...r, key };
+  } catch (e) {
+    SET.test = { ok: false, key, message: e.status === 409 ? "Gerade läuft eine Aufgabe. Teste nochmals, sobald sie fertig ist." : e.message };
+  }
+  SET.testing = null;
+  if (S.page !== "settings") { toast(SET.test.ok ? "KI-Test: Verbindung OK" : `KI-Test: ${SET.test.message}`, { type: SET.test.ok ? "ok" : "err" }); return; }
+  renderSettings();
+}
+
+async function saveLlm() {
+  const bad = llmProblem();
+  if (bad) { toast(bad[0], { type: "err" }); $(bad[1])?.focus(); return; }
+  SET.busy.llm = true; renderSettings();
+  try {
+    const r = await api("POST", "/api/settings", { llm: llmBody() });
+    setFromData(r, { keepDrafts: true });
+    const s = llmSummary(r);
+    toast(`Gespeichert. Neue Videos nutzen jetzt ${s.name}.`);
+  } catch (e) { toastErr(e); }
+  SET.busy.llm = false;
+  renderSettings();
+  $("#set-llm-save")?.disabled ? $("#set-test")?.focus() : $("#set-llm-save")?.focus();
+}
+
+// ---- transcription
+
+function setWhisperCard() {
+  const d = SET.data;
+  const cur = d.whisper.find((w) => w.name === SET.tr) || d.whisper[0];
+  const dirty = trDirty();
+  const save = h("button", { class: "btn primary", type: "button", id: "set-tr-save", disabled: !!SET.busy.tr || !dirty, onclick: saveTr },
+    SET.busy.tr ? h("span", { class: "spinner sm" }) : ico("check"), "Speichern");
+  return h("section", { class: "card set-card", "aria-labelledby": "set-tr-h" },
+    setCardHead("mic", "Transkription (Whisper)", "Macht aus dem Ton Text mit genauen Wortzeiten.", "set-tr-h"),
+    h("fieldset", { class: "set-picks" },
+      h("legend", { class: "sr-only", text: "Art der Transkription" }),
+      h("div", { class: "pick-grid three" }, d.whisper.map((w) => pickCard({
+        group: "tr", value: w.name, checked: SET.tr === w.name, title: (WHISPER_DE[w.name] || [w.label])[0],
+        desc: (WHISPER_DE[w.name] || [, ""])[1], current: d.transcribe.provider === w.name,
+        badges: w.name === "local" ? [h("span", { class: "badge ok", text: "lokal · gratis" })] : [
+          h("span", { class: "badge accent", text: "Cloud · Schlüssel nötig" }),
+          w.key_set ? h("span", { class: "badge ok" }, ico("check"), "Schlüssel") : h("span", { class: "badge warn", text: "Schlüssel fehlt" })],
+        onpick: (v) => { SET.tr = v; renderSettings(); },
+      })))),
+    h("p", { class: "hint", style: { alignItems: "flex-start" } }, ico("info"),
+      "Cloud ist schneller auf schwachen Computern, dafür wird der Ton hochgeladen. Klappt die Cloud nicht, macht es die lokale Transkription."),
+    cur.key_env ? h("div", { class: "set-detail" }, keyField(cur, "set-tr"),
+      !cur.key_set && h("p", { class: "hint warn" }, ico("alert"), "Ohne Schlüssel nimmt ClipForge die lokale Transkription.")) : null,
+    h("div", { class: "set-actions" }, h("span", { class: "grow" }),
+      h("span", { class: "badge warn dot", hidden: !dirty, text: "Nicht gespeichert" }), save));
+}
+
+async function saveTr() {
+  SET.busy.tr = true; renderSettings();
+  try {
+    const r = await api("POST", "/api/settings", { transcribe: { provider: SET.tr } });
+    setFromData(r, { keepDrafts: true });
+    toast(SET.tr === "local" ? "Gespeichert. Die Transkription läuft lokal." : "Gespeichert. Neue Videos nutzen die Cloud-Transkription.");
+  } catch (e) { toastErr(e); }
+  SET.busy.tr = false;
+  renderSettings();
+  $("#set-tr-save")?.focus();
+}
+
+// ---- general
+
+function setGeneralCard() {
+  const d = SET.data;
+  const prof = h("select", { class: "select", id: "set-profile", "aria-describedby": "set-profile-hint" },
+    PROFILE_DE.map(([v, t]) => h("option", { value: v, text: t, selected: SET.profile === v })));
+  prof.addEventListener("change", () => { SET.profile = prof.value; setGenChanged(); });
+  const dir = h("input", {
+    class: "input", id: "set-datadir", value: SET.dataDir, autocomplete: "off", spellcheck: false,
+    placeholder: "Leer = Standard (Ordner data im Projekt)", "aria-describedby": "set-datadir-hint",
+    "aria-invalid": SET.genErr ? "true" : null,
+  });
+  dir.addEventListener("input", () => { SET.dataDir = dir.value; SET.genErr = null; setGenChanged(); });
+  dir.addEventListener("keydown", (e) => { if (e.key === "Enter" && genDirty()) { e.preventDefault(); saveGen(); } });
+  const dirty = genDirty();
+  return h("section", { class: "card set-card", "aria-labelledby": "set-gen-h" },
+    setCardHead("sliders", "Allgemein", "Grundwerte für neue Videos.", "set-gen-h"),
+    h("div", { class: "set-fields" },
+      h("div", { class: "field" },
+        h("label", { for: "set-profile", text: "Standard-Profil" }), prof,
+        h("p", { class: "hint", id: "set-profile-hint" }, ico("info"), "Schnell = kürzere Wartezeit, Beste Qualität = genauer, dauert länger.")),
+      h("div", { class: "field" },
+        h("label", { for: "set-datadir", text: "Datenordner" }), dir,
+        h("p", { class: "hint", id: "set-datadir-hint" }, ico("info"),
+          h("span", { class: "set-path" }, "Jetzt in Gebrauch: ", h("code", { text: d.data_dir_running }))),
+        SET.genErr && h("p", { class: "hint warn", role: "alert" }, ico("alert"), SET.genErr))),
+    d.restart_needed && h("div", { class: "set-note warn", role: "status" }, ico("alert"),
+      h("span", {}, "Neuer Datenordner gilt nach einem Neustart von «clipforge ui».")),
+    h("div", { class: "set-actions" }, h("span", { class: "grow" }),
+      h("span", { class: "badge warn dot", id: "set-gen-dirty", hidden: !dirty, text: "Nicht gespeichert" }),
+      h("button", { class: "btn primary", type: "button", id: "set-gen-save", disabled: !!SET.busy.gen || !dirty, onclick: saveGen },
+        SET.busy.gen ? h("span", { class: "spinner sm" }) : ico("check"), "Speichern")));
+}
+
+function setGenChanged() {
+  const dirty = genDirty();
+  const b = $("#set-gen-save"); if (b) b.disabled = !!SET.busy.gen || !dirty;
+  const badge = $("#set-gen-dirty"); if (badge) badge.hidden = !dirty;
+}
+
+async function saveGen() {
+  SET.busy.gen = true; SET.genErr = null; renderSettings();
+  try {
+    const r = await api("POST", "/api/settings", { profile: SET.profile, data_dir: SET.dataDir.trim() });
+    setFromData(r, { keepDrafts: true });
+    SET.dataDir = r.data_dir || "";
+    toast(r.restart_needed ? "Gespeichert. Der neue Datenordner gilt nach einem Neustart." : "Gespeichert.");
+  } catch (e) {
+    if (e.status === 422) SET.genErr = e.message; else toastErr(e);
+  }
+  SET.busy.gen = false;
+  renderSettings();
+  (SET.genErr ? $("#set-datadir") : $("#set-gen-save"))?.focus();
+}
+
+// ---- computer
+
+function setHardwareCard() {
+  const d = SET.data, hw = d.hardware || {};
+  const encs = (hw.encoders || []).map((e) => ENCODER_DE[e] || e);
+  // FFmpeg lists what it was built with; keep only what this computer can likely use.
+  const fast = (hw.encoders || []).filter((e) => e !== "libx264" && !/_amf$/.test(e) && (hw.nvidia || !/_nvenc$/.test(e)));
+  const ov = (hw.openvino || []).map((x) => ({ CPU: "CPU", GPU: "Grafik (GPU)", NPU: "NPU" }[x.split(".")[0]] || x));
+  const fact = (label, value, state, title) => h("div", { class: `fact ${state || ""}`, title: title || null },
+    h("span", { class: "fact-label", text: label }),
+    h("span", { class: "fact-value" }, state === "ok" ? ico("check") : state === "bad" ? ico("alert") : null, h("span", { text: value })));
+  const tips = d.advice || [];
+  return h("section", { class: "card set-card", "aria-labelledby": "set-hw-h" },
+    setCardHead("cpu", "Computer", "Was ClipForge auf diesem Computer gefunden hat.", "set-hw-h"),
+    h("div", { class: "facts" },
+      fact("Prozessor", `${hw.cpu_cores ?? "?"} Kerne`),
+      fact("Arbeitsspeicher", `${(hw.ram_gb ?? 0).toLocaleString("de-CH", { maximumFractionDigits: 1 })} GB`, hw.ram_gb < 24 ? "warn" : null),
+      fact("FFmpeg", hw.ffmpeg ? "bereit" : "fehlt", hw.ffmpeg ? "ok" : "bad"),
+      fact("Video-Beschleunigung", fast.length ? fast.map((e) => ENCODER_DE[e] || e).join(", ") : (encs.length ? "nur CPU" : "keine"), fast.length ? "ok" : null, encs.join(", ")),
+      fact("Whisper-Beschleuniger", ov.length ? ov.join(" · ") : "keine", ov.some((x) => x !== "CPU") ? "ok" : null),
+      fact("NVIDIA", hw.nvidia ? "gefunden" : "keine"),
+      hw.fonts_extra !== undefined && fact("Schriften", hw.fonts_extra ? `${hw.fonts_extra} Schriftsysteme` : "nur Grundschrift", hw.fonts_extra ? "ok" : null)),
+    tips.length
+      ? h("ul", { class: "set-tips" }, tips.map((t) => h("li", {}, ico("alert"), h("span", { text: t }))))
+      : h("p", { class: "hint" }, ico("check"), "Alles bereit. Keine Tipps für diesen Computer."));
+}
+
+function setInfoCard() {
+  const d = SET.data;
+  return h("section", { class: "set-info small", "aria-label": "Hinweise" },
+    h("p", {}, ico("info"), h("span", { text: "Bereits fertige Videos behalten die KI, mit der sie gemacht wurden. Neue Einstellungen gelten für neue Aufgaben." })),
+    h("p", {}, ico("info"), h("span", {}, "Einstellungen liegen in ", h("code", { text: d.local_file }),
+      d.local_exists ? "" : " (noch nicht angelegt)", ". Schlüssel liegen in der Datei ", h("code", { text: ".env" }), " und werden nie wieder angezeigt.")));
 }
 
 // ================================================================ REVIEW PAGE

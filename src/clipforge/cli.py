@@ -5,6 +5,7 @@ from __future__ import annotations
 from . import safe_console
 
 import argparse
+import os
 import shutil
 import sys
 import time
@@ -68,6 +69,25 @@ def _cmd_fonts(args) -> int:
     return 0
 
 
+def _cmd_models(args) -> int:
+    """Download the model files that are not in git (M14b). Existing files are skipped."""
+    from . import model_files as mf
+
+    if args.check:
+        for m in mf.status():
+            print(f"  {'ok    ' if m['present'] else 'fehlt '} {m['label']} (ca. {m['mb']} MB)")
+        return 1 if mf.missing_needed() else 0
+    whisper = args.whisper
+    if whisper == "auto":
+        whisper = "turbo" if mf.has_intel_gpu() else "none"
+        if whisper == "none":
+            print("Keine Intel-Grafik: Whisper läuft mit faster-whisper auf der CPU (lädt sein Modell beim ersten Lauf).")
+    names = {"none": [], "small": ["small"], "turbo": ["turbo"], "all": ["small", "turbo"]}[whisper]
+    loaded = mf.fetch(names)
+    print(f"Fertig: {len(loaded)} geladen." if loaded else "Fertig: alles war schon da.")
+    return 0
+
+
 STATE = {"queued": "wartet", "running": "läuft", "done": "fertig", "failed": "Fehler", "cancelled": "abgebrochen"}
 
 
@@ -124,6 +144,138 @@ def _cmd_queue(args) -> int:
     for t in q["tasks"][:args.limit]:
         step = f"  [{t['step']}]" if t["state"] == "running" and t.get("step") else ""
         print(f"  {t['task_id']:>5}  {STATE.get(t['state'], t['state']):<11} {t['kind']:<7} {t.get('job_title') or t.get('label') or ''}{step}")
+    return 0
+
+
+def _ask(question: str, default: str = "") -> str:
+    hint = f" [{default}]" if default else ""
+    got = input(f"{question}{hint}: ").strip()
+    return got or default
+
+
+def _pick(title: str, items: list[tuple[str, str]], default: str) -> str:
+    """Numbered choice; returns the name. items: (name, label)."""
+    print(f"\n{title}")
+    for i, (name, label) in enumerate(items, 1):
+        mark = "  <- jetzt" if name == default else ""
+        print(f"  {i:>2}. {label}{mark}")
+    while True:
+        got = _ask("Nummer (Enter = behalten)", "")
+        if not got:
+            return default
+        if got.isdigit() and 1 <= int(got) <= len(items):
+            return items[int(got) - 1][0]
+        print("  Bitte eine Nummer aus der Liste.")
+
+
+def _ask_key(env: str, url: str | None) -> None:
+    import getpass
+
+    from . import setup_wizard as sw
+    if sw.has_key(env):
+        if _ask(f"  Schlüssel {env} ist gesetzt. Ersetzen? (j/N)", "n").lower() not in ("j", "ja", "y", "yes"):
+            return
+    if url:
+        print(f"  Schlüssel holen: {url}")
+    key = getpass.getpass(f"  {env} einfügen (Eingabe bleibt unsichtbar, Enter = überspringen): ").strip()
+    if key:
+        sw.save_key(env, key)
+        print(f"  gespeichert in .env ({env})")
+
+
+def _print_status(sw) -> None:
+    hw = sw.hardware()
+    st = sw.status()
+    print("Computer:")
+    print(f"  {hw['cpu_cores']} Kerne, {hw['ram_gb']} GB RAM, FFmpeg: {'ja' if hw['ffmpeg'] else 'FEHLT'}")
+    print(f"  Video-Encoder: {', '.join(hw['encoders']) or '-'}   OpenVINO: {', '.join(hw['openvino']) or '-'}"
+          f"   NVIDIA: {'ja' if hw['nvidia'] else 'nein'}")
+    for tip in sw.advice(hw):
+        print(f"  Tipp: {tip}")
+    from . import model_files
+    miss = model_files.missing_needed()
+    if miss:
+        print("  Modelle fehlen: " + ", ".join(m["label"] for m in miss) + "  →  uv run clipforge models")
+    llm = st["llm"]
+    print("Einstellungen" + (f" ({st['local_file']})" if st["local_exists"] else " (Standard, keine eigene Datei)") + ":")
+    print(f"  KI: {llm['provider'] or 'ollama (Standard)'} {llm['model']}".rstrip())
+    print(f"  Transkription: {st['transcribe']['provider']}")
+    if st["profile"]:
+        print(f"  Profil: {st['profile']}")
+    if st["data_dir"]:
+        print(f"  Datenordner: {st['data_dir']}")
+    keys = [(p["key_env"], p["key_set"]) for p in st["providers"] + st["whisper"] if p.get("key_env")]
+    seen = {}
+    for k, v in keys:
+        seen[k] = v
+    print("  Schlüssel in .env: " + ", ".join(f"{k} {'✓' if v else '-'}" for k, v in sorted(seen.items())))
+
+
+def _cmd_setup(args) -> int:
+    """Set up ClipForge for this computer (M14b): LLM, transcription, keys, data folder."""
+    from . import llm as llm_mod
+    from . import setup_wizard as sw
+    from .config import load_settings
+
+    load_settings()                    # reads .env, so existing keys count
+    _print_status(sw)
+    if args.check:
+        if args.test:
+            r = sw.test_llm()
+            print(f"Test {r['llm']}: {'OK' if r['ok'] else 'FEHLER: ' + r['message']} ({r['seconds']} s)")
+        return 0
+    st = sw.status()
+    print("\nEinrichtung. Enter übernimmt jeweils den Vorschlag in [Klammern]. Ctrl+C bricht ab, nichts wird halb gespeichert.")
+    provs = st["providers"]
+    cur = st["llm"]["provider"] or "ollama"
+    name = _pick("1) Welche KI wählt die Clips aus?", [(p["name"], p["label"]) for p in provs], cur)
+    prov = next(p for p in provs if p["name"] == name)
+    base_url = st["llm"]["base_url"] if name == cur else ""
+    if prov["kind"] == "openai" and (name == "custom" or prov["local"]):
+        base_url = _ask("  Server-Adresse", base_url or prov["base_url"])
+        if base_url == prov["base_url"]:
+            base_url = ""
+    choice = {"provider": name, **({"base_url": base_url} if base_url else {})}
+    if prov.get("key_env") and not llm_mod.resolve(choice)["local"]:      # a server on this computer: no key
+        _ask_key(prov["key_env"], prov.get("key_url"))
+    model = st["llm"]["model"] if name == cur else ""
+    try:
+        models = llm_mod.list_models(choice, os.environ.get("OLLAMA_URL"))
+    except llm_mod.LlmUnavailable as e:
+        models = []
+        print(f"  (Modell-Liste nicht verfügbar: {e})")
+    if models:
+        show = models[:40]
+        print("  Modelle: " + ", ".join(show) + (f" … (+{len(models) - 40})" if len(models) > 40 else ""))
+    model = _ask("  Modell", model or prov["model"] or (models[0] if models else ""))
+    choice["model"] = model
+    if _ask("  Verbindung jetzt testen? Bei Bezahl-Anbietern kostet das einen Bruchteil eines Rappens (J/n)",
+            "j").lower() in ("j", "ja", "y", "yes"):
+        r = sw.test_llm({"llm": choice})
+        print(f"  Test: {'OK' if r['ok'] else 'FEHLER: ' + r['message']} ({r['seconds']} s)")
+    wh = st["whisper"]
+    tname = _pick("2) Wer schreibt das Transkript (Whisper)?", [(w["name"], w["label"]) for w in wh],
+                  st["transcribe"]["provider"])
+    w = next(x for x in wh if x["name"] == tname)
+    if w.get("key_env"):
+        _ask_key(w["key_env"], w.get("key_url"))
+    prof = _pick("3) Standard-Profil", [("", "wie in profiles.toml (balanced)"), ("fast", "fast: schnell"),
+                                        ("balanced", "balanced: ausgewogen"), ("quality", "quality: beste Qualität, langsam")],
+                 st["profile"])
+    data_dir = _ask("4) Datenordner für Videos und Clips (Enter = Standard: data/ im Projekt)", st["data_dir"])
+    change = sw.check_choice({"llm": choice, "transcribe": {"provider": tname}, "profile": prof, "data_dir": data_dir})
+    sw.save(change)
+    print(f"\nGespeichert: {sw.local_path()}")
+    print("Fertig. Starten mit:  uv run clipforge ui   (Prüfliste im Browser)  oder  uv run clipforge run <Link>")
+    return 0
+
+
+def _cmd_mcp(args) -> int:
+    """MCP server for AI assistants (M14b); stdout belongs to the MCP protocol: print nothing here."""
+    from . import mcp_server
+
+    mcp_server.main(port=args.port, http=args.http, http_port=args.http_port, start_ui=not args.no_start,
+                    data_dir=args.data_dir)
     return 0
 
 
@@ -186,6 +338,12 @@ def main(argv: list[str] | None = None) -> int:
     f = sub.add_parser("fonts", help="download caption fonts for other scripts (Chinese, Arabic, Thai, ...)")
     f.set_defaults(func=_cmd_fonts)
 
+    mo = sub.add_parser("models", help="download the model files (faces, laughter, Whisper for Intel GPU) (M14b)")
+    mo.add_argument("--whisper", choices=["auto", "none", "small", "turbo", "all"], default="auto",
+                    help="OpenVINO Whisper for Intel graphics (auto: turbo if an Intel GPU is found)")
+    mo.add_argument("--check", action="store_true", help="only show what is there and what is missing")
+    mo.set_defaults(func=_cmd_models)
+
     q = sub.add_parser("queue", help="queue of the review page: add videos, list, pause, cancel (M14)")
     q.add_argument("action", choices=["add", "list", "pause", "resume", "cancel"])
     q.add_argument("sources", nargs="*", help="add: files or links; cancel: task ids like t3")
@@ -193,6 +351,18 @@ def main(argv: list[str] | None = None) -> int:
     q.add_argument("--limit", type=int, default=20, help="list: show at most this many tasks")
     _add_run_options(q)
     q.set_defaults(func=_cmd_queue)
+
+    st = sub.add_parser("setup", help="set up this computer: AI provider, transcription, keys (M14b)")
+    st.add_argument("--check", action="store_true", help="only show the computer and the current settings")
+    st.add_argument("--test", action="store_true", help="with --check: one tiny test call to the chosen AI")
+    st.set_defaults(func=_cmd_setup)
+
+    m = sub.add_parser("mcp", help="MCP server: let Claude Desktop, Cursor & co. drive ClipForge (M14b)")
+    m.add_argument("--port", type=int, default=8765, help="port of the review server (started if needed)")
+    m.add_argument("--http", action="store_true", help="streamable HTTP instead of stdio")
+    m.add_argument("--http-port", type=int, default=8770)
+    m.add_argument("--no-start", action="store_true", help="do not start the review server automatically")
+    m.set_defaults(func=_cmd_mcp)
 
     u = sub.add_parser("ui", help="open the review page in the browser (accept, trim, correct, render again)")
     u.add_argument("--port", type=int, default=8765)

@@ -82,6 +82,8 @@ def run(job, clip, settings) -> dict:
     probe = job.load_model("probe.json", ProbeInfo)
     fc = settings.pipeline["faces"]
     fps = settings.profile["faces"]["sample_fps"]
+    if not (ROOT / fc["model"]).is_file():
+        raise FileNotFoundError(f"face model missing ({fc['model']}). Get it with: uv run clipforge models")
     samples = detect(video, clip.start, clip.end, probe.width, probe.height, fps,
                      fc["analysis_height"], ROOT / fc["model"], fc["score_threshold"], offset)
     dominant = link_tracks(samples, fc["iou_match"], fc["max_gap_s"])

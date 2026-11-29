@@ -4,8 +4,9 @@ __pycache__/
 .venv/
 .pytest_cache/
 
-# Secrets
+# Secrets and one person's settings (clipforge setup)
 .env
+config/local.toml
 
 # Data, models, media (never commit)
 data/

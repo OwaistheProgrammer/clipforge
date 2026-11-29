@@ -13,7 +13,7 @@ from pydantic import ValidationError
 
 from ..models import Candidates, LlmTitles, MomentTitle, MomentTitles, Plan, SourceInfo, Transcript
 from ..text import join_words
-from .select import LlmFn, LlmUnavailable, _mmss, ollama_fn, ollama_preflight, prompt_text
+from .select import LlmFn, LlmUnavailable, _mmss, make_llm, prompt_text
 
 VERSION = "1"
 MAX_CHARS_PER_MOMENT = 1500
@@ -47,7 +47,7 @@ def parse_titles(raw: str, n: int) -> dict[int, tuple[str, str]]:
 
 
 def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
-    p, llm = settings.pipeline, settings.profile["llm"]
+    p = settings.pipeline
     cands = job.load_model("moments.json", Candidates)
     moments = added_moments(cands)
     items: list[MomentTitle] = []
@@ -55,8 +55,7 @@ def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
     if moments:
         if llm_fn is None:
             try:
-                ollama_preflight(settings.ollama_url, llm["model"])
-                llm_fn = ollama_fn(settings.ollama_url, llm, p["select"]["timeout_s"], schema=LlmTitles)
+                llm_fn = make_llm(settings, LlmTitles, p["select"]["timeout_s"])
             except LlmUnavailable as e:
                 warnings.append(f"no titles for added moments: {e}")
         if llm_fn is not None:

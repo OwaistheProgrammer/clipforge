@@ -163,7 +163,7 @@ def run(job, pipeline: dict) -> dict:
         r = ranker.series(series, segs, probe.duration_s, model, cfg["ranker_ignore_first_s"])
         if r:
             series["ranker"] = r
-    elif model:
+    elif model and cfg.get("weights", {}).get("ranker", 0) > 0:      # only worth a warning when it counts
         warnings.append(f"ranker model missing ({model}), train it with eval/ranker.py train --save")
     job.save_model("signals.json", Signals(series=series))
     return {"outputs": ["signals.json"], "device": "CPU", "warnings": warnings}

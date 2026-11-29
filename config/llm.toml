@@ -1,0 +1,115 @@
+# Language model providers (M14b). Pick one with `uv run clipforge setup` (writes config/local.toml)
+# or by hand in config/local.toml:
+#
+#   [llm]
+#   provider = "anthropic"
+#   model = "claude-opus-5-5"
+#
+# Keys only in .env (see .env.example). Without config/local.toml the profiles in profiles.toml are used
+# (local Ollama). kind: how the provider is called (ollama | openai | anthropic | gemini).
+# model = "" means: no default, choose one in the setup (the list comes from the provider).
+
+[providers.ollama]
+kind = "ollama"
+label = "Ollama (local, free)"
+base_url = "http://127.0.0.1:11434"      # OLLAMA_URL in .env wins
+model = "qwen3.6:35b-a3b"
+local = true
+
+[providers.lmstudio]
+kind = "openai"
+label = "LM Studio (local, free, OpenAI-compatible)"
+base_url = "http://127.0.0.1:1234/v1"
+model = ""
+local = true
+
+[providers.llamacpp]
+kind = "openai"
+label = "llama.cpp server (local, free)"
+base_url = "http://127.0.0.1:8080/v1"
+model = ""
+local = true
+
+[providers.vllm]
+kind = "openai"
+label = "vLLM (local or own server)"
+base_url = "http://127.0.0.1:8000/v1"
+model = ""
+local = true
+
+[providers.openai]
+kind = "openai"
+label = "OpenAI (ChatGPT models, paid)"
+base_url = "https://api.openai.com/v1"
+key_env = "OPENAI_API_KEY"
+model = ""
+key_url = "https://platform.openai.com/api-keys"
+
+[providers.openrouter]
+kind = "openai"
+label = "OpenRouter (many models with one key)"
+base_url = "https://openrouter.ai/api/v1"
+key_env = "OPENROUTER_API_KEY"
+model = ""
+key_url = "https://openrouter.ai/keys"
+
+[providers.groq]
+kind = "openai"
+label = "Groq (fast open-source models, free tier)"
+base_url = "https://api.groq.com/openai/v1"
+key_env = "GROQ_API_KEY"
+model = ""
+key_url = "https://console.groq.com/keys"
+
+[providers.anthropic]
+kind = "anthropic"
+label = "Claude (Anthropic, paid)"
+key_env = "ANTHROPIC_API_KEY"
+model = "claude-opus-5-5"
+effort = "medium"           # low | medium | high (more = slower and more expensive)
+max_tokens = 16000
+key_url = "https://platform.claude.com"   # Claude Console: API keys
+
+[providers.gemini]
+kind = "gemini"
+label = "Gemini (Google, free tier)"
+base_url = "https://generativelanguage.googleapis.com/v1beta"
+key_env = "GEMINI_API_KEY"
+model = ""
+key_url = "https://aistudio.google.com/apikey"
+
+[providers.custom]
+kind = "openai"
+label = "Other OpenAI-compatible server"
+base_url = ""               # CLIPFORGE_LLM_BASE_URL in .env, or base_url in config/local.toml
+key_env = "CLIPFORGE_LLM_API_KEY"
+model = ""
+
+[call]
+retries = 3                 # network errors, 429 and 5xx: tries before giving up
+backoff_s = 4.0             # waits 4, 8, 16 s
+
+# Cloud transcription (optional; local Whisper stays the default). Choose with clipforge setup or in
+# config/local.toml:  [transcribe]  provider = "groq"   (local | groq | openai)
+# Pieces are cut at quiet places below the upload limit; if the cloud fails, the local Whisper takes over.
+[whisper.groq]
+label = "Groq Whisper (fast, free tier)"
+base_url = "https://api.groq.com/openai/v1"
+key_env = "GROQ_API_KEY"
+model = "whisper-large-v3-turbo"
+max_mb = 25                 # upload limit per piece
+chunk_minutes = 10
+retries = 3
+backoff_s = 4.0
+key_url = "https://console.groq.com/keys"
+
+[whisper.openai]
+label = "OpenAI Whisper (paid)"
+base_url = "https://api.openai.com/v1"
+key_env = "OPENAI_API_KEY"
+model = "whisper-1"         # gives word times; newer transcribe models may not
+max_mb = 25
+chunk_minutes = 10
+retries = 3
+backoff_s = 4.0
+key_url = "https://platform.openai.com/api-keys"

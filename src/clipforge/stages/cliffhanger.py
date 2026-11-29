@@ -16,7 +16,7 @@ from pydantic import ValidationError
 
 from ..models import Cliffhanger, Cliffhangers, LlmCliffs, Plan, PlannedClip, SourceInfo, Transcript
 from ..text import join_words
-from .select import LlmFn, LlmUnavailable, ollama_fn, ollama_preflight, prompt_text
+from .select import LlmFn, LlmUnavailable, make_llm, prompt_text
 
 VERSION = "1"
 FILE = "cliffhangers.json"
@@ -83,7 +83,7 @@ def parse(raw: str, n: int, max_chars: int) -> dict[int, str]:
 
 
 def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
-    p, llm = settings.pipeline, settings.profile["llm"]
+    p = settings.pipeline
     c = cfg(p)
     pairs = parts_needing(job.load_model("plan.json", Plan))
     # lines of an earlier run stay when the LLM is down or leaves a part out (no new wording on every run)
@@ -94,8 +94,7 @@ def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
     if pairs and c["mode"] == "llm":
         if llm_fn is None:
             try:
-                ollama_preflight(settings.ollama_url, llm["model"])
-                llm_fn = ollama_fn(settings.ollama_url, llm, p["select"]["timeout_s"], schema=LlmCliffs)
+                llm_fn = make_llm(settings, LlmCliffs, p["select"]["timeout_s"])
             except LlmUnavailable as e:
                 warnings.append(f"no cliffhanger texts: {e}")
                 failed = True

@@ -47,7 +47,7 @@ def main() -> None:
     ap.add_argument("--out", type=Path, default=None)
     args = ap.parse_args()
 
-    s = load_settings()
+    s = load_settings(use_local=False)
     p, llm = s.pipeline, s.profile["llm"]
     tr = Transcript.model_validate_json((args.job / "transcript.json").read_text(encoding="utf-8"))
     prompt_name = args.prompt or p["select"]["prompt"]

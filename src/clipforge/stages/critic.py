@@ -12,7 +12,7 @@ import httpx
 from pydantic import ValidationError
 
 from ..models import Critique, LlmCritique, LlmCritiques, LlmCritiquesV2, PlannedClip, QcCheck, Segment, SourceInfo, Transcript
-from .select import LlmFn, LlmUnavailable, ollama_fn, ollama_preflight, prompt_text
+from .select import LlmFn, LlmUnavailable, make_llm, prompt_text
 
 VERSION = "2"
 MAX_CHARS_PER_SENTENCE = 300   # token cost: very long sentence units are cut
@@ -169,10 +169,7 @@ def run_round(job, settings, items: list[Item], llm_fn: LlmFn | None = None,
         return skipped, []
     if llm_fn is None:
         try:
-            llm = settings.profile["llm"]
-            ollama_preflight(settings.ollama_url, llm["model"])
-            llm_fn = ollama_fn(settings.ollama_url, llm, p["select"]["timeout_s"],
-                               schema=schema_for(prompt_text(prompt_name(p))))
+            llm_fn = make_llm(settings, schema_for(prompt_text(prompt_name(p))), p["select"]["timeout_s"])
         except LlmUnavailable as e:
             return skipped, [f"critic skipped: {e}"]
     try:

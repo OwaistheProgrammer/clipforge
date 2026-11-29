@@ -195,10 +195,10 @@ def cmd_prepare(args) -> None:
     from clipforge.config import load_settings
 
     if args.golden:
-        settings = load_settings(args.profile, ROOT / "data" / "eval")
+        settings = load_settings(args.profile, ROOT / "data" / "eval", use_local=False)
         metas = [(v["id"], GOLDEN / f"{v['id']}.json", v["kind"]) for v in golden_cfg()["video"]]
     else:
-        settings = load_settings(args.profile, TRAIN)
+        settings = load_settings(args.profile, TRAIN, use_local=False)
         metas = [(p.stem, p, None) for p in sorted((TRAIN / "meta").glob("*.json"))]
     emb = None
     t_all = time.perf_counter()

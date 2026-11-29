@@ -40,10 +40,12 @@ def mock_llm(prompt: str) -> str:
     if '"titles"' in prompt:   # titles stage (moments added by signals)
         n = prompt.count("\n[")
         return json.dumps({"titles": [{"id": i, "title": f"Added {i}", "reason": "Test"} for i in range(1, n + 2)]})
-    # pick two ranges by segment ids that exist in any transcript of 2.5 min
+    # pick two ranges by block ids that exist in any transcript of 2.5 min (select_v4 answer: peak + rubric)
+    rubric = {"hook": 6, "payoff": 7, "standalone": 6, "emotion": 5}
     return json.dumps({"candidates": [
-        {"start_seg": 0, "end_seg": 1, "title": "First moment", "reason": "Test", "score": 70},
-        {"start_seg": 12, "end_seg": 14, "title": "Second moment", "reason": "Test", "score": 85},
+        {"start_seg": 0, "peak_seg": 2, "end_seg": 4, "title": "First moment", "reason": "Test", **rubric, "score": 92},
+        {"start_seg": 7, "peak_seg": 8, "end_seg": 10, "title": "Second moment", "reason": "Test", **rubric,
+         "score": 95},
     ]})
 
 
@@ -69,7 +71,7 @@ def test_full_pipeline(short_video, tmp_path):
     # second run: everything up to export must come from the cache
     logs: list[str] = []
     pipeline.run(str(short_video), settings, llm_fn=mock_llm, log=logs.append)
-    assert not any("[run]" in ln and "export" not in ln for ln in logs), logs
+    assert not any("[run]" in ln and "export" not in ln for ln in logs), [ln for ln in logs if "[run]" in ln or "warn" in ln]
 
 
 def mock_llm_v5(prompt: str) -> str:
