@@ -43,3 +43,4 @@ Status: ⬜ offen · 🔄 in Arbeit · ✅ fertig
 Die Reihenfolge von Phase 3 bis 5 kann sich ändern, sobald klar ist, wie viele Clips du postest (viele → M15/M16 früher, wenige → M10/M13 früher).
 
 > Ideas from popular GitHub clip repos (2026-11-30, not approved yet): see [docs/IDEEN_GITHUB.md](docs/IDEEN_GITHUB.md).
+> User wishes 2026-11-30 (later): interactive timeline in the editor (I27), connect ClipForge with the AI video editor once it exists (I28). See docs/IDEEN_GITHUB.md, part 3.

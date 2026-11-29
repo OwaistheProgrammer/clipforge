@@ -139,3 +139,14 @@ Vorsicht: Viele Vergleiche stammen von Anbietern selbst. Preise und Prozentzahle
 3. **Aussehen:** I19 (Marke), I18 (Cover), I13, mehr Stile (N7)
 4. **M17 Lernen** mit I6 und I21
 5. Rest nach Bedarf: I22, I24, I23, I9, I12, ganz am Schluss Posten (I15)
+
+---
+
+# Teil 3: Wünsche des Nutzers (2026-11-30)
+
+| # | Idee | Heute | Was neu dazukommt | Aufwand |
+|---|---|---|---|---|
+| **I27** | **Interaktive Video-Zeitleiste im Editor:** genau sehen, wo im ganzen Video der Clip liegt, und ihn selbst verschieben, verlängern oder kürzen | Die Prüfliste hat oben eine Zeitleiste des ganzen Videos (Clips als Balken, Heatmap, weitere Momente). Start und Ende lassen sich ändern, aber nicht direkt in einer Zeitleiste ziehen | Im Editor eine Zeitleiste mit Zoom: links und rechts **Griffe zum Ziehen** (Start/Ende), Wellenform des Tons, kleine Vorschaubilder, die Wörter des Transkripts darunter (Klick auf ein Wort = Schnitt dort), Heatmap und Lachen als Kurve, KI-Vorschlag als Schatten zum Vergleichen, Abspielen ab jeder Stelle, Tastatur (Pfeile = ±0.1 s), Einrasten an Wort- und Satzgrenzen. Speichern geht über `review.json` (wie heute die Zeiten) | M–L |
+| **I28** | **ClipForge mit dem KI-Video-Editor verbinden** (Folgeprojekt, siehe ROADMAP «Danach»): wenn der Editor fertig ist, ein Programm statt zwei | Der KI-Editor ist noch nicht gebaut | Knopf «Im Editor öffnen» pro Clip (Clip mit Transkript, Untertiteln, Stil und Zuschnitt als Projekt übergeben). Umgekehrt im Editor «Clips finden» mit der ClipForge-Pipeline. Gleiche Bausteine teilen: Transkript mit Wortzeiten, ASS-Untertitel, Stile, Reframing, LLM-Anbindung, Warteschlange. Ein gemeinsames Projektformat (JSON), damit nichts doppelt berechnet wird. Am Schluss eine Oberfläche mit zwei Bereichen: «Clips» und «Bearbeiten» | L |
+
+**Reihenfolge:** I27 passt gut zu den kleinen Gewinnen, weil es die Prüfliste direkt besser macht. I28 kommt erst, wenn der KI-Editor existiert.
