@@ -27,7 +27,7 @@ Status: ⬜ offen · 🔄 in Arbeit · ✅ fertig
 - 🔄 **M12 Teile:** (2026-11-28 vorgezogen, mit `--series on`: das LLM nennt 1–2 längere Geschichten (75–180 s), sie werden an Satzgrenzen in Teile von 25–55 s geschnitten, bevorzugt nach einer Frage oder Pause, mit Etikett «Teil 1/3» in der Sprache des Videos. Offen: echter Cliffhanger-Text, Messung ob Teile gut ankommen.) Splitten an Pausen, «Teil 1/2», Cliffhanger.
 
 ## Phase 4 – Editor und Backend
-- ⬜ **M13 Web-Editor:** Zeitleiste, Drag and Drop, libass-Vorschau = Export, Rückgängig/Wiederholen, Vorlagen.
+- ✅ **M13 Web-Editor:** (2026-11-29 fertig.) In der Prüfliste «Bearbeiten» (Taste B) pro Clip: Stil-Kacheln, Schriftgrösse, Höhe (Untertitel im Bild ziehen), Rand, Wörter pro Zeile, Farben, Grossbuchstaben, Hook und Untertitel an/aus, Layout und fester Ausschnitt, Zeiten und Wörter. Vorschau = Export: sauberes Vorschau-Video (halbe Grösse, ca. 4 s) plus Untertitel live mit libass im Browser (JASSUB 1.8.8, lokal in `web/static/vendor/jassub/`, offline). Rückgängig/Wiederholen, Vorlagen in `data/templates/`, Grenzen in `[editor]` von `config/pipeline.toml`. Neu rendern macht nur den geänderten Clip; eine reine Look-Änderung ruft den Kritiker nicht neu auf. Offen: Ausschnitt gilt nur für das erste Format, keine Live-Vorschau ohne Vorschau-Video, Undo nur für den Look.
 - ⬜ **M14 FastAPI + Warteschlange.**
 
 ## Phase 5 – Wachstum

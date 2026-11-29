@@ -15,7 +15,10 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from .models import ClipReview, Plan, PlannedClip, Review, Transcript, Word
+import copy
+
+from .stages.reframe import LAYOUTS as reframe_layouts
+from .models import ClipEdit, ClipReview, Plan, PlannedClip, Review, Transcript, Word
 
 REVIEW = "review.json"
 CORRECTIONS = "corrections.jsonl"
@@ -62,6 +65,8 @@ def apply(clips: list[PlannedClip], rev: Review) -> list[PlannedClip]:
             upd.update(start=r.start, end=r.end, status="edited")
         if r.title and r.title.strip() and r.title.strip() != c.title:
             upd["title"] = r.title.strip()
+        if r.edit != ClipEdit():
+            upd["edit"] = r.edit
         if r.review == "rejected":
             upd["status"] = "rejected"
         elif r.review == "accepted" and "status" not in upd:
@@ -73,7 +78,8 @@ def apply(clips: list[PlannedClip], rev: Review) -> list[PlannedClip]:
             continue
         out.append(PlannedClip(clip_id=cid, candidate_id=r.candidate_id, start=r.start, end=r.end,
                                title=(r.title or "").strip() or "Clip", reason=r.reason, score=r.score, peak=r.peak,
-                               status="rejected" if r.review == "rejected" else "edited", origin="user"))
+                               status="rejected" if r.review == "rejected" else "edited", origin="user",
+                               edit=r.edit if r.edit != ClipEdit() else None))
     return out
 
 
@@ -85,6 +91,130 @@ def planned(job, plan: Plan | None = None) -> list[PlannedClip]:
 def locked(clip: PlannedClip) -> bool:
     """A person set these times: the quality rounds must not move them."""
     return clip.status == "edited" or clip.origin == "user"   # "edited" = own times (a new title is not)
+
+
+# --- editor settings (M13) -----------------------------------------------------
+
+# style values the editor may change (anything else in styles/<name>.json stays as the file says)
+# caption settings a person may set per clip; number limits in config/pipeline.toml [editor]
+STYLE_KEYS = {"font_size": int, "position_y": float, "outline": int, "words_per_line": int, "primary": str,
+              "highlight": str, "outline_color": str, "uppercase": bool, "keywords_color": str}
+LAYOUTS = reframe_layouts
+
+
+def limits() -> dict[str, list]:
+    from .config import load_settings
+
+    return load_settings(None).pipeline.get("editor", {})
+
+
+def styles() -> list[str]:
+    from .config import STYLES_DIR
+
+    return sorted(x.stem for x in STYLES_DIR.glob("*.json"))
+
+
+def clean_overrides(over: dict) -> dict:
+    """Only known style keys with valid values (colours as #RRGGBB); raises ValueError otherwise."""
+    import re
+
+    import math
+
+    if not isinstance(over or {}, dict):
+        raise ValueError("style_overrides: object expected")
+    lim = limits()
+    out = {}
+    for k, v in (over or {}).items():
+        if k not in STYLE_KEYS:
+            raise ValueError(f"unknown style setting '{k}'")
+        kind = STYLE_KEYS[k]
+        if kind is str:
+            if not isinstance(v, str) or not re.fullmatch(r"#[0-9A-Fa-f]{6}", v):
+                raise ValueError(f"{k}: colour as #RRGGBB")
+            out[k] = v.upper()
+        elif kind is bool:
+            if not isinstance(v, bool):
+                raise ValueError(f"{k}: true or false")
+            out[k] = v
+        else:
+            if isinstance(v, bool) or not isinstance(v, int | float) or not math.isfinite(v):
+                raise ValueError(f"{k}: number expected")
+            x = kind(v)
+            lo, hi = lim.get(k, [x, x])
+            if not lo <= x <= hi:
+                raise ValueError(f"{k}: between {lo} and {hi}")
+            out[k] = x
+    return out
+
+
+def clip_settings(pipeline: dict, edit: ClipEdit | None) -> dict:
+    """The pipeline settings for one clip: the run options plus the editor's settings for this clip.
+    Without editor settings it is the same dict (so cache keys stay as they were)."""
+    if edit is None or edit == ClipEdit():
+        return pipeline
+    p = copy.deepcopy(pipeline)
+    if edit.style and edit.style not in styles():      # deleted since: the run style (the runner warns)
+        edit = edit.model_copy(update={"style": None})
+    o = p["output"]
+    if edit.style:
+        o["style"] = edit.style
+    if edit.style_overrides:
+        o["style_overrides"] = dict(edit.style_overrides)
+    if edit.layout:
+        o["layout"] = edit.layout
+    if edit.hook is not None:
+        o["hook"] = edit.hook
+    if edit.captions is not None:
+        o["captions"] = edit.captions
+    if edit.crop_x is not None:
+        p["layout"]["manual_cx"] = edit.crop_x
+    return p
+
+
+def clean_edit(body: dict, styles: list[str]) -> ClipEdit:
+    """A ClipEdit from the editor page; raises ValueError for unknown values.
+    A crop position only counts with the layouts that can crop (crop, auto)."""
+    import math
+
+    if not isinstance(body, dict):
+        raise ValueError("edit: object expected")
+    out: dict = {}
+    if body.get("style") not in (None, ""):
+        if body["style"] not in styles:
+            raise ValueError(f"unknown style '{body['style']}'")
+        out["style"] = body["style"]
+    out["style_overrides"] = clean_overrides(body.get("style_overrides") or {})
+    if body.get("layout") not in (None, ""):
+        if body["layout"] not in LAYOUTS:
+            raise ValueError(f"unknown layout '{body['layout']}'")
+        out["layout"] = body["layout"]
+    if body.get("crop_x") is not None:
+        x = body["crop_x"]
+        if isinstance(x, bool) or not isinstance(x, int | float) or not math.isfinite(x) or not 0.0 <= x <= 1.0:
+            raise ValueError("crop_x: between 0 and 1")
+        if out.get("layout") in (None, "auto", "crop"):
+            out["crop_x"] = round(float(x), 4)
+    for k in ("hook", "captions"):
+        if body.get(k) is not None:
+            if not isinstance(body[k], bool):
+                raise ValueError(f"{k}: true or false")
+            out[k] = body[k]
+    return ClipEdit(**out)
+
+
+def visual_key(clip, pipeline: dict) -> str:
+    """What the clean editor video depends on beyond the run settings: times and picture settings."""
+    fmt = pipeline["output"]["formats"][0]
+    d = {"start": round(clip.start, 3), "end": round(clip.end, 3), "layout": pipeline["output"].get("layout"),
+         "cfg": pipeline["layout"], "subs": pipeline["burned_subs"], "faces": pipeline.get("faces"),
+         "peak": clip.peak, "fmt": fmt, "size": pipeline["format_sizes"].get(fmt)}
+    return hashlib.sha1(json.dumps(d, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:12]
+
+
+def edit_key(edit: ClipEdit | None) -> str:
+    if edit is None or edit == ClipEdit():
+        return ""
+    return hashlib.sha1(json.dumps(edit.model_dump(), sort_keys=True).encode("utf-8")).hexdigest()[:12]
 
 
 # --- word corrections ---------------------------------------------------------

@@ -111,11 +111,12 @@ def issues_of(qc: ClipQc) -> list[str]:
 
 def run_rounds(job, settings, plan_clips: list[PlannedClip], render_clip, check_clip, critic_round, score_clip,
                log=print, done_key=None, words: list | None = None,
-               duration: float | None = None) -> dict[str, ClipQc]:
+               duration: float | None = None, critic_key=None) -> dict[str, ClipQc]:
     """plan_clips: clips as boundaries planned them (earlier fixes are applied here). render_clip(clip), check_clip(clip) -> QcTech,
     critic_round(n, [(clip, failed checks)]) -> {clip_id: Critique}, score_clip(clip, critique, checks) -> ClipScore.
     done_key(clip) -> str: identifies the finished clip and all settings; a clip whose qc.json has the same key
     is not checked again (reruns stay the same and need no LLM).
+    critic_key(clip, start, end, failed names) -> str: what the critic saw in a round (stored per round).
     duration: length of the source; new times never go past it.
     render_clip may raise VideoUnavailable (mode b could not load more video): the clip keeps its last
     rendered times and becomes needs_review.
@@ -192,7 +193,9 @@ def run_rounds(job, settings, plan_clips: list[PlannedClip], render_clip, check_
         judged = next((r.critic for r in reversed(rounds[cid]) if r.critic.verdict != "skipped"), crit)
         qc = ClipQc(clip_id=cid, status="pass" if status == "pass" else "needs_review", start=c.start, end=c.end,
                     rounds=rounds[cid], score=score_clip(c, judged, tech.checks),
-                    key=done_key(c) if done_key else "")
+                    key=done_key(c) if done_key else "",
+                    critic_keys=[critic_key(c, r.start, r.end, failed_names(r.checks)) for r in rounds[cid]]
+                    if critic_key else [])
         job.save_model(f"clips/{cid}/qc.json", qc)
         out[cid] = qc
     return out

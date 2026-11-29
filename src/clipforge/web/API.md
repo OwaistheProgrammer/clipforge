@@ -88,7 +88,7 @@ Corrections count for every clip of this job.
 → `{"task_id": "t4", "job_id": null}` (job id appears in the task once known).
 `GET /api/tasks/{task_id}` →
 ```json
-{"task_id": "t3", "kind": "render" | "run", "job_id": "…", "state": "queued" | "running" | "done" | "failed",
+{"task_id": "t3", "kind": "render" | "run" | "plate", "clip_id": null | "c01", "job_id": "…", "state": "queued" | "running" | "done" | "failed",
  "step": "render:c09:9x16", "log": ["last 200 lines"], "error": null, "started": 1764400000.0, "ended": null}
 ```
 `GET /api/tasks` → the same for all tasks of this server run (newest first).
@@ -108,3 +108,50 @@ has downloaded sections, outside them 404.
  "defaults": {"style": "default", "formats": ["9x16"], "captions": true, "hook": true, "layout": "auto",
               "platforms": []}}
 ```
+
+## Editor (M13): one clip, live captions
+The editor shows a clean video of the clip (`plate`: same picture as the export, no captions, half size) and
+draws the captions on top with libass in the browser (JASSUB 1.8.8 in `static/vendor/jassub/`, works offline).
+The ASS text comes from the same Python code as the export, so the preview is the export.
+
+`GET /api/jobs/{job_id}/clips/{clip_id}/editor` →
+```json
+{"clip": {…Clip as above…},
+ "edit": {"style": null, "style_overrides": {}, "layout": null, "crop_x": null, "hook": null, "captions": null},
+ "style": {"name": "default", "font": "Anton", "font_size": 110, "position_y": 0.68, "outline": 7,
+           "words_per_line": 3, "primary": "#FFFFFF", "highlight": "#FFE135", "outline_color": "#000000",
+           "uppercase": true, "keywords_color": "#7CFC5A"},
+ "styles": ["clean", "default", "minimal", "pop"], "layouts": ["auto", "crop", "blur", "black", "split", "facecam"],
+ "run": {"style": "default", "layout": "auto", "hook": true, "captions": true},
+ "format": "9x16", "width": 1080, "height": 1920,
+ "safe_zone": {"top": 0.12, …, "platforms": ["TikTok"]} | null, "limits": [0.14, 0.8],
+ "plate": "/media/<job>/clips/c01/plate_9x16.mp4?v=…" | null, "plate_fresh": true,
+ "ass": "[Script Info]…", "notes": [], "fonts": {"anton": "/media/<job>/fonts/Anton-Regular.ttf?v=…"},
+ "fallback_font": "anton", "caption_y": 0.58, "caption_y_default": 0.58, "resolved_layout": "blur" | null,
+ "busy": false}
+```
+`caption_y` = caption centre (share of the height) the ASS really uses; `caption_y_default` = the same without the
+person's `position_y` (layout, burned subtitles and safe zone count). `resolved_layout` = what the last reframe chose
+(`auto` → crop / blur / split …; for the plate as saved), null before the first plate/render. `notes` are German.
+`edit` = what the person set for this clip (null / {} = as the run options say). `style` = the effective values.
+`plate_fresh` false: the plate is missing or was made for other times / layout / crop → `POST …/plate`.
+ASS times are clip-relative: `video.currentTime` 0 = clip start. `limits` = caption area (top, bottom) as height 0-1.
+
+`POST /api/jobs/{job_id}/clips/{clip_id}/ass` body `{"edit": {…like edit…}}` → `{"ass", "notes", "style", "fonts",
+"fallback_font", "safe_zone", "caption_y", "caption_y_default"}` for unsaved settings (live preview, nothing stored). Use it while dragging
+sliders, then `renderer.setTrack(ass)`.
+
+`PUT /api/jobs/{job_id}/clips/{clip_id}/edit` body = the whole edit → editor state as GET; 422 for bad values, 409 while
+the job renders. Allowed `style_overrides`: `font_size` 40-220, `position_y` 0.1-0.95 (caption centre, share of the
+height; wins over the layout's height), `outline` 0-20, `words_per_line` 1-8, `primary` / `highlight` /
+`outline_color` / `keywords_color` as `#RRGGBB`, `uppercase` bool. `layout` one of `layouts`, `crop_x` 0-1
+(fixed horizontal centre of the crop instead of following the face), `hook`, `captions` bool.
+After saving, `clip.rendered` is false until the next `POST /api/jobs/{job_id}/render`.
+
+`POST /api/jobs/{job_id}/clips/{clip_id}/plate` → `{"task_id"}` (kind "plate", a few seconds): renders the plate with
+the saved times and picture settings.
+
+## Templates (saved looks)
+`GET /api/templates` → `[{"id": "mein-stil", "name": "Mein Stil", "edit": {…without crop_x…}}]`
+`POST /api/templates` body `{"name": "Mein Stil", "edit": {…}}` → the template (same name = overwrite).
+`DELETE /api/templates/{id}`. Stored in `<data>/templates/<id>.json`.

@@ -104,7 +104,12 @@ def build_args(src: Path, clip: PlannedClip, vf_core: str, ass_name: str, out_na
     ]
 
 
-def run(job, clip: PlannedClip, settings, fonts_dir: Path | None, fmt: str) -> dict:
+def run(job, clip: PlannedClip, settings, fonts_dir: Path | None, fmt: str, plate: bool = False,
+        pipeline: dict | None = None) -> dict:
+    """plate: the editor's clean video (M13): same picture, no captions, half size, fast settings
+    (plate_<fmt>.mp4); the editor draws the captions on top with libass in the browser.
+    pipeline: settings of this clip (editor settings applied), default settings.pipeline."""
+    p = pipeline or settings.pipeline
     video, offset = sources.source_for(job, clip.start, clip.end)
     probe = job.load_model("probe.json", ProbeInfo)
     fp = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats[fmt]
@@ -113,26 +118,28 @@ def run(job, clip: PlannedClip, settings, fonts_dir: Path | None, fmt: str) -> d
     if len(fp.keyframes) > 1:
         x = crop_x_expr(fp, probe.width, probe.height)
     band = band_px(bs, probe.width, probe.height) if bs.detected else None
-    pre = hide_filter(fp.burned_subs_action, band, settings.pipeline["burned_subs"]["blur"])
+    pre = hide_filter(fp.burned_subs_action, band, p["burned_subs"]["blur"])
     folder = job.path(f"clips/{clip.clip_id}")
     fonts_rel = "../../fonts" if fonts_dir else None
     order = [settings.profile["render"]["encoder"]] + [e for e in settings.devices["render"]["encoders"]
                                                        if e != settings.profile["render"]["encoder"]]
     available = tools.available_encoders()
     warnings, used = [], None
+    out_name = f"plate_{fmt}.mp4" if plate else f"clip_{fmt}.mp4"
+    core = layout_filter(fp, x, y, p["layout"]) + zoom_filter(fp)
+    if plate:
+        core += f",scale={fp.out_w // 4 * 2}:{fp.out_h // 4 * 2}"
     for enc in order:
         if enc not in available:
             continue
         try:
-            tools.ffmpeg(build_args(video, clip,
-                                    layout_filter(fp, x, y, settings.pipeline["layout"]) + zoom_filter(fp),
-                                    f"captions_{fmt}.ass", f"clip_{fmt}.mp4", enc,
-                                    settings.profile["render"], settings.pipeline["render"], fonts_rel,
-                                    pre, fp.add_captions, offset), cwd=folder)
+            tools.ffmpeg(build_args(video, clip, core, f"captions_{fmt}.ass", out_name, enc,
+                                    settings.profile["render"], p["render"], fonts_rel,
+                                    pre, fp.add_captions and not plate, offset), cwd=folder)
             used = enc
             break
         except tools.ToolError as e:
             warnings.append(f"{enc} failed: {str(e)[:200]}")
     if used is None:
         raise RuntimeError(f"render failed for {clip.clip_id}: " + " | ".join(warnings))
-    return {"outputs": [f"clips/{clip.clip_id}/clip_{fmt}.mp4"], "device": used, "warnings": warnings}
+    return {"outputs": [f"clips/{clip.clip_id}/{out_name}"], "device": used, "warnings": warnings}

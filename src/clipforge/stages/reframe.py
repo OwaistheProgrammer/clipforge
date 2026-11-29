@@ -268,8 +268,11 @@ def plan(tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int,
         cap = caption_y
     else:
         cap = (by + cfg["caption_in_video"] * bh) / out_h
+    manual = cfg.get("manual_cx")       # editor (M13): the person placed the crop, no following
+    if manual is not None and mode == "crop" and cw < src_w:
+        cx = min(max(float(manual), half_w), 1 - half_w)
     keys = [Keyframe(t=0.0, cx=round(cx, 4), cy=round(cy, 4))]
-    if fc and mode == "crop" and cfg.get("follow") and cw < src_w:
+    if fc and mode == "crop" and cfg.get("follow") and cw < src_w and manual is None:
         keys = [Keyframe(t=round(t, 3), cx=round(x, 4), cy=round(cy, 4))
                 for t, x in follow_path(tracks, tracks.dominant_track_id, clip_start, cx, cy, half_w, cfg)]
     zoom = []
@@ -360,10 +363,13 @@ def run(job, clip, pipeline: dict, caption_y: float) -> dict:
     formats = {}
     for name in o["formats"]:
         size = pipeline["format_sizes"].get(name)
+        cfg = pipeline["layout"]
+        if name != o["formats"][0] and "manual_cx" in cfg:     # the editor's crop was set on the first format
+            cfg = {k: v for k, v in cfg.items() if k != "manual_cx"}
         if size is None:
             raise ValueError(f"unknown format '{name}', see config/formats.toml")
         formats[name] = plan(tracks, probe.width, probe.height, size["width"], size["height"], bs,
-                             pipeline["burned_subs"]["action"], o["layout"], pipeline["layout"], caption_y,
+                             pipeline["burned_subs"]["action"], o["layout"], cfg, caption_y,
                              clip.start, getattr(clip, "peak", None), clip.end)
     out = f"clips/{clip.clip_id}/reframe.json"
     job.save_model(out, Reframe(formats=formats))

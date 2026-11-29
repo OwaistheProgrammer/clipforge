@@ -13,7 +13,13 @@ function h(tag, props = {}, ...kids) {
     if (v === null || v === undefined || v === false) continue;
     if (k === "class") el.className = v;
     else if (k === "text") el.textContent = v;
-    else if (k === "style" && typeof v === "object") Object.assign(el.style, v);
+    else if (k === "style" && typeof v === "object") {
+      // Custom properties ("--p") need setProperty; Object.assign silently drops them.
+      for (const [sk, sv] of Object.entries(v)) {
+        if (sv === null || sv === undefined) continue;
+        if (sk.startsWith("--")) el.style.setProperty(sk, String(sv)); else el.style[sk] = sv;
+      }
+    }
     else if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2), v);
     else if (k in el && !k.startsWith("aria") && !k.startsWith("data") && k !== "list" && k !== "form") {
       try { el[k] = v; } catch { el.setAttribute(k, v); }
@@ -274,13 +280,37 @@ function taskPanel(t, { title, onClose, doneText, doneAction }) {
 
 function parseHash() {
   const p = location.hash.replace(/^#\/?/, "").split("/").map(decodeURIComponent);
-  if (p[0] === "job" && p[1]) return { page: "review", jobId: p[1], clipId: p[2] || null };
+  if (p[0] === "job" && p[1]) return { page: "review", jobId: p[1], clipId: p[2] || null, edit: p[3] === "edit" && !!p[2] };
   return { page: "jobs" };
 }
 
 async function route() {
   closePop();
   const r = parseHash();
+  // Leaving the editor (back button, Esc, link): ask when there are unsaved changes.
+  if (S.page === "editor") {
+    const same = r.page === "review" && r.edit && r.jobId === S.jobId && r.clipId === S.ed?.clipId;
+    if (same) return;
+    if (!edConfirmLeave()) { history.replaceState(null, "", edHash()); return; }
+    const clipId = S.ed?.clipId;
+    edTeardown();
+    S.page = null;
+    if (r.page === "review" && !r.edit && r.jobId === S.jobId && S.job) {
+      S.page = "review";
+      document.title = `${S.job.title} – ClipForge`;
+      buildReview();
+      window.scrollTo(0, 0);
+      select(r.clipId || clipId || S.job.clips[0]?.clip_id, { fromHash: !!r.clipId });
+      refreshJob();
+      return;
+    }
+  }
+  if (r.page === "review" && r.edit) {
+    if (!(S.jobId === r.jobId && S.job)) await showReview(r.jobId, r.clipId);
+    if (S.jobId !== r.jobId || !S.job || parseHash().clipId !== r.clipId) return;
+    await openEditor(r.clipId);
+    return;
+  }
   if (r.page === "review") {
     if (S.page === "review" && S.jobId === r.jobId && S.job) {
       if (r.clipId && r.clipId !== S.sel) select(r.clipId, { fromHash: true });
@@ -1013,23 +1043,25 @@ function renderSafeZone() {
   rc(ctl, btn, pickBtn);
   if (!safeOn) return;
 
-  const sz = z.safe, pct = (v) => `${(v || 0) * 100}%`;
   const [fw, fh] = fmt.split("x").map(Number);
   const bw = box.clientWidth, bh = box.clientHeight;
   const scale = Math.min(bw / (fw || 9), bh / (fh || 16));
   const w = (fw || 9) * scale, hgt = (fh || 16) * scale;
-  const layer = h("div", {
-    class: "safezone", "aria-hidden": "true",
-    style: { width: `${w}px`, height: `${hgt}px`, left: `${(bw - w) / 2}px`, top: `${(bh - hgt) / 2}px` },
-  },
+  box.append(safeLayer(z.safe, z.labels,
+    { width: `${w}px`, height: `${hgt}px`, left: `${(bw - w) / 2}px`, top: `${(bh - hgt) / 2}px` }));
+}
+
+/** Shaded safe-zone overlay (shared by the review player and the editor). */
+function safeLayer(sz, labels, style) {
+  const pct = (v) => `${(v || 0) * 100}%`;
+  return h("div", { class: "safezone", "aria-hidden": "true", style },
     h("i", { class: "sz-shade", style: { top: 0, left: 0, right: 0, height: pct(sz.top) } }),
     h("i", { class: "sz-shade", style: { bottom: 0, left: 0, right: 0, height: pct(sz.bottom) } }),
     h("i", { class: "sz-shade", style: { top: pct(sz.top), bottom: pct(sz.bottom), left: 0, width: pct(sz.left) } }),
     h("i", { class: "sz-shade", style: { top: pct(sz.top), bottom: pct(sz.bottom), right: 0, width: pct(sz.right) } }),
     h("i", { class: "sz-box", style: { top: pct(sz.top), bottom: pct(sz.bottom), left: pct(sz.left), right: pct(sz.right) } }),
     h("span", { class: "sz-label", style: { top: `calc(${pct(sz.top)} + 6px)`, left: `calc(${pct(sz.left)} + 6px)` } },
-      hasZone(sz) ? `Sicherer Bereich · ${z.labels.join(", ")}` : `${z.labels.join(", ")}: nichts verdeckt`));
-  box.append(layer);
+      hasZone(sz) ? `Sicherer Bereich · ${labels.join(", ")}` : `${labels.join(", ")}: nichts verdeckt`));
 }
 
 function safePicker(fmt, z, anchor) {
@@ -1041,7 +1073,7 @@ function safePicker(fmt, z, anchor) {
         lsSet(`cf.safezone.${fmt}`, p.name);
         closePop();
         if (!safeOn) { safeOn = true; lsSet("cf.safezone", "1"); }
-        renderSafeZone();
+        if (S.page === "editor") edRefresh(true); else renderSafeZone();
       },
     }, h("span", { class: "grow", text: p.label }), p.name === z.pick ? ico("check") : null)),
     h("p", { class: "small", style: { marginTop: "8px" } }, "Nur zur Ansicht. Damit die Untertitel in der Safe Zone bleiben, die Plattform beim neuen Video wählen."));
@@ -1112,6 +1144,7 @@ function renderDetails(c) {
   const rej = h("button", { class: "btn reject", type: "button", "aria-pressed": String(c.review === "rejected"), onclick: () => decide(c.clip_id, c.review === "rejected" ? "proposed" : "rejected") },
     ico("x"), c.review === "rejected" ? "Abgelehnt" : "Ablehnen", h("kbd", { text: "X" }));
   const sub = h("div", { class: "actions-sub" },
+    h("button", { class: "btn sm", type: "button", title: "Untertitel, Bild und Zeiten mit Live-Vorschau bearbeiten (B)", onclick: () => goEditor(c.clip_id) }, ico("sliders"), "Bearbeiten", h("kbd", { text: "B" })),
     h("button", { class: "btn sm", type: "button", "aria-expanded": String(!!S.trim), onclick: () => toggleTrim() }, ico("scissors"), S.trim ? "Editor schliessen" : "Zeiten & Text", h("kbd", { text: "E" })),
     !pending && h("button", { class: "btn ghost sm", type: "button", title: "Entscheid zurücknehmen (U)", onclick: () => decide(c.clip_id, "proposed") }, ico("undo"), "Zurücksetzen"),
     c.edited && h("button", { class: "btn ghost sm", type: "button", title: "Zeiten und Titel der KI wiederherstellen", onclick: () => resetClip(c) }, ico("refresh"), "KI-Version wiederherstellen"));
@@ -1392,7 +1425,10 @@ async function saveTrim() {
   try {
     const u = await patchClip(c, { start: round3(t.start), end: round3(t.end) });
     if (S.trim === t) { t.start = u.start; t.end = u.end; renderEdges(); renderTranscript(); }
-    toast("Zeiten gespeichert. Sie gelten ab dem nächsten Rendern.");
+    if (S.page === "editor" && S.ed?.clipId === t.clipId) {
+      toast("Zeiten gespeichert. Für die neuen Zeiten «Vorschau erstellen».");
+      edReload();
+    } else toast("Zeiten gespeichert. Sie gelten ab dem nächsten Rendern.");
   } catch (e) { toastErr(e); }
 }
 
@@ -1481,6 +1517,7 @@ async function fixWord(i, value) {
   try {
     await api("POST", `/api/jobs/${encodeURIComponent(S.jobId)}/words`, { edits: [{ start: w.start, w: value }] });
     toast(value === original ? "Original wiederhergestellt." : value === "" ? "Wort aus den Untertiteln entfernt." : `Korrigiert: «${value}»`);
+    if (S.page === "editor" && S.ed) edQueueAss();   // live captions show the fix at once
     refreshJob();
   } catch (e) {
     Object.assign(w, before);
@@ -1564,6 +1601,1163 @@ async function playPreview(from, toEnd) {
   currentVideo()?.pause();
 }
 
+// ================================================================ CLIP EDITOR (M13)
+// One clip: clean "plate" video + live captions drawn by libass (JASSUB) in the browser.
+// Draft edit lives here; "Speichern" PUTs it. API: "Editor (M13)" and "Templates" in API.md.
+
+const JASSUB_DIR = "/vendor/jassub/";
+let jassubLoad = null;
+function loadJassub() {
+  if (!jassubLoad) jassubLoad = import(JASSUB_DIR + "jassub.es.js").then((m) => m.default).catch((e) => { jassubLoad = null; throw e; });
+  return jassubLoad;
+}
+
+const ED_TABS = [
+  { id: "captions", label: "Untertitel", icon: "sliders" },
+  { id: "picture", label: "Bild", icon: "film" },
+  { id: "trim", label: "Zeiten & Text", icon: "scissors" },
+  { id: "templates", label: "Vorlagen", icon: "layers" },
+];
+const LAYOUT_HINT = {
+  auto: "ClipForge wählt je nach Gesichtern.", crop: "Ausschnitt folgt dem Gesicht.",
+  blur: "Ganzes Bild, Rand unscharf.", black: "Ganzes Bild, schwarzer Rand.",
+  split: "Zwei Personen übereinander.", facecam: "Gesicht oben, Inhalt unten.",
+};
+const STYLE_ORDER = ["default", "clean", "pop", "minimal"];
+const LAYOUT_SHORT = { crop: "Zuschnitt", blur: "unscharfer Rand", black: "schwarzer Rand", split: "geteilt", facecam: "Facecam" };
+
+const enc = encodeURIComponent;
+function emptyEdit() { return { style: null, style_overrides: {}, layout: null, crop_x: null, hook: null, captions: null }; }
+/** Normalised copy of an edit (stable key order, no undefined). */
+function canonEdit(e) {
+  const src = e || {}, so = src.style_overrides || {}, out = emptyEdit();
+  for (const k of ["style", "layout", "crop_x", "hook", "captions"]) out[k] = src[k] ?? null;
+  for (const k of Object.keys(so).sort()) if (so[k] !== null && so[k] !== undefined) out.style_overrides[k] = so[k];
+  return out;
+}
+const editKey = (e) => JSON.stringify(canonEdit(e));
+const edPath = (ed, tail) => `/api/jobs/${enc(ed.jobId)}/clips/${enc(ed.clipId)}/${tail}`;
+const edHash = (ed = S.ed) => (ed ? `#/job/${enc(ed.jobId)}/${enc(ed.clipId)}/edit` : location.hash);
+const edListHash = (ed = S.ed) => `#/job/${enc(ed.jobId)}/${enc(ed.clipId)}`;
+const edDirty = (ed = S.ed) => !!ed?.draft && !!ed.saved && editKey(ed.draft) !== editKey(ed.saved);
+function edVal(k) { const ed = S.ed, o = ed.draft.style_overrides[k]; return o !== undefined ? o : ed.eff?.[k]; }
+const edStyleName = () => S.ed.draft.style ?? S.ed.st.run.style;
+const edLayout = () => S.ed.draft.layout ?? S.ed.st.run.layout;
+const edBool = (k) => S.ed.draft[k] ?? S.ed.st.run[k];
+const edPicDirty = (ed = S.ed) => ed.draft.layout !== ed.saved.layout || ed.draft.crop_x !== ed.saved.crop_x;
+const isTextEntry = (el) => !!el && (el.isContentEditable || el.tagName === "TEXTAREA" || el.tagName === "SELECT"
+  || (el.tagName === "INPUT" && !["range", "checkbox", "radio", "color", "button", "submit"].includes(el.type)));
+
+function goEditor(clipId) {
+  if (S.trim && trimIsDirty() && !confirm("Die geänderten Zeiten sind noch nicht gespeichert. Verwerfen?")) return;
+  S.trim = null;
+  location.hash = `#/job/${enc(S.jobId)}/${enc(clipId)}/edit`;
+}
+function edLeave() { if (S.ed) location.hash = edListHash(); }
+function edConfirmLeave() {
+  if (!S.ed) return true;
+  if (!edDirty() && !trimIsDirty()) return true;
+  return confirm("Deine Änderungen an diesem Clip sind noch nicht gespeichert. Trotzdem zur Liste?");
+}
+window.addEventListener("beforeunload", (e) => {
+  if (S.page === "editor" && edDirty()) { e.preventDefault(); e.returnValue = ""; }
+});
+
+function edTeardown() {
+  const ed = S.ed; if (!ed) return;
+  clearTimeout(ed.assTimer); clearTimeout(ed.plateTimer);
+  edKillRenderer();
+  const v = ed.el.video;
+  if (v) { v.pause(); v.removeAttribute("src"); v.load(); }
+  const cv = ed.el.cropVideo;
+  if (cv) { cv.removeAttribute("src"); cv.load(); }
+  closePop();
+  S.trim = null; S.el.trim = null;
+  S.ed = null;
+}
+
+// ---------------------------------------------------------------- open + state
+
+async function openEditor(clipId) {
+  const c = clipById(clipId);
+  if (!c) { toast("Diesen Clip gibt es nicht mehr.", { type: "err" }); location.hash = `#/job/${enc(S.jobId)}`; return; }
+  closePop();
+  S.trim = null; S.el.trim = null;
+  let tab = lsGet("cf.edtab") || "captions";
+  if (!ED_TABS.some((t) => t.id === tab)) tab = "captions";
+  const ed = { jobId: S.jobId, clipId, tab, el: {}, hist: [], hi: 0, seq: 0, presets: {}, presetFonts: {}, syncs: [], memo: {} };
+  S.ed = ed; S.page = "editor"; S.sel = clipId;
+  history.replaceState(null, "", edHash(ed));   // showReview/select may have rewritten it
+  window.scrollTo(0, 0);
+  document.title = `Bearbeiten: ${c.title} – ClipForge`;
+  setTopbar(h("div", { class: "crumb" },
+    h("a", { class: "icon-btn", href: edListHash(ed), "aria-label": "Zurück zur Clip-Liste", title: "Zur Liste (Esc)" }, ico("back")),
+    h("span", { class: "crumb-title", title: S.job.title, text: S.job.title }),
+    h("span", { class: "crumb-meta", text: "· Clip bearbeiten" })));
+  rc($("#app"), h("div", { class: "editor", "aria-busy": "true" },
+    h("div", { class: "ed-bar" }, h("div", { class: "skel", style: { height: "34px", width: "40%" } })),
+    h("div", { class: "ed-grid" },
+      h("div", { class: "ed-preview" }, h("div", { class: "ed-screen skel", style: { "--ar": "9 / 16" } })),
+      h("div", { class: "card", style: { padding: "18px", display: "flex", flexDirection: "column", gap: "14px" } },
+        [70, 100, 100, 60].map((w) => h("div", { class: "skel", style: { height: "44px", width: `${w}%` } }))))));
+  let st;
+  try { st = await api("GET", edPath(ed, "editor")); }
+  catch (e) {
+    if (S.ed !== ed) return;
+    rc($("#app"), h("div", { class: "page" }, h("div", { class: "error-box" }, ico("alert"),
+      h("div", {}, h("strong", { text: "Der Editor konnte nicht geöffnet werden." }), h("p", { text: e.message }),
+        h("a", { class: "btn sm", href: edListHash(ed), style: { marginTop: "12px" } }, ico("back"), "Zur Liste")))));
+    return;
+  }
+  if (S.ed !== ed) return;
+  edApply(st, true);
+  edBuild();
+  edLoadPresets();
+  edLoadTemplates();
+  edResumePlate();
+}
+
+function edApply(st, resetDraft) {
+  const ed = S.ed;
+  ed.st = st; ed.eff = st.style; ed.ass = st.ass; ed.notes = st.notes || [];
+  ed.fonts = st.fonts || {}; ed.fallback = st.fallback_font; ed.zone = st.safe_zone || null;
+  ed.capY = st.caption_y ?? null; ed.capDef = st.caption_y_default ?? null;
+  ed.resolved = st.resolved_layout || null;
+  ed.base = st.base || null;   // the clip this editor opened (the server refuses a save after a new plan)
+  ed.saved = canonEdit(st.edit);
+  ed.assFor = editKey(ed.saved);
+  if (resetDraft || !ed.draft) { ed.draft = canonEdit(st.edit); ed.hist = [editKey(ed.draft)]; ed.hi = 0; }
+  if (st.clip && S.job) replaceClip(st.clip);
+}
+
+/** Reload the editor state from the server, keep the draft (after times, plate, save). */
+async function edReload() {
+  const ed = S.ed; if (!ed) return;
+  try {
+    const st = await api("GET", edPath(ed, "editor"));
+    if (S.ed !== ed) return;
+    edApply(st, false);
+    if (edDirty()) edQueueAss();       // the server ASS is for the saved edit, not the draft
+    edRenderMedia(); edPushAss(); edRefresh(true);
+    if (ed.tab === "trim" && !S.trim) edShowTab("trim");
+  } catch (e) { toastErr(e); }
+}
+
+// ---------------------------------------------------------------- draft + history
+
+function edSet(mut, { commit = true } = {}) {
+  const ed = S.ed; if (!ed) return;
+  mut(ed.draft);
+  ed.draft = canonEdit(ed.draft);
+  if (commit) edCommit();
+  edQueueAss();
+  edRefresh();
+}
+function edCommit() {
+  const ed = S.ed, k = editKey(ed.draft);
+  if (ed.hist[ed.hi] === k) return;
+  ed.hist = ed.hist.slice(0, ed.hi + 1);
+  ed.hist.push(k);
+  if (ed.hist.length > 150) ed.hist.shift();
+  ed.hi = ed.hist.length - 1;
+  edRenderBar();
+}
+function edUndo() {
+  const ed = S.ed; if (!ed) return;
+  if (editKey(ed.draft) !== ed.hist[ed.hi]) edCommit();
+  if (ed.hi <= 0) return;
+  ed.hi--;
+  ed.draft = canonEdit(JSON.parse(ed.hist[ed.hi]));
+  edQueueAss(); edRefresh(true);
+}
+function edRedo() {
+  const ed = S.ed; if (!ed || ed.hi >= ed.hist.length - 1) return;
+  ed.hi++;
+  ed.draft = canonEdit(JSON.parse(ed.hist[ed.hi]));
+  edQueueAss(); edRefresh(true);
+}
+function edResetAll() {
+  if (editKey(S.ed.draft) === editKey(emptyEdit())) { toast("Es gelten schon die Standardwerte."); return; }
+  edSet((d) => Object.assign(d, emptyEdit()));
+  toast("Auf Standard zurückgesetzt. Mit «Speichern» übernehmen.", { action: { label: "Rückgängig", fn: edUndo } });
+}
+
+async function edSave() {
+  const ed = S.ed; if (!ed || ed.saving) return false;
+  if (editKey(ed.draft) !== ed.hist[ed.hi]) edCommit();
+  ed.saving = true; edRenderBar();
+  const body = canonEdit(ed.draft), key = editKey(body);
+  try {
+    const st = await api("PUT", edPath(ed, "edit"), ed.base ? { ...body, base: ed.base } : body);
+    if (S.ed !== ed) return false;
+    const changedMeanwhile = editKey(ed.draft) !== key;
+    edApply(st, false);
+    if (!changedMeanwhile) { ed.draft = canonEdit(st.edit); ed.hist[ed.hi] = editKey(ed.draft); }
+    else edQueueAss();
+    ed.saving = false;
+    edRenderMedia(); edPushAss(); edRefresh(true);
+    ed.justSaved = true;
+    toast(st.plate_fresh || !st.plate ? "Gespeichert. Der Clip wird beim nächsten «Neu rendern» erstellt."
+      : "Gespeichert. Für das neue Bild «Vorschau erstellen».");
+    return true;
+  } catch (e) {
+    if (S.ed !== ed) return false;
+    ed.saving = false; edRenderBar();
+    toast(e.status === 409 ? `${e.message} Bitte kurz warten und nochmals speichern.` : e.message, { type: "err" });
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------- live ASS
+
+function edQueueAss() {
+  const ed = S.ed; if (!ed) return;
+  if (ed.assBusy) { ed.assAgain = true; return; }   // one request at a time: the newest draft goes after it
+  if (ed.assTimer) return;
+  // Throttle: at most one request per 120 ms, always with the newest draft.
+  ed.assTimer = setTimeout(() => { ed.assTimer = null; edFetchAss(); }, 120);
+}
+async function edFetchAss() {
+  const ed = S.ed; if (!ed) return;
+  ed.assBusy = true;
+  try { await edFetchAssOnce(ed); }
+  finally {
+    ed.assBusy = false;
+    if (ed.assAgain && S.ed === ed) { ed.assAgain = false; edQueueAss(); }
+  }
+}
+async function edFetchAssOnce(ed) {
+  const seq = ++ed.seq;
+  const forKey = editKey(ed.draft);
+  try {
+    const r = await api("POST", edPath(ed, "ass"), { edit: canonEdit(ed.draft) });
+    if (S.ed !== ed || seq !== ed.seq) return;
+    ed.ass = r.ass; ed.assFor = forKey;
+    if ("caption_y" in r) ed.capY = r.caption_y;
+    if ("caption_y_default" in r) ed.capDef = r.caption_y_default; ed.eff = r.style || ed.eff; ed.notes = r.notes || [];
+    if (r.fonts) ed.fonts = r.fonts;
+    if (r.fallback_font) ed.fallback = r.fallback_font;
+    if ("safe_zone" in r) ed.zone = r.safe_zone || null;
+    ed.assErr = null;
+    edPushAss(); edRefresh();
+  } catch (e) {
+    if (S.ed !== ed || seq !== ed.seq) return;
+    ed.assErr = e.message; edRenderUnder();
+  }
+}
+
+async function edMakeRenderer() {
+  const ed = S.ed, v = ed?.el.video; if (!v) return;
+  let JASSUB;
+  try { JASSUB = await loadJassub(); }
+  catch { if (S.ed === ed) { ed.subErr = true; edRenderUnder(); } return; }
+  if (S.ed !== ed || ed.el.video !== v) return;
+  edKillRenderer();
+  try {
+    ed.renderer = new JASSUB({
+      video: v, subContent: ed.ass || "[Script Info]\n",
+      workerUrl: JASSUB_DIR + "jassub-worker.js", wasmUrl: JASSUB_DIR + "jassub-worker.wasm",
+      modernWasmUrl: JASSUB_DIR + "jassub-worker-modern.wasm",
+      availableFonts: { ...ed.fonts, "liberation sans": JASSUB_DIR + "default.woff2" },
+      fallbackFont: ed.fallback || "liberation sans",
+    });
+    ed.rFonts = JSON.stringify(ed.fonts);
+    ed.subErr = false;
+  } catch { ed.subErr = true; }
+  edRenderUnder();
+}
+function edKillRenderer() {
+  const ed = S.ed;
+  if (ed?.renderer) { try { ed.renderer.destroy(); } catch { /* already gone */ } ed.renderer = null; }
+}
+function edPushAss() {
+  const ed = S.ed; if (!ed?.renderer) return;
+  if (JSON.stringify(ed.fonts) !== ed.rFonts) { edMakeRenderer(); return; }   // new font → new renderer
+  try { ed.renderer.setTrack(ed.ass); ed.renderer.resize(); } catch { /* renderer busy */ }
+}
+
+// ---------------------------------------------------------------- layout
+
+function edBuild() {
+  const ed = S.ed, st = ed.st, el = ed.el;
+  ed.syncs = []; ed.memo = {};
+  // Toolbar
+  el.undo = h("button", { class: "icon-btn", type: "button", "aria-label": "Rückgängig (Ctrl+Z)", title: "Rückgängig (Ctrl+Z)", onclick: edUndo }, ico("undo"));
+  el.redo = h("button", { class: "icon-btn", type: "button", "aria-label": "Wiederholen (Ctrl+Y)", title: "Wiederholen (Ctrl+Y)", onclick: edRedo }, ico("redo"));
+  el.reset = h("button", { class: "btn ghost sm", type: "button", title: "Alle Einstellungen dieses Clips auf die Standardwerte setzen", onclick: edResetAll, "aria-label": "Zurücksetzen auf Standard" }, ico("refresh"), h("span", { class: "ed-reset-label", text: "Zurücksetzen" }));
+  el.status = h("span", { class: "ed-status", role: "status", "aria-live": "polite" });
+  el.save = h("button", { class: "btn primary", type: "button", onclick: edSave }, ico("check"), "Speichern");
+  el.barTitle = h("div", { class: "ed-title" });
+  el.bar = h("div", { class: "ed-bar" },
+    h("a", { class: "btn ghost sm ed-back", href: edListHash(ed), title: "Zurück zur Clip-Liste (Esc)" }, ico("back"), "Zur Liste"),
+    el.barTitle,
+    h("div", { class: "ed-actions" }, h("span", { class: "ed-hist" }, el.undo, el.redo), el.reset, el.status, el.save));
+
+  // Preview
+  el.media = h("div", { class: "ed-media" });
+  el.safe = h("div", { class: "ed-safe" });
+  el.guides = h("div", { class: "ed-guides", "aria-hidden": "true" });
+  el.cap = edCapHandle();
+  el.msg = h("div", { class: "ed-msg-slot" });
+  el.screen = h("div", { class: "ed-screen", style: { "--ar": `${st.width} / ${st.height}` } }, el.media, el.safe, el.guides, el.cap, el.msg);
+  el.transport = edTransport();
+  el.under = h("div", { class: "ed-under" });
+  el.preview = h("div", { class: "ed-preview" }, el.screen, el.transport, el.under);
+
+  // Side: tabs + panels
+  el.busy = h("div");
+  el.tabBtns = {}; el.panels = {};
+  const tablist = h("div", { class: "ed-tabs", role: "tablist", "aria-label": "Bereiche" },
+    ED_TABS.map((t, i) => {
+      const b = h("button", {
+        class: "ed-tab", type: "button", role: "tab", id: `ed-tab-${t.id}`, "aria-controls": `ed-panel-${t.id}`,
+        onclick: () => edShowTab(t.id),
+      }, ico(t.icon), h("span", { text: t.label }));
+      b.addEventListener("keydown", (e) => {
+        if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+        e.preventDefault(); e.stopPropagation();
+        const n = ED_TABS[(i + (e.key === "ArrowRight" ? 1 : ED_TABS.length - 1)) % ED_TABS.length];
+        edShowTab(n.id); el.tabBtns[n.id].focus();
+      });
+      el.tabBtns[t.id] = b;
+      return b;
+    }));
+  el.panelWrap = h("div", { class: "ed-panels" });
+  rc($("#app"), h("div", { class: "editor" }, el.bar,
+    h("div", { class: "ed-grid" }, el.preview,
+      h("div", { class: "ed-side" }, el.busy, h("div", { class: "card ed-card" }, tablist, el.panelWrap)))));
+  edRenderMedia();
+  edShowTab(ed.tab);
+  edRefresh(true);
+}
+
+function edShowTab(id) {
+  const ed = S.ed, el = ed.el;
+  ed.tab = id; lsSet("cf.edtab", id);
+  for (const t of ED_TABS) {
+    el.tabBtns[t.id].setAttribute("aria-selected", String(t.id === id));
+    el.tabBtns[t.id].tabIndex = t.id === id ? 0 : -1;
+  }
+  if (!el.panels[id]) {
+    const builder = { captions: edCaptionsPanel, picture: edPicturePanel, trim: edTrimPanel, templates: edTemplatesPanel }[id];
+    el.panels[id] = h("div", { class: "ed-panel", role: "tabpanel", id: `ed-panel-${id}`, "aria-labelledby": `ed-tab-${id}`, tabindex: 0 }, builder());
+    el.panelWrap.append(el.panels[id]);
+  }
+  for (const [k, p] of Object.entries(el.panels)) p.hidden = k !== id;
+  if (id === "trim" && !S.trim) { S.el.trimSlot = el.trimSlot; openTrim(ed.clipId); }
+  if (id === "picture") edLoadCropFrame();
+  edRefresh(true);
+}
+
+/** Update everything that depends on the draft. force: also rebuild memoised parts. */
+function edRefresh(force) {
+  const ed = S.ed; if (!ed || !ed.el.bar) return;
+  if (force) ed.memo = {};
+  edRenderBar();
+  for (const f of ed.syncs) f();
+  edRenderCap(); edRenderGuides(); edRenderSafe(); edRenderUnder(); edRenderMsg(); edRenderBusy();
+}
+
+function edRenderBar() {
+  const ed = S.ed, el = ed?.el; if (!el?.bar) return;
+  const c = clipById(ed.clipId) || ed.st.clip, dirty = edDirty();
+  el.undo.disabled = ed.hi <= 0 && editKey(ed.draft) === ed.hist[0];
+  el.redo.disabled = ed.hi >= ed.hist.length - 1;
+  el.save.disabled = !!ed.saving || !dirty;
+  el.reset.disabled = editKey(ed.draft) === editKey(emptyEdit());
+  const key = `${c.title}|${c.start}|${c.end}|${dirty}|${ed.saving}|${c.rendered}`;
+  if (ed.memo.bar === key) return;
+  ed.memo.bar = key;
+  rc(el.barTitle, h("h1", { title: c.title, text: c.title }),
+    h("div", { class: "muted small tabular" }, `${fmtTime(c.start)} – ${fmtTime(c.end)} · ${fmtSec(c.duration_s ?? c.end - c.start)} · ${FORMAT_LABEL[ed.st.format] || fmtFormat(ed.st.format)}`));
+  if (ed.saving) rc(el.status, h("span", { class: "spinner sm" }), "Wird gespeichert …");
+  else if (dirty) rc(el.status, h("i", { class: "ed-dot warn" }), "Nicht gespeichert");
+  else if (!c.rendered) rc(el.status, h("i", { class: "ed-dot ok" }), h("span", {}, "Gespeichert", h("span", { class: "ed-status-sub", text: " · wartet auf «Neu rendern»" })));
+  else rc(el.status, h("i", { class: "ed-dot ok" }), "Gespeichert");
+}
+
+function edRenderBusy() {
+  const ed = S.ed;
+  const busy = ed.st.busy || (Task.active && Task.data?.job_id === ed.jobId);
+  const after = !busy && ed.justSaved && !edDirty() && !(clipById(ed.clipId) || ed.st.clip).rendered;
+  const key = `${busy}|${after}`;
+  if (ed.memo.busy === key) return;
+  ed.memo.busy = key;
+  if (busy) {
+    rc(ed.el.busy, h("div", { class: "dirtybar ed-banner" }, h("div", { class: "spinner" }),
+      h("div", { class: "grow" }, h("strong", { text: "Für dieses Video läuft gerade eine Aufgabe." }),
+        h("span", { class: "muted", text: " Du kannst weiter einstellen; speichern geht erst danach." })),
+      h("button", { class: "btn sm", type: "button", onclick: async () => { await edReload(); } }, ico("refresh"), "Prüfen")));
+  } else if (after) {
+    rc(ed.el.busy, h("div", { class: "ed-banner ed-saved" }, ico("check"),
+      h("div", { class: "grow" }, h("strong", { text: "Gespeichert." }),
+        h("span", { class: "muted", text: " In der Liste mit «Neu rendern» den fertigen Clip erstellen." })),
+      h("a", { class: "btn sm", href: edListHash(ed) }, ico("back"), "Zur Liste")));
+  } else rc(ed.el.busy);
+}
+
+// ---------------------------------------------------------------- preview media
+
+function edRenderMedia() {
+  const ed = S.ed, st = ed.st, el = ed.el;
+  const url = st.plate;
+  if (url && el.video && el.video.dataset.src === url) return;
+  const keepTime = el.video ? el.video.currentTime : null;
+  edKillRenderer();
+  if (el.video) { el.video.pause(); el.video.removeAttribute("src"); el.video.load(); }
+  if (url) {
+    const v = h("video", { preload: "auto", playsInline: true, "aria-label": "Vorschau des Clips mit Untertiteln" });
+    v.dataset.src = url;
+    v.src = url;
+    v.muted = lsGet("cf.edmute") === "1";
+    v.addEventListener("loadedmetadata", () => {
+      const dur = v.duration || 0;
+      v.currentTime = keepTime !== null ? Math.min(keepTime, Math.max(0, dur - 0.05)) : Math.min(0.6, dur / 2);
+      edSyncTransport();
+    }, { once: true });
+    for (const evt of ["play", "pause", "timeupdate", "durationchange", "volumechange", "ended"]) v.addEventListener(evt, edSyncTransport);
+    v.addEventListener("play", () => S.el.previewBox?.querySelector("video")?.pause());
+    v.addEventListener("click", edTogglePlay);
+    v.addEventListener("error", () => { if (v.error) { ed.videoErr = true; edRenderMsg(); } });
+    el.video = v; ed.videoErr = false;
+    rc(el.media, v);
+    edMakeRenderer();
+  } else {
+    el.video = null;
+    const thumb = st.clip?.thumb;
+    rc(el.media, thumb ? h("img", { class: "ed-poster", src: thumb, alt: "" }) : null);
+  }
+  edSyncTransport();
+  ed.memo.msg = null; edRenderMsg();
+}
+
+function edTogglePlay() {
+  const v = S.ed?.el.video; if (!v) return;
+  if (v.paused) { if (v.ended) v.currentTime = 0; v.play().catch(() => {}); } else v.pause();
+}
+
+function edTransport() {
+  const ed = S.ed, el = ed.el;
+  el.playBtn = h("button", { class: "ed-play", type: "button", onclick: edTogglePlay }, ico("play"));
+  el.seek = h("input", { class: "range ed-seek", type: "range", min: 0, max: 1, step: 0.01, value: 0, "aria-label": "Position im Clip" });
+  el.seek.addEventListener("input", () => { const v = el.video; if (v) v.currentTime = Number(el.seek.value); });
+  el.time = h("span", { class: "ed-time tabular" });
+  el.mute = h("button", {
+    class: "icon-btn sm", type: "button", onclick: () => {
+      const v = el.video; if (!v) return;
+      v.muted = !v.muted; lsSet("cf.edmute", v.muted ? "1" : "0");
+    },
+  });
+  return h("div", { class: "ed-transport" }, el.playBtn, el.seek, el.time, el.mute);
+}
+function edSyncTransport() {
+  const ed = S.ed; if (!ed?.el.playBtn) return;
+  const el = ed.el, v = el.video;
+  const dur = v?.duration && isFinite(v.duration) ? v.duration : (ed.st.clip?.duration_s || 0);
+  const cur = v ? v.currentTime : 0;
+  const playing = v && !v.paused && !v.ended;
+  el.playBtn.disabled = !v; el.seek.disabled = !v; el.mute.disabled = !v;
+  const want = playing ? "pause" : "play";
+  if (el.playBtn.dataset.icon !== want) { rc(el.playBtn, ico(want)); el.playBtn.dataset.icon = want; }
+  el.playBtn.setAttribute("aria-label", playing ? "Pause (Leertaste)" : "Abspielen (Leertaste)");
+  el.playBtn.title = playing ? "Pause (Leertaste)" : "Abspielen (Leertaste)";
+  el.seek.max = String(Math.max(0.1, dur));
+  if (document.activeElement !== el.seek) el.seek.value = String(cur);
+  el.seek.style.setProperty("--fill", `${dur ? (cur / dur) * 100 : 0}%`);
+  el.time.textContent = `${fmtPrecise(cur)} / ${fmtTime(dur)}`;
+  const muted = !!v?.muted, mi = muted ? "mute" : "volume";
+  if (el.mute.dataset.icon !== mi) { rc(el.mute, ico(mi)); el.mute.dataset.icon = mi; }
+  el.mute.setAttribute("aria-label", muted ? "Ton einschalten" : "Ton ausschalten");
+  el.mute.title = muted ? "Ton einschalten" : "Ton ausschalten";
+}
+
+/** Plate notices: missing, stale, being made, failed. */
+function edRenderMsg() {
+  const ed = S.ed; if (!ed?.el.msg) return;
+  const st = ed.st, t = ed.plateTask;
+  const running = t && (t.state === "queued" || t.state === "running");
+  const picDirty = edPicDirty();
+  const elapsed = running ? Math.max(0, Math.round(Date.now() / 1000 - (t.started || Date.now() / 1000))) : 0;
+  const key = [running, t?.state, t?.error, st.plate, st.plate_fresh, picDirty, elapsed, ed.videoErr].join("|");
+  if (ed.memo.msg === key) return;
+  ed.memo.msg = key;
+  const makeBtn = (label, cls = "btn primary") => h("button", { class: cls, type: "button", onclick: edMakePlate }, ico("refresh"), label);
+  let node = null;
+  if (running) {
+    node = h("div", { class: "ed-msg center", role: "status" },
+      h("div", { class: "spinner lg" }),
+      h("strong", { text: "Vorschau wird erstellt …" }),
+      h("span", { class: "small", text: `${edPlateStep(t.step)} · ${elapsed} s` }));
+  } else if (t && t.state === "failed") {
+    node = h("div", { class: "ed-msg center", role: "alert" }, ico("alert"),
+      h("strong", { text: "Die Vorschau konnte nicht erstellt werden." }),
+      h("span", { class: "small", text: t.error || "Unbekannter Fehler" }),
+      makeBtn("Nochmals versuchen"));
+  } else if (!st.plate) {
+    node = h("div", { class: "ed-msg center" }, h("div", { class: "ed-msg-icon" }, ico("film")),
+      h("strong", { text: "Noch keine Vorschau" }),
+      h("span", { class: "small", text: "Einmal erstellen – danach siehst du jede Änderung sofort mit Untertiteln." }),
+      makeBtn(edDirty() ? "Speichern und Vorschau erstellen" : "Vorschau erstellen"));
+  } else if (ed.videoErr) {
+    node = h("div", { class: "ed-msg top" }, ico("alert"),
+      h("span", { class: "grow" }, h("strong", { text: "Vorschau lässt sich nicht abspielen." })), makeBtn("Neu erstellen", "btn sm"));
+  } else if (!st.plate_fresh) {
+    node = h("div", { class: "ed-msg top" }, ico("alert"),
+      h("span", { class: "grow" }, h("strong", { text: "Vorschau veraltet" }), h("span", { class: "sub", text: "Bild oder Zeiten wurden geändert." })),
+      makeBtn(edDirty() ? "Speichern + erstellen" : "Vorschau erstellen", "btn sm primary"));
+  } else if (picDirty) {
+    node = h("div", { class: "ed-msg top info" }, ico("info"),
+      h("span", { class: "grow" }, h("strong", { text: "Neues Bild noch nicht sichtbar" }), h("span", { class: "sub", text: "Erst speichern, dann neue Vorschau." })),
+      makeBtn("Speichern + erstellen", "btn sm primary"));
+  }
+  rc(ed.el.msg, node);
+}
+
+function edPlateStep(step) {
+  const base = String(step || "").split(":")[0];
+  return {
+    track: "Gesichter werden gesucht", subs: "Bild wird geprüft", reframe: "Ausschnitt wird berechnet",
+    plate: "Video wird erstellt",
+  }[base] || "Dauert meist nur einige Sekunden";
+}
+
+async function edMakePlate() {
+  const ed = S.ed; if (!ed) return;
+  const t = ed.plateTask;
+  if (t && (t.state === "queued" || t.state === "running")) return;
+  if (edDirty() && !(await edSave())) return;
+  if (S.ed !== ed) return;
+  try {
+    const r = await api("POST", edPath(ed, "plate"));
+    if (S.ed === ed) edWatchPlate(r.task_id);
+  } catch (e) { toastErr(e); }
+}
+function edWatchPlate(id, started) {
+  const ed = S.ed;
+  clearTimeout(ed.plateTimer);
+  ed.plateTask = { task_id: id, state: "queued", started: started || Date.now() / 1000 };
+  edRenderMsg();
+  const tick = async () => {
+    if (S.ed !== ed) return;
+    try {
+      const t = await api("GET", `/api/tasks/${enc(id)}`);
+      if (S.ed !== ed) return;
+      ed.plateTask = t;
+      if (t.state === "done") {
+        await edReload();
+        if (S.ed !== ed) return;
+        ed.plateTask = null; edRenderMsg();
+        toast("Vorschau ist bereit.");
+        return;
+      }
+      if (t.state === "failed") { edRenderMsg(); return; }
+    } catch (e) {
+      if (e.status === 404) { ed.plateTask = { ...ed.plateTask, state: "failed", error: "Die Aufgabe ist nicht mehr bekannt (Server neu gestartet?)." }; edRenderMsg(); return; }
+    }
+    edRenderMsg();
+    ed.plateTimer = setTimeout(tick, 800);
+  };
+  ed.plateTimer = setTimeout(tick, 400);
+}
+async function edResumePlate() {
+  const ed = S.ed;
+  try {
+    const tasks = await api("GET", "/api/tasks");
+    if (S.ed !== ed) return;
+    const t = (tasks || []).find((x) => x.kind === "plate" && x.job_id === ed.jobId && x.clip_id === ed.clipId
+      && (x.state === "queued" || x.state === "running"));
+    if (t) edWatchPlate(t.task_id, t.started);
+  } catch { /* ignore */ }
+}
+
+// ---------------------------------------------------------------- caption drag handle
+
+function edCapHandle() {
+  const cap = h("div", {
+    class: "ed-cap", role: "slider", tabindex: 0, "aria-orientation": "vertical",
+    "aria-label": "Höhe der Untertitel. Ziehen oder Pfeiltasten.", title: "Ziehen, um die Untertitel nach oben oder unten zu schieben",
+  }, h("span", { class: "ed-cap-grip" }, ico("move"), h("span", { text: "Ziehen" })));
+  cap.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const ed = S.ed; if (!ed) return;
+    e.preventDefault();
+    cap.setPointerCapture(e.pointerId);
+    cap.focus({ preventScroll: true });
+    const rect = ed.el.screen.getBoundingClientRect();
+    const y0 = e.clientY, v0 = edCapY();
+    ed.dragging = true; ed.el.screen.classList.add("dragging");
+    const move = (ev) => {
+      const v = edSnap(v0 + (ev.clientY - y0) / rect.height);
+      edSet((d) => { d.style_overrides.position_y = v; }, { commit: false });
+    };
+    const up = () => {
+      cap.removeEventListener("pointermove", move);
+      cap.removeEventListener("pointerup", up);
+      cap.removeEventListener("pointercancel", up);
+      ed.dragging = false; ed.snap = null; ed.el.screen.classList.remove("dragging");
+      edCommit(); edRefresh();
+    };
+    cap.addEventListener("pointermove", move);
+    cap.addEventListener("pointerup", up);
+    cap.addEventListener("pointercancel", up);
+  });
+  cap.addEventListener("keydown", (e) => {
+    const ed = S.ed; if (!ed) return;
+    const [lo, hi] = ed.st.limits || [0.1, 0.95];
+    const cur = ed.draft.style_overrides.position_y ?? edCapY();
+    const stepV = e.shiftKey ? 0.05 : 0.01;
+    let v = null;
+    if (e.key === "ArrowUp") v = cur - stepV;
+    else if (e.key === "ArrowDown") v = cur + stepV;
+    else if (e.key === "Home") v = lo;
+    else if (e.key === "End") v = hi;
+    if (v === null) return;
+    e.preventDefault(); e.stopPropagation();
+    edSet((d) => { d.style_overrides.position_y = round3(clamp(v, lo, hi)); });
+  });
+  return cap;
+}
+
+function edSnap(v) {
+  const ed = S.ed;
+  const [lo, hi] = ed.st.limits || [0.1, 0.95];
+  v = clamp(v, lo, hi);
+  const targets = [{ v: 0.5, label: "Mitte" }];
+  const def = ed.capDef;
+  if (typeof def === "number" && Math.abs(def - 0.5) > 0.02) targets.push({ v: def, label: "Standard" });
+  ed.snap = null;
+  for (const t of targets) if (Math.abs(v - t.v) < 0.013) { v = t.v; ed.snap = t; }
+  return ed.snap ? round3(v) : Math.round(v * 200) / 200;   // snapped: exact value, else 0.5 % steps
+}
+
+/** Where the handle sits: the draft value while it is ahead of the server, else the centre the ASS really uses (caption_y). */
+function edCapY() {
+  const ed = S.ed;
+  const pending = ed.dragging || ed.assFor !== editKey(ed.draft);
+  const own = ed.draft.style_overrides.position_y;
+  if (pending && own !== undefined) return own;
+  return ed.capY ?? own ?? (Number(edVal("position_y")) || 0.68);
+}
+
+function edRenderCap() {
+  const ed = S.ed, cap = ed.el.cap; if (!cap) return;
+  const on = !!edBool("captions") && !!ed.el.video;
+  cap.hidden = !on;
+  if (!on) return;
+  const [lo, hi] = ed.st.limits || [0.1, 0.95];
+  const y = edCapY();
+  const fs = Number(edVal("font_size")) || 110;
+  const band = clamp((fs * 1.45) / (ed.st.height || 1920), 0.045, 0.3);
+  cap.style.top = `${y * 100}%`;
+  cap.style.height = `${band * 100}%`;
+  cap.setAttribute("aria-valuemin", String(Math.round(lo * 100)));
+  cap.setAttribute("aria-valuemax", String(Math.round(hi * 100)));
+  cap.setAttribute("aria-valuenow", String(Math.round(y * 100)));
+  cap.setAttribute("aria-valuetext", `${Math.round(y * 100)} % von oben`);
+}
+
+function edRenderGuides() {
+  const ed = S.ed, g = ed.el.guides; if (!g) return;
+  const [lo, hi] = ed.st.limits || [0.1, 0.95];
+  const snap = ed.dragging ? ed.snap : null;
+  const key = `${ed.dragging}|${snap?.label}|${lo}|${hi}`;
+  if (ed.memo.guides === key) return;
+  ed.memo.guides = key;
+  if (!ed.dragging) { rc(g); return; }
+  rc(g,
+    h("i", { class: "ed-off", style: { top: 0, height: `${lo * 100}%` } }),
+    h("i", { class: "ed-off", style: { top: `${hi * 100}%`, bottom: 0 } }),
+    h("span", { class: "ed-limit-label", style: { top: `calc(${lo * 100}% + 4px)` }, text: "Bereich für Untertitel" }),
+    snap ? h("i", { class: "ed-snap", style: { top: `${snap.v * 100}%` } }, h("span", { text: snap.label })) : null);
+}
+
+// ---------------------------------------------------------------- safe zone + notes
+
+function edZone() {
+  const ed = S.ed;
+  if (ed.zone) return { safe: ed.zone, labels: ed.zone.platforms || [], fromJob: true, choices: [] };
+  return zoneFor(ed.st.format);
+}
+function edToggleSafe() {
+  if (!edZone()) return;
+  safeOn = !safeOn;
+  lsSet("cf.safezone", safeOn ? "1" : "0");
+  edRefresh(true);
+}
+function edRenderSafe() {
+  const ed = S.ed, box = ed.el.safe; if (!box) return;
+  const z = edZone();
+  const key = `${safeOn}|${JSON.stringify(z?.safe)}|${z?.labels}`;
+  if (ed.memo.safe === key) return;
+  ed.memo.safe = key;
+  rc(box, z && safeOn ? safeLayer(z.safe, z.labels, { left: 0, top: 0, width: "100%", height: "100%" }) : null);
+}
+
+function edRenderUnder() {
+  const ed = S.ed, box = ed?.el.under; if (!box) return;
+  const z = edZone();
+  const key = [safeOn, z?.labels, z?.pick, ed.notes.join("¦"), ed.assErr, ed.subErr].join("|");
+  if (ed.memo.under === key) return;
+  ed.memo.under = key;
+  let ctl = null;
+  if (z) {
+    const btn = h("button", {
+      class: "safe-btn", type: "button", "aria-pressed": String(safeOn), onclick: edToggleSafe,
+      title: "Zeigt, welche Bereiche auf der Plattform von Buttons und Text verdeckt werden (S)",
+    }, "Safe Zone", h("kbd", { text: "S" }));
+    let pick = null;
+    if (!z.fromJob && z.choices.length) {
+      pick = h("button", { class: "safe-pick", type: "button", "aria-haspopup": "menu", "aria-label": `Plattform für die Safe Zone: ${z.labels[0]}` }, z.labels[0], ico("chevron"));
+      pick.addEventListener("click", (ev) => { ev.stopPropagation(); safePicker(ed.st.format, z, pick); });
+    }
+    ctl = h("div", { class: "safe-ctl" }, btn, pick,
+      h("span", { class: "muted small ed-drag-hint" }, ico("move"), "Untertitel im Bild ziehen"));
+  }
+  rc(box, ctl,
+    ed.subErr ? h("div", { class: "hint warn" }, ico("alert"), "Die Live-Untertitel konnten nicht starten. Bitte die Seite neu laden.") : null,
+    ed.assErr ? h("div", { class: "hint warn" }, ico("alert"), ed.assErr) : null,
+    ed.notes.map((n) => h("div", { class: "hint" }, ico("info"), n)));
+}
+
+// ---------------------------------------------------------------- panel: captions
+
+function edField(label, id, control, out, extra) {
+  return h("div", { class: "ed-field" },
+    h("div", { class: "ed-field-head" }, h("label", { for: id, text: label }), extra, out), control);
+}
+
+function edCaptionsPanel() {
+  const ed = S.ed, syncs = ed.syncs;
+  const sw = (key, label) => {
+    const inp = h("input", { type: "checkbox" });
+    inp.addEventListener("change", () => edSet((d) => { d[key] = inp.checked === !!ed.st.run[key] ? null : inp.checked; }));
+    syncs.push(() => { inp.checked = !!edBool(key); });
+    return h("label", { class: "switch" }, inp, label);
+  };
+  const slider = (key, label, min, max, step, fmt) => {
+    const id = `ed-${key}`;
+    const inp = h("input", { type: "range", class: "range", id, min, max, step });
+    const out = h("output", { class: "ed-val tabular" });
+    out.setAttribute("for", id);
+    inp.addEventListener("input", () => edSet((d) => { d.style_overrides[key] = Number(inp.value); }, { commit: false }));
+    inp.addEventListener("change", () => edCommit());
+    syncs.push(() => {
+      // Height: show where the captions really are when the person has not set one.
+      const v = key === "position_y" ? Number(ed.draft.style_overrides.position_y ?? edCapY()) : Number(edVal(key));
+      if (isNaN(v)) return;
+      inp.value = String(v);
+      out.textContent = fmt(v);
+      inp.style.setProperty("--fill", `${((v - min) / (max - min)) * 100}%`);
+      inp.setAttribute("aria-valuetext", fmt(v));
+    });
+    return [id, inp, out];
+  };
+  const color = (key, label) => {
+    const id = `ed-${key}`;
+    const inp = h("input", { type: "color", id });
+    const hex = h("span", { class: "ed-hex tabular" });
+    inp.addEventListener("input", () => edSet((d) => { d.style_overrides[key] = inp.value.toUpperCase(); }, { commit: false }));
+    inp.addEventListener("change", () => edCommit());
+    syncs.push(() => { const v = String(edVal(key) || "#000000"); inp.value = v.toLowerCase(); hex.textContent = v.toUpperCase(); });
+    return h("label", { class: "ed-color", for: id }, inp, h("span", { class: "ed-color-text" }, h("span", { text: label }), hex));
+  };
+
+  // Style tiles
+  const tiles = h("div", { class: "ed-tiles", role: "radiogroup", "aria-label": "Stil der Untertitel" });
+  ed.renderTiles = () => {
+    const cur = edStyleName();
+    const rank = (n) => { const i = STYLE_ORDER.indexOf(n); return i < 0 ? 99 : i; };
+    const names = [...ed.st.styles].sort((a, b) => rank(a) - rank(b));
+    rc(tiles, names.map((name) => {
+      const p = ed.presets[name];
+      const words = p?.uppercase === false ? ["So", "geht's"] : ["SO", "GEHT'S"];
+      const sample = h("span", { class: "ed-tile-sample", "aria-hidden": "true" });
+      if (p) {
+        sample.style.fontFamily = edFontFamily(p.font);
+        sample.style.color = p.primary;
+        const ow = p.outline ? Math.max(1, (p.outline / (p.font_size || 110)) * 22 * 2) : 0;
+        sample.style.webkitTextStroke = ow ? `${ow.toFixed(1)}px ${p.outline_color}` : "";
+        append(sample, [`${words[0]} `, h("span", { style: { color: p.highlight }, text: words[1] })]);
+      } else append(sample, [h("span", { class: "skel", style: { display: "inline-block", width: "70%", height: "16px" } })]);
+      return h("button", {
+        class: "ed-tile", type: "button", role: "radio", "aria-checked": String(name === cur), "data-name": name,
+        onclick: () => {
+          if (name === edStyleName()) return;
+          edSet((d) => {
+            d.style = name === ed.st.run.style ? null : name;
+            // A new look starts clean; only the chosen height stays.
+            const pos = d.style_overrides.position_y;
+            d.style_overrides = pos !== undefined ? { position_y: pos } : {};
+          });
+        },
+      }, sample, h("span", { class: "ed-tile-name" }, STYLE_LABEL[name] || name, name === ed.st.run.style ? h("span", { class: "muted", text: " · Lauf" }) : null));
+    }));
+  };
+  syncs.push(() => {
+    const cur = edStyleName();
+    for (const b of tiles.querySelectorAll(".ed-tile")) b.setAttribute("aria-checked", String(b.dataset.name === cur));
+  });
+  ed.renderTiles();
+
+  const [lo, hi] = ed.st.limits || [0.1, 0.95];
+  const fsz = slider("font_size", "Schriftgrösse", 40, 220, 2, (v) => String(Math.round(v)));
+  const pos = slider("position_y", "Höhe", lo, hi, 0.005, (v) => `${Math.round(v * 100)} % von oben`);
+  const outl = slider("outline", "Rand", 0, 20, 1, (v) => (v ? String(Math.round(v)) : "kein Rand"));
+  const wpl = slider("words_per_line", "Wörter pro Zeile", 1, 8, 1, (v) => `${Math.round(v)} ${Math.round(v) === 1 ? "Wort" : "Wörter"}`);
+  const posReset = h("button", {
+    class: "link-btn", type: "button", title: "Höhe wie im Stil vorgesehen",
+    onclick: () => edSet((d) => { delete d.style_overrides.position_y; }),
+  }, "Standard");
+  syncs.push(() => { posReset.hidden = ed.draft.style_overrides.position_y === undefined; });
+
+  const upper = h("input", { type: "checkbox" });
+  upper.addEventListener("change", () => edSet((d) => { d.style_overrides.uppercase = upper.checked; }));
+  syncs.push(() => { upper.checked = !!edVal("uppercase"); });
+
+  const clearOv = h("button", { class: "btn ghost sm", type: "button", onclick: () => edSet((d) => { d.style_overrides = {}; }) }, ico("undo"), "Eigene Anpassungen entfernen");
+  syncs.push(() => { clearOv.hidden = !Object.keys(ed.draft.style_overrides).length; });
+
+  const styleSet = h("fieldset", { class: "ed-fieldset" },
+    h("legend", { class: "sr-only", text: "Aussehen der Untertitel" }),
+    h("div", { class: "ed-section" }, h("div", { class: "ed-section-head" }, h("h3", { text: "Stil" })), tiles),
+    h("div", { class: "ed-section" },
+      h("div", { class: "ed-section-head" }, h("h3", { text: "Grösse und Platz" })),
+      edField("Schriftgrösse", fsz[0], fsz[1], fsz[2]),
+      edField("Höhe", pos[0], pos[1], pos[2], posReset),
+      edField("Wörter pro Zeile", wpl[0], wpl[1], wpl[2]),
+      edField("Rand", outl[0], outl[1], outl[2])),
+    h("div", { class: "ed-section" },
+      h("div", { class: "ed-section-head" }, h("h3", { text: "Farben" })),
+      h("div", { class: "ed-colors" },
+        color("primary", "Text"), color("highlight", "Aktuelles Wort"),
+        color("keywords_color", "Schlüsselwörter"), color("outline_color", "Rand")),
+      h("label", { class: "switch", style: { marginTop: "4px" } }, upper, "Grossbuchstaben")),
+    h("div", { class: "ed-row-end" }, clearOv));
+  const offHint = h("p", { class: "hint", style: { marginTop: "-4px" } }, ico("info"), "Untertitel sind aus. Schalte sie ein, um den Stil zu ändern.");
+  syncs.push(() => { const on = !!edBool("captions"); styleSet.disabled = !on; styleSet.classList.toggle("off", !on); offHint.hidden = on; });
+
+  return h("div", { class: "ed-panel-body" },
+    h("div", { class: "ed-section ed-switches" }, sw("captions", "Untertitel zeigen"), sw("hook", "Hook-Text am Anfang")),
+    offHint, styleSet);
+}
+
+const edLoadedFonts = new Set();
+function edFontFamily(name) {
+  const key = String(name || "").toLowerCase();
+  const url = S.ed?.presetFonts?.[key] || S.ed?.fonts?.[key];
+  if (url && !edLoadedFonts.has(key) && "FontFace" in window) {
+    edLoadedFonts.add(key);
+    try {
+      const f = new FontFace(`cf-${key}`, `url("${url}")`);
+      f.load().then((ff) => document.fonts.add(ff)).catch(() => edLoadedFonts.delete(key));
+    } catch { /* bad font */ }
+  }
+  return url ? `"cf-${key}", var(--font-display)` : "var(--font-display)";
+}
+
+async function edLoadPresets() {
+  const ed = S.ed;
+  await Promise.all(ed.st.styles.map(async (name) => {
+    try {
+      const r = await api("POST", edPath(ed, "ass"), { edit: { ...canonEdit(ed.draft), style: name, style_overrides: {} } });
+      if (S.ed !== ed) return;
+      ed.presets[name] = r.style;
+      Object.assign(ed.presetFonts, r.fonts || {});
+    } catch { /* tile shows the name only */ }
+  }));
+  if (S.ed === ed) { ed.renderTiles?.(); edRefresh(); }
+}
+
+// ---------------------------------------------------------------- panel: picture
+
+function edPicturePanel() {
+  const ed = S.ed, syncs = ed.syncs, el = ed.el;
+  const cards = h("div", { class: "ed-layouts", role: "radiogroup", "aria-label": "Bildaufteilung" },
+    ed.st.layouts.map((name) => {
+      const b = h("button", {
+        class: "ed-layout", type: "button", role: "radio", "data-name": name,
+        onclick: () => edSet((d) => {
+          d.layout = name === ed.st.run.layout ? null : name;
+          if (!["auto", "crop"].includes(d.layout ?? ed.st.run.layout)) d.crop_x = null;   // no crop: no position
+        }),
+      },
+        h("span", { class: `ed-layout-pic lp-${name}`, "aria-hidden": "true" }, h("i"), h("i")),
+        h("span", { class: "ed-layout-text" },
+          h("strong", {}, h("span", { class: "ed-layout-name", text: LAYOUT_LABEL[name] || name }),
+            name === ed.st.run.layout ? h("span", { class: "muted", text: " · Lauf" }) : null),
+          h("span", { class: "muted small", text: LAYOUT_HINT[name] || "" })));
+      return b;
+    }));
+  syncs.push(() => {
+    const cur = edLayout();
+    for (const b of cards.querySelectorAll(".ed-layout")) {
+      b.setAttribute("aria-checked", String(b.dataset.name === cur));
+      if (b.dataset.name === "auto") {
+        const r = ed.resolved && ed.resolved !== "auto" ? (LAYOUT_SHORT[ed.resolved] || ed.resolved) : null;
+        b.querySelector(".ed-layout-name").textContent = r ? `Automatisch (${r})` : "Automatisch";
+        b.title = r ? `Für die aktuelle Vorschau hat «Automatisch» ${r} gewählt.` : "";
+      }
+    }
+  });
+
+  // Crop position (only for the crop layout)
+  const follow = h("input", { type: "checkbox" });
+  follow.addEventListener("change", () => edSet((d) => {
+    if (follow.checked) { ed.lastCrop = d.crop_x ?? ed.lastCrop; d.crop_x = null; }
+    else d.crop_x = ed.lastCrop ?? 0.5;
+  }));
+  const cx = h("input", { type: "range", class: "range", id: "ed-crop", min: 0, max: 1, step: 0.01 });
+  const cxOut = h("output", { class: "ed-val tabular" });
+  cxOut.setAttribute("for", "ed-crop");
+  cx.addEventListener("input", () => edSet((d) => { d.crop_x = Number(cx.value); }, { commit: false }));
+  cx.addEventListener("change", () => edCommit());
+  el.cropFrame = h("div", { class: "crop-frame", "aria-hidden": "true" });
+  el.cropWin = h("div", { class: "crop-win" });
+  el.cropMsg = h("div", { class: "crop-msg" });
+  el.cropFrame.append(el.cropWin, el.cropMsg);
+  el.cropFrame.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || ed.draft.crop_x === null || !ed.cropAspect) return;
+    e.preventDefault();
+    el.cropFrame.setPointerCapture(e.pointerId);
+    const rect = el.cropFrame.getBoundingClientRect();
+    const ww = edCropWidth();
+    const setX = (ev) => {
+      const v = clamp((ev.clientX - rect.left) / rect.width, ww / 2, 1 - ww / 2);
+      edSet((d) => { d.crop_x = Math.round(v * 100) / 100; }, { commit: false });
+    };
+    setX(e);
+    const up = () => { el.cropFrame.removeEventListener("pointermove", setX); el.cropFrame.removeEventListener("pointerup", up); el.cropFrame.removeEventListener("pointercancel", up); edCommit(); };
+    el.cropFrame.addEventListener("pointermove", setX);
+    el.cropFrame.addEventListener("pointerup", up);
+    el.cropFrame.addEventListener("pointercancel", up);
+  });
+  const cropSec = h("div", { class: "ed-section" },
+    h("div", { class: "ed-section-head" }, h("h3", { text: "Ausschnitt" })),
+    h("label", { class: "switch" }, follow, "Automatisch dem Gesicht folgen"),
+    el.cropFrame,
+    edField("Position links – rechts", "ed-crop", cx, cxOut));
+  const autoHint = h("p", { class: "muted small", text: "«Automatisch» hat Zuschneiden gewählt. Eine feste Position gilt, solange es dabei bleibt." });
+  cropSec.insertBefore(autoHint, cropSec.children[1]);
+  syncs.push(() => {
+    const lay = edLayout();
+    const show = lay === "crop" || (lay === "auto" && ed.resolved === "crop");
+    cropSec.hidden = !show;
+    autoHint.hidden = lay !== "auto";
+    if (show && !ed.cropLoad) edLoadCropFrame();
+    const v = ed.draft.crop_x;
+    follow.checked = v === null;
+    cx.disabled = v === null;
+    cx.value = String(v ?? 0.5);
+    cx.style.setProperty("--fill", `${(v ?? 0.5) * 100}%`);
+    cxOut.textContent = v === null ? "folgt dem Gesicht" : v < 0.45 ? `${Math.round(v * 100)} % · eher links` : v > 0.55 ? `${Math.round(v * 100)} % · eher rechts` : `${Math.round(v * 100)} % · Mitte`;
+    edRenderCropWin();
+  });
+
+  const note = h("p", { class: "hint ed-pic-note" });
+  syncs.push(() => {
+    const dirty = edPicDirty();
+    note.classList.toggle("warn", dirty);
+    rc(note, ico(dirty ? "alert" : "info"), dirty
+      ? "Noch nicht in der Vorschau: erst «Speichern», dann «Vorschau erstellen»."
+      : "Bildänderungen brauchen eine neue Vorschau (dauert ein paar Sekunden).");
+  });
+  return h("div", { class: "ed-panel-body" }, note,
+    h("div", { class: "ed-section" }, h("div", { class: "ed-section-head" }, h("h3", { text: "Bildaufteilung" })), cards),
+    cropSec);
+}
+
+function edCropWidth() {
+  const ed = S.ed;
+  if (!ed.cropAspect) return 0.32;
+  return clamp((ed.st.width / ed.st.height) / ed.cropAspect, 0.05, 1);
+}
+function edRenderCropWin() {
+  const ed = S.ed, el = ed.el; if (!el.cropWin) return;
+  const v = ed.draft.crop_x;
+  const ww = edCropWidth();
+  const c = clamp(v ?? 0.5, ww / 2, 1 - ww / 2);
+  el.cropWin.style.width = `${ww * 100}%`;
+  el.cropWin.style.left = `${(c - ww / 2) * 100}%`;
+  el.cropFrame.classList.toggle("auto", v === null);
+  el.cropFrame.classList.toggle("ready", !!ed.cropAspect);
+  if (ed.cropAspect) el.cropFrame.style.aspectRatio = String(ed.cropAspect);
+}
+
+async function edLoadCropFrame() {
+  const ed = S.ed, el = ed.el;
+  if (ed.cropLoad || !el.cropFrame) return;
+  ed.cropLoad = true;
+  rc(el.cropMsg, h("div", { class: "spinner" }));
+  const c = ed.st.clip;
+  try {
+    const at = c.start + Math.min(3, (c.end - c.start) / 3);
+    const p = await api("GET", `/api/jobs/${enc(ed.jobId)}/preview?start=${at.toFixed(2)}&end=${Math.min(c.end, at + 2).toFixed(2)}`);
+    if (S.ed !== ed) return;
+    const v = h("video", { muted: true, preload: "auto", playsInline: true, tabindex: -1 });
+    v.muted = true;
+    v.addEventListener("loadedmetadata", () => {
+      ed.cropAspect = v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : 16 / 9;
+      v.currentTime = Math.max(0, at - (p.offset || 0));
+      rc(el.cropMsg);
+      edRenderCropWin();
+    }, { once: true });
+    v.addEventListener("error", () => rc(el.cropMsg, h("span", { class: "small", text: "Bild konnte nicht geladen werden." })));
+    v.src = p.url;
+    el.cropVideo = v;
+    el.cropFrame.prepend(v);
+  } catch (e) {
+    if (S.ed !== ed) return;
+    rc(el.cropMsg, h("span", { class: "small", text: e.status === 404 ? "Bild hier nicht verfügbar (nur Ton geladen). Der Regler funktioniert trotzdem." : e.message }));
+  }
+}
+
+// ---------------------------------------------------------------- panel: trim (reuses the review trim editor)
+
+function edTrimPanel() {
+  const ed = S.ed;
+  ed.el.trimSlot = h("div", { class: "ed-trim" });
+  return h("div", { class: "ed-panel-body" },
+    h("p", { class: "hint" }, ico("info"), "Zeiten und Wörter werden sofort gespeichert. Danach braucht es eine neue Vorschau."),
+    ed.el.trimSlot);
+}
+
+// ---------------------------------------------------------------- panel: templates
+
+async function edLoadTemplates() {
+  const ed = S.ed;
+  try { S.templates = await api("GET", "/api/templates"); }
+  catch { S.templates = S.templates || []; }
+  if (S.ed === ed) edRenderTemplates();
+}
+
+function edTemplatesPanel() {
+  const ed = S.ed;
+  ed.el.tplList = h("div", { class: "tpl-list" });
+  const name = h("input", { class: "input", id: "ed-tpl-name", maxLength: 60, autocomplete: "off", placeholder: "z. B. Mein Podcast-Look" });
+  const warn = h("p", { class: "hint", hidden: true });
+  const save = h("button", { class: "btn primary", type: "submit" }, ico("check"), "Als Vorlage speichern");
+  const upd = () => {
+    const v = name.value.trim().toLowerCase();
+    const hit = (S.templates || []).find((t) => t.name.toLowerCase() === v || t.id === slug(v));
+    warn.hidden = !hit;
+    if (hit) rc(warn, ico("info"), `Ersetzt die bestehende Vorlage «${hit.name}».`);
+    save.disabled = !v;
+  };
+  name.addEventListener("input", upd);
+  name.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); name.value = ""; upd(); name.blur(); } });
+  const form = h("form", { class: "tpl-form" },
+    h("label", { for: "ed-tpl-name", class: "field-label", text: "Name der Vorlage" }),
+    h("div", { class: "tpl-form-row" }, name, save), warn,
+    h("p", { class: "muted small", text: "Speichert Stil, Farben, Grösse, Höhe, Bildaufteilung, Hook und Untertitel an/aus – nicht den Bildausschnitt." }));
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const n = name.value.trim(); if (!n) return;
+    const edit = canonEdit(ed.draft); delete edit.crop_x;
+    save.disabled = true;
+    try {
+      await api("POST", "/api/templates", { name: n, edit });
+      name.value = ""; upd();
+      toast(`Vorlage «${n}» gespeichert.`);
+      await edLoadTemplates();
+    } catch (err) { toastErr(err); save.disabled = false; }
+  });
+  upd();
+  if (S.templates) queueMicrotask(edRenderTemplates);
+  else rc(ed.el.tplList, h("div", { class: "skel", style: { height: "48px" } }));
+  return h("div", { class: "ed-panel-body" },
+    h("div", { class: "ed-section" }, h("div", { class: "ed-section-head" }, h("h3", { text: "Vorlage anwenden" })), ed.el.tplList),
+    h("div", { class: "ed-section" }, h("div", { class: "ed-section-head" }, h("h3", { text: "Aktuellen Look speichern" })), form));
+}
+
+function edTplDesc(t) {
+  const e = canonEdit(t.edit), bits = [];
+  bits.push(e.style ? `Stil ${STYLE_LABEL[e.style] || e.style}` : "Stil vom Lauf");
+  if (e.layout) bits.push(LAYOUT_LABEL[e.layout] || e.layout);
+  const n = Object.keys(e.style_overrides).length;
+  if (n) bits.push(`${n} ${n === 1 ? "Anpassung" : "Anpassungen"}`);
+  if (e.captions === false) bits.push("ohne Untertitel");
+  if (e.hook === false) bits.push("ohne Hook");
+  return bits.join(" · ");
+}
+
+function edRenderTemplates() {
+  const ed = S.ed, box = ed?.el.tplList; if (!box) return;
+  const list = S.templates || [];
+  if (!list.length) {
+    rc(box, h("div", { class: "tpl-empty" }, ico("layers"),
+      h("p", { text: "Noch keine Vorlagen. Speichere unten deinen Look – dann kannst du ihn bei anderen Clips mit einem Klick verwenden." })));
+    return;
+  }
+  rc(box, list.map((t) => {
+    if (ed.tplDel === t.id) {
+      return h("div", { class: "tpl-row confirm", role: "group", "aria-label": `Vorlage ${t.name} löschen` },
+        h("div", { class: "grow" }, h("strong", { text: `«${t.name}» löschen?` }), h("div", { class: "muted small", text: "Das lässt sich nicht rückgängig machen." })),
+        h("button", { class: "btn sm danger", type: "button", onclick: () => edDeleteTemplate(t) }, ico("trash"), "Löschen"),
+        h("button", { class: "btn ghost sm", type: "button", onclick: () => { ed.tplDel = null; edRenderTemplates(); } }, "Abbrechen"));
+    }
+    return h("div", { class: "tpl-row" },
+      h("div", { class: "grow" }, h("strong", { text: t.name }), h("div", { class: "muted small", text: edTplDesc(t) })),
+      h("button", { class: "btn sm", type: "button", onclick: () => edApplyTemplate(t) }, "Anwenden"),
+      h("button", {
+        class: "icon-btn sm", type: "button", "aria-label": `Vorlage «${t.name}» löschen`, title: "Löschen",
+        onclick: () => { ed.tplDel = t.id; edRenderTemplates(); box.querySelector(".tpl-row.confirm .btn")?.focus(); },
+      }, ico("trash")));
+  }));
+}
+
+function edApplyTemplate(t) {
+  edSet((d) => {
+    const tpl = canonEdit(t.edit), cx = d.crop_x;
+    Object.assign(d, tpl);
+    d.crop_x = cx;   // the crop position belongs to this clip
+  });
+  toast(`Vorlage «${t.name}» angewendet. Mit «Speichern» übernehmen.`, { action: { label: "Rückgängig", fn: edUndo } });
+}
+
+async function edDeleteTemplate(t) {
+  const ed = S.ed;
+  try {
+    await api("DELETE", `/api/templates/${enc(t.id)}`);
+    ed.tplDel = null;
+    S.templates = (S.templates || []).filter((x) => x.id !== t.id);
+    edRenderTemplates();
+    toast(`Vorlage «${t.name}» gelöscht.`);
+  } catch (e) { toastErr(e); }
+}
+
+// ---------------------------------------------------------------- keyboard (editor)
+
+function edKey(e) {
+  const ed = S.ed;
+  const text = isTextEntry(e.target);
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && !e.altKey) {
+    const k = e.key.toLowerCase();
+    if (k === "s") { e.preventDefault(); if (ed?.st) edSave(); return; }
+    if (text || !ed?.st) return;
+    if (k === "z" && !e.shiftKey) { e.preventDefault(); edUndo(); return; }
+    if ((k === "z" && e.shiftKey) || k === "y") { e.preventDefault(); edRedo(); return; }
+    return;
+  }
+  if (e.key === "Escape") {
+    if (closePop()) { e.preventDefault(); return; }
+    if (text) { e.target.blur(); return; }
+    e.preventDefault(); edLeave(); return;
+  }
+  if (text || e.altKey || mod || !ed?.st) return;
+  if (S.pop) return;
+  if (e.key === "?" || (e.shiftKey && e.code === "Slash")) { e.preventDefault(); openHelp(); return; }
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (k === " ") {
+    const t = e.target;
+    if (t?.tagName === "BUTTON" || t?.tagName === "A" || t?.type === "checkbox" || t?.type === "radio") return;
+    e.preventDefault();
+    edTogglePlay();
+    return;
+  }
+  if (k === "s") { e.preventDefault(); edToggleSafe(); }
+}
+
 // ================================================================ keyboard
 
 document.addEventListener("pointerdown", () => { S._userInteracted = true; }, { capture: true });
@@ -1572,6 +2766,7 @@ document.addEventListener("keydown", (e) => {
   S._userInteracted = true;
   const help = $("#help-dialog");
   if (help.open) return;
+  if (S.page === "editor") { edKey(e); return; }
   if (e.key === "Escape") {
     if (closePop()) { e.preventDefault(); return; }
     if (S.titleEdit) { S.titleEdit = false; renderDetails(clipById(S.sel)); return; }
@@ -1592,6 +2787,7 @@ document.addEventListener("keydown", (e) => {
     case "x": case "r": if (c) { e.preventDefault(); decide(c.clip_id, "rejected"); } break;
     case "u": if (c && !isPending(c)) { e.preventDefault(); decide(c.clip_id, "proposed"); } break;
     case "e": if (c) { e.preventDefault(); toggleTrim(); } break;
+    case "b": if (c) { e.preventDefault(); goEditor(c.clip_id); } break;
     case "s": if (c) { e.preventDefault(); toggleSafe(); } break;
     case "t": if (c) { e.preventDefault(); S.titleEdit = true; renderDetails(c); } break;
     case " ": {

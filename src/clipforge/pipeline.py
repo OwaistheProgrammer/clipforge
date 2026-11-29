@@ -9,7 +9,7 @@ from . import options as run_options
 from . import platforms, review, sources
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
-from .models import Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
+from .models import ClipQc, Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
 from .stages import (audio, boundaries, captions, critic, export, fetch_sections, ingest, probe, qc, quality, render,
                      reframe, score, select, signals, subs, titles, track)
 from .stages import transcribe as transcribe_stage
@@ -156,9 +156,6 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
     # the person's decisions from the review UI (M10) on top of the plan; rejected clips are not rendered
     planned = [c for c in review.apply(plan.clips, rev) if c.status != "rejected"]
     clips = quality.apply_fixes(planned, quality.load_fixes(job))
-    fonts_dir = captions.ensure_job_fonts(job, p["output"]["style"])
-    caption_y = captions.load_style(p["output"]["style"]).get("position_y", 0.68)
-    script_fonts = sorted(captions.load_style(p["output"]["style"])["script_fonts"].items())
     if mode_b:   # download the video around each clip (with a buffer), nothing twice
         stage("fetch_sections", fetch_sections.VERSION,
               make_cache_key("fetch_sections", fetch_sections.VERSION, url=src_info.url, fmt=src_info.format_id,
@@ -168,51 +165,8 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                                                          "min_match", "min_peak_margin")}),
               lambda: fetch_sections.run(job, settings, clips, cookies_from_browser, log))
     tkey = json_key(job.path("transcript.json"))
-    tr_words = review.all_words(job.load_model("transcript.json", Transcript))
-    # platform safe zones per format (M11); without platforms the keys stay as before
-    zones = {f: z for f in p["output"]["formats"] if (z := platforms.safe_zone(p, f))}
-    lang = job.load_model("transcript.json", Transcript).language
-    def render_clip(clip):
-        cid = clip.clip_id
-        log(f" clip {cid}: {clip.start:.1f}-{clip.end:.1f}s ({clip.end - clip.start:.0f}s) score {clip.score} - {clip.title}")
-        win = {"start": clip.start, "end": clip.end}
-        all_warnings.extend(fetch_sections.ensure(job, settings, clip, cookies_from_browser, log))  # mode b: load more
-        vkey = sources.video_key(job, clip.start, clip.end)     # mode a: the whole file, as before
-        stage(f"track:{cid}", track.VERSION,
-              make_cache_key("track", track.VERSION, video=vkey, win=win, faces=prof["faces"], cfg=p["faces"]),
-              lambda: track.run(job, clip, settings))
-        bs_cfg = {k: v for k, v in p["burned_subs"].items() if k not in ("action", "blur")}
-        stage(f"subs:{cid}", subs.VERSION,
-              make_cache_key("subs", subs.VERSION, video=vkey, win=win, transcript=tkey, cfg=bs_cfg),
-              lambda: subs.run(job, clip, p))
-        stage(f"reframe:{cid}", reframe.VERSION,
-              make_cache_key("reframe", reframe.VERSION, tracks=json_key(job.path(f"clips/{cid}/tracks.json")),
-                             subs=json_key(job.path(f"clips/{cid}/burned_subs.json")),
-                             action=p["burned_subs"]["action"], out=p["output"], layout=p["layout"],
-                             sizes={f: p["format_sizes"][f] for f in p["output"]["formats"]},
-                             caption_y=caption_y, peak=clip.peak),
-              lambda: reframe.run(job, clip, p, caption_y))
-        stage(f"captions:{cid}", captions.VERSION,
-              make_cache_key("captions", captions.VERSION, transcript=tkey, win=win, style=_style_key(p["output"]["style"]),
-                             reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
-                             fonts=fonts_dir is not None, script_fonts=script_fonts,
-                             label=captions.part_label(p, lang, clip), burn=p["output"].get("captions", True),
-                             hook=captions.hook_text(p, clip), title=clip.title, cap_cfg=p.get("captions"),
-                             tracks=json_key(job.path(f"clips/{cid}/tracks.json")),
-                             **({"words": review.edits_in(rev, clip.start, clip.end, tr_words)}
-                                if review.edits_in(rev, clip.start, clip.end, tr_words) else {}),
-                             **({"safe": zones, "safe_v": 2} if zones else {})),   # safe_v: zone layout code
-              lambda: captions.run(job, clip, p, rev))
-        for fmt in p["output"]["formats"]:
-            stage(f"render:{cid}:{fmt}", render.VERSION,
-                  make_cache_key("render", render.VERSION, video=vkey, win=win, fmt=fmt,
-                                 reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
-                                 ass=json_key(job.path(f"clips/{cid}/captions_{fmt}.ass")),
-                                 subs=json_key(job.path(f"clips/{cid}/burned_subs.json")),
-                                 blur=p["burned_subs"]["blur"], layout=p["layout"],
-                                 prof=prof["render"], cfg=p["render"], enc=settings.devices["render"]),
-                  lambda: render.run(job, clip, settings, fonts_dir, fmt))
-
+    render_clip = clip_runner(job, settings, rev, stage, log, all_warnings, cookies_from_browser)
+    zones = {f: z for f in p["output"]["formats"] if (z := platforms.safe_zone(p, f))}   # M11, for the qc key
 
     skipped: set[str] = set()
     for clip in clips:
@@ -250,7 +204,33 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                   lambda: run_qc(clip))
             return job.load_model(f"clips/{cid}/qc_tech.json", QcTech)
 
+        def crit_key(clip, start, end, failed):
+            return make_cache_key("critic_one", critic.VERSION, cfg=p.get("critic"), llm=prof["llm"],
+                                  prompt=select.prompt_hash(critic.prompt_name(p)), transcript=tkey,
+                                  lang=p["select"]["reason_language"], mocked=llm_fn is not None,
+                                  lengths=p["clips"], pads=p["boundaries"], source=json_key(job.path("source.json")),
+                                  clip=(clip.clip_id, round(start, 3), round(end, 3), clip.title, clip.part,
+                                        clip.parts, sorted(failed)))
+
+        def old_critique(clip, failed):
+            """The critique of an earlier run for the same text, times and failed checks (a new look only)."""
+            try:
+                old = job.load_model(f"clips/{clip.clip_id}/qc.json", ClipQc)
+            except Exception:   # noqa: BLE001 - missing or from an older version: ask the critic
+                return None
+            want = crit_key(clip, clip.start, clip.end, failed)
+            for k, r in zip(old.critic_keys, old.rounds):
+                if k == want and r.critic.verdict != "skipped":
+                    return r.critic
+            return None
+
         def critic_round(n, items):
+            reused = {c.clip_id: cr for c, f in items if (cr := old_critique(c, quality.failed_names(f)))}
+            items = [(c, f) for c, f in items if c.clip_id not in reused]
+            for cid in reused:
+                log(f"  [cache] critic {cid} (same text and times)")
+            if not items:
+                return reused
             name = f"qc/critic_r{n}.json"
             key = make_cache_key("critic", critic.VERSION, cfg=p.get("critic"), llm=prof["llm"],
                                  prompt=select.prompt_hash(critic.prompt_name(p)), transcript=tkey,
@@ -276,7 +256,7 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                 return {"outputs": [name], "device": "CPU", "warnings": warn,
                         "retry": skipped and p.get("critic", {}).get("enabled", True)}
             stage(f"critic:r{n}", critic.VERSION, key, fn)
-            return job.load_model(name, Critiques).items
+            return {**job.load_model(name, Critiques).items, **reused}
 
         def score_clip(clip, crit, checks):
             return score.clip_score(clip, crit, quality.candidate_of(cands, clip), checks,
@@ -292,10 +272,112 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
 
         quality.run_rounds(job, settings, [c for c in planned if c.clip_id not in skipped], render_clip,
                            check_clip, critic_round, score_clip, log, done_key, all_words,
-                           job.load_model("probe.json", ProbeInfo).duration_s)
+                           job.load_model("probe.json", ProbeInfo).duration_s, crit_key)
 
     # export always reruns (cheap) so results.json reflects all warnings of this run
     job.run_stage("export", export.VERSION, f"run:{time.time()}", lambda: export.run(job, settings.profile_name, all_warnings, p["clips"]["render_min_score"],
                                      p["output"]["formats"], qc_on, skipped, rev, p), log)
     log(f"Fertig in {time.perf_counter() - t_start:.0f}s -> {job.path('export')}")
     return job.dir
+
+
+def clip_runner(job, settings: Settings, rev, stage, log, warnings: list[str], cookies_from_browser=None):
+    """render_clip(clip, plate=False): track, burned subs, reframe, captions and render of one clip, all cached.
+    The settings of the clip are the run settings plus its editor settings (review.json, M13).
+    plate=True: only the editor's clean video of the first format (no captions, no caption files)."""
+    p, prof = settings.pipeline, settings.profile
+    tkey = json_key(job.path("transcript.json"))
+    tr = job.load_model("transcript.json", Transcript)
+    tr_words = review.all_words(tr)
+    lang = tr.language
+
+    def render_clip(clip, plate: bool = False):
+        cid = clip.clip_id
+        cp = review.clip_settings(p, clip.edit)        # p itself when the clip has no editor settings
+        if cp is not p and cp["output"]["style"] != p["output"]["style"] and cp["output"]["style"] not in review.styles():
+            warnings.append(f"{cid}: style '{cp['output']['style']}' no longer exists, using '{p['output']['style']}'")
+            cp["output"]["style"] = p["output"]["style"]
+        style = captions.style_for(cp)
+        fonts_dir = captions.ensure_job_fonts(job, cp["output"]["style"])
+        caption_y = style.get("position_y", 0.68)
+        script_fonts = sorted(style["script_fonts"].items())
+        over = cp["output"].get("style_overrides") or {}
+        # platform safe zones per format (M11); without platforms the keys stay as before
+        zones = {f: z for f in cp["output"]["formats"] if (z := platforms.safe_zone(cp, f))}
+        log(f" clip {cid}: {clip.start:.1f}-{clip.end:.1f}s ({clip.end - clip.start:.0f}s) score {clip.score} - {clip.title}")
+        win = {"start": clip.start, "end": clip.end}
+        warnings.extend(fetch_sections.ensure(job, settings, clip, cookies_from_browser, log))  # mode b: load more
+        vkey = sources.video_key(job, clip.start, clip.end)     # mode a: the whole file, as before
+        stage(f"track:{cid}", track.VERSION,
+              make_cache_key("track", track.VERSION, video=vkey, win=win, faces=prof["faces"], cfg=cp["faces"]),
+              lambda: track.run(job, clip, settings))
+        bs_cfg = {k: v for k, v in cp["burned_subs"].items() if k not in ("action", "blur")}
+        stage(f"subs:{cid}", subs.VERSION,
+              make_cache_key("subs", subs.VERSION, video=vkey, win=win, transcript=tkey, cfg=bs_cfg),
+              lambda: subs.run(job, clip, cp))
+        stage(f"reframe:{cid}", reframe.VERSION,
+              make_cache_key("reframe", reframe.VERSION, tracks=json_key(job.path(f"clips/{cid}/tracks.json")),
+                             subs=json_key(job.path(f"clips/{cid}/burned_subs.json")),
+                             action=cp["burned_subs"]["action"], out=cp["output"], layout=cp["layout"],
+                             sizes={f: cp["format_sizes"][f] for f in cp["output"]["formats"]},
+                             caption_y=caption_y, peak=clip.peak),
+              lambda: reframe.run(job, clip, cp, caption_y))
+        formats = cp["output"]["formats"]
+        if plate:      # the editor draws the captions itself (libass in the browser): no caption stage
+            fmt = formats[0]
+            stage(f"plate:{cid}", render.VERSION,
+                  make_cache_key("plate", render.VERSION, video=vkey, win=win, fmt=fmt,
+                                 reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
+                                 subs=json_key(job.path(f"clips/{cid}/burned_subs.json")),
+                                 blur=cp["burned_subs"]["blur"], layout=cp["layout"],
+                                 prof=prof["render"], cfg=cp["render"], enc=settings.devices["render"]),
+                  lambda: render.run(job, clip, settings, fonts_dir, fmt, plate=True, pipeline=cp))
+            return
+        edits = review.edits_in(rev, clip.start, clip.end, tr_words)
+        stage(f"captions:{cid}", captions.VERSION,
+              make_cache_key("captions", captions.VERSION, transcript=tkey, win=win, style=_style_key(cp["output"]["style"]),
+                             reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
+                             fonts=fonts_dir is not None, script_fonts=script_fonts,
+                             label=captions.part_label(cp, lang, clip), burn=cp["output"].get("captions", True),
+                             hook=captions.hook_text(cp, clip), title=clip.title, cap_cfg=cp.get("captions"),
+                             tracks=json_key(job.path(f"clips/{cid}/tracks.json")),
+                             **({"words": edits} if edits else {}),
+                             **({"over": over} if over else {}),                      # editor style settings
+                             **({"safe": zones, "safe_v": 2} if zones else {})),   # safe_v: zone layout code
+              lambda: captions.run(job, clip, cp, rev))
+        for fmt in formats:
+            stage(f"render:{cid}:{fmt}", render.VERSION,
+                  make_cache_key("render", render.VERSION, video=vkey, win=win, fmt=fmt,
+                                 reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
+                                 ass=json_key(job.path(f"clips/{cid}/captions_{fmt}.ass")),
+                                 subs=json_key(job.path(f"clips/{cid}/burned_subs.json")),
+                                 blur=cp["burned_subs"]["blur"], layout=cp["layout"],
+                                 prof=prof["render"], cfg=cp["render"], enc=settings.devices["render"]),
+                  lambda: render.run(job, clip, settings, fonts_dir, fmt, pipeline=cp))
+
+    return render_clip
+
+
+def clip_of(job, clip_id: str, rev=None):
+    """The clip as the next run renders it (plan + review decisions + quality fixes); None if unknown.
+    A rejected clip is returned too (the editor may still change it)."""
+    plan = job.load_model("plan.json", Plan)
+    rev = rev if rev is not None else review.load(job)
+    planned = review.apply(plan.clips, rev)
+    qc_on = job.path(quality.FIXES).exists()
+    clips = quality.apply_fixes(planned, quality.load_fixes(job)) if qc_on else planned
+    return next((c for c in clips if c.clip_id == clip_id), None)
+
+
+def plate(job_dir: Path, clip_id: str, settings: Settings, log=print) -> Path:
+    """The editor's clean preview video of one clip (M13): plate_<fmt>.mp4 in the clip folder."""
+    job = Job(Path(job_dir))
+    rev = review.load(job)
+    clip = clip_of(job, clip_id, rev)
+    if clip is None:
+        raise ValueError(f"unknown clip {clip_id}")
+    warnings: list[str] = []
+    runner = clip_runner(job, settings, rev, lambda n, v, k, fn: job.run_stage(n, v, k, fn, log), log, warnings)
+    runner(clip, plate=True)
+    fmt = review.clip_settings(settings.pipeline, clip.edit)["output"]["formats"][0]
+    return job.path(f"clips/{clip_id}/plate_{fmt}.mp4")

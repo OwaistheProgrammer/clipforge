@@ -93,6 +93,7 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
                                   review=r.review if (r := rev.clips.get(c.clip_id)) and r.review != "rejected"
                                   else "proposed",
                                   words_key=review.words_key(rev, c.start, c.end, tr_words),
+                                  edit_key=review.edit_key(c.edit),
                                   platforms={n: videos[pl[n]["format"]] for n in chosen if pl[n]["format"] in videos},
                                   platform_issues=[i for f in formats for i in platforms.checks_for(
                                       pipeline or {}, f, c.end - c.start, (out_dir / Path(videos[f]).name).stat().st_size)]))

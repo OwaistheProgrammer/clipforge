@@ -28,6 +28,19 @@ def load_style(name: str) -> dict:
     return style
 
 
+def style_for(pipeline: dict) -> dict:
+    """The caption style of a run or clip: styles/<name>.json plus the editor's overrides (M13)."""
+    style = load_style(pipeline["output"]["style"])
+    over = pipeline["output"].get("style_overrides") or {}
+    for k, v in over.items():
+        if k == "keywords_color":
+            if style.get("keywords"):
+                style["keywords"] = {**style["keywords"], "color": v}
+        else:
+            style[k] = v
+    return style
+
+
 def line_font(text: str, style: dict, language: str | None) -> str | None:
     """Font name for a caption line in a script the style font does not cover (None = style font)."""
     script = script_of(text, language, style.get("chinese", "sc"))
@@ -393,16 +406,31 @@ def safe_center(center: float, zone_limits: tuple[float, float], half: float) ->
 
 
 def run(job, clip: PlannedClip, pipeline: dict, rev=None) -> dict:
+    texts, outputs, notes, warn = build(job, clip, pipeline, rev)
+    folder = job.path(f"clips/{clip.clip_id}")
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, text in texts.items():
+        (folder / name).write_text(text, encoding="utf-8")
+    return {"outputs": outputs, "warnings": warn, "notes": notes}
+
+
+def build(job, clip: PlannedClip, pipeline: dict, rev=None, formats: dict | None = None,
+          info: dict | None = None) -> tuple[dict[str, str], list[str], list[str], list[str]]:
+    """ASS per format and the SRT as texts (file name -> text), outputs, notes, warnings.
+    The editor's live preview uses this too, so the preview is the export (M13).
+    formats: reframe plans to use (default: the clip's reframe.json).
+    info: filled per format with {"center": caption height used, "default": height without the person's setting}
+    (the editor shows both). Notes are German: the review page shows them."""
     from .. import platforms, review
 
     tr = review.transcript(job, rev)     # with the person's word corrections (review UI)
-    formats = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats
-    style = load_style(pipeline["output"]["style"])
+    if formats is None:
+        formats = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats
+    style = style_for(pipeline)
     words = clip_words(tr, clip.start, clip.end)
     burn = pipeline["output"].get("captions", True)
-    folder = job.path(f"clips/{clip.clip_id}")
-    folder.mkdir(parents=True, exist_ok=True)
     clip_len = clip.end - clip.start
+    texts: dict[str, str] = {}
     label = part_label(pipeline, tr.language, clip)
     hook = hook_text(pipeline, clip)
     keywords = pick_keywords(words, clip.title, style.get("keywords"), tr.language)
@@ -418,16 +446,20 @@ def run(job, clip: PlannedClip, pipeline: dict, rev=None) -> dict:
         zone = platforms.safe_zone(pipeline, name)        # None: no platform chosen for this format
         safe_top, safe_bottom = platforms.limits(pipeline, name)
         center = fp.caption_center_y
+        default = center or load_style(pipeline["output"]["style"]).get("position_y", 0.68)
+        if "position_y" in (pipeline["output"].get("style_overrides") or {}):
+            center = style["position_y"]       # set in the editor (M13): the person's height counts
         if burn and zone is not None and fp.add_captions:  # the default caption height inside the safe zone
             sc0 = scaled_style(style, fp.out_w, fp.out_h, center, zone)
             half0 = sc0["font_size"] * cc.get("line_height", 1.3) / 2 / fp.out_h
             moved_to = safe_center(center or style.get("position_y", 0.68), (safe_top, safe_bottom), half0)
             if safe_bottom - safe_top < 2 * half0:
-                notes.append(f"{name}: the safe zone is smaller than one caption line")
+                notes.append(f"{name}: Die Safe Zone ist kleiner als eine Untertitel-Zeile")
             if moved_to != (center or style.get("position_y", 0.68)):
-                notes.append(f"{name}: captions moved to {moved_to:.2f} of the height (safe zone of "
+                notes.append(f"{name}: Untertitel auf {moved_to * 100:.0f} % der Höhe verschoben (Safe Zone von "
                              f"{', '.join(zone['platforms'])})")
             center = moved_to
+            default = safe_center(default, (safe_top, safe_bottom), half0)
         if tracks and burn and fp.burned_subs_action not in ("cover", "delogo"):
             bands = face_bands(tracks, fp, probe.width, probe.height, clip.start, cc.get("face_pad", 0.03))
             sc = scaled_style(style, fp.out_w, fp.out_h, center, zone)
@@ -439,15 +471,15 @@ def run(job, clip: PlannedClip, pipeline: dict, rev=None) -> dict:
                                       safe_top, safe_bottom, reserved=reserved)
             moved = sum(1 for c in centres if c != (center or style.get("position_y", 0.68)))
             if moved:
-                notes.append(f"{name}: {moved} of {len(centres)} caption lines moved away from a face")
-        (folder / f"captions_{name}.ass").write_text(
-            build_ass(words if burn else [], style, fp.out_w, fp.out_h, clip_len, center, tr.language, label,
-                      hook, keywords, centres, zone),
-            encoding="utf-8")
+                notes.append(f"{name}: {moved} von {len(centres)} Untertitel-Zeilen weichen einem Gesicht aus")
+        if info is not None:
+            info[name] = {"center": round(center or style.get("position_y", 0.68), 4), "default": round(default, 4)}
+        texts[f"captions_{name}.ass"] = build_ass(words if burn else [], style, fp.out_w, fp.out_h, clip_len, center,
+                                                 tr.language, label, hook, keywords, centres, zone)
         outputs.append(f"clips/{clip.clip_id}/captions_{name}.ass")
-    (folder / "captions.srt").write_text(build_srt(words, style), encoding="utf-8")
+    texts["captions.srt"] = build_srt(words, style)
     warn = [] if style["font_available"] else [f"font file {style['font_file']} missing, using {style['font']}"]
-    return {"outputs": outputs, "warnings": warn, "notes": notes}
+    return texts, outputs, notes, warn
 
 
 def ensure_job_fonts(job, style_name: str) -> Path | None:

@@ -132,3 +132,22 @@ def test_review_rerender_only_changed(short_video, tmp_path):
     kept = next(c for c in res.clips if c.clip_id == keep.clip_id)
     assert "Zebrastreifen" in (job_dir / kept.srt).read_text(encoding="utf-8")
     assert kept.words_key
+
+    # M13: editor settings for the kept clip: only its captions and render run again, then the plate
+    rev = review.load(job)
+    r = rev.clips.get(keep.clip_id) or review.ClipReview(candidate_id=keep.candidate_id, ai_start=keep.start,
+                                                         ai_end=keep.end)
+    rev.clips[keep.clip_id] = r.model_copy(update={"edit": review.ClipEdit(
+        style_overrides={"font_size": 140, "position_y": 0.5})})
+    review.save(job, rev)
+    logs.clear()
+    pipeline.run(str(short_video), settings, llm_fn=mock_llm, log=logs.append, job_dir=job_dir, options={})
+    ran = [ln.split()[1] for ln in logs if "[run]" in ln]
+    assert f"captions:{keep.clip_id}" in ran and f"render:{keep.clip_id}:9x16" in ran, ran
+    assert not any(r.startswith(("transcribe", "select", "track", "critic")) for r in ran), ran   # same text: no LLM
+    ass = (job_dir / f"clips/{keep.clip_id}/captions_9x16.ass").read_text(encoding="utf-8")
+    assert ",140," in ass
+    res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
+    assert next(c for c in res.clips if c.clip_id == keep.clip_id).edit_key
+    plate = pipeline.plate(job_dir, keep.clip_id, settings, log=lambda *_: None)
+    assert plate.name == "plate_9x16.mp4" and plate.stat().st_size > 1000

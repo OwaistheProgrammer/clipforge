@@ -246,6 +246,16 @@ class Candidates(BaseModel):
     stories: list[Story] = []
 
 
+class ClipEdit(BaseModel):
+    """Per-clip look from the editor (M13): None / empty = as the run options say."""
+    style: str | None = None                  # styles/<name>.json
+    style_overrides: dict[str, object] = {}   # see review.STYLE_KEYS
+    layout: str | None = None                 # auto | crop | blur | black | split | facecam
+    crop_x: float | None = None               # crop layouts: fixed horizontal centre 0-1 (instead of following)
+    hook: bool | None = None                  # title at the top for the first seconds
+    captions: bool | None = None              # burn captions
+
+
 class PlannedClip(BaseModel):
     clip_id: str
     candidate_id: str
@@ -261,6 +271,7 @@ class PlannedClip(BaseModel):
     parts: int | None = None          # number of parts of the story
     status: Literal["proposed", "accepted", "rejected", "edited", "needs_review"] = "proposed"
     origin: Literal["ai", "user"] = "ai"
+    edit: ClipEdit | None = Field(default=None, exclude=True)   # editor settings from review.json (not saved)
 
 
 class Plan(BaseModel):
@@ -464,6 +475,8 @@ class ClipQc(BaseModel):
     rounds: list[QcRound]
     score: ClipScore | None = None
     key: str = ""                  # finished clip + settings; same key on the next run = reuse, no new rounds
+    critic_keys: list[str] = []    # per round: what the critic saw (text, times, failed checks), M13: a new
+                                   # look (colour, crop) renders the video again but needs no new critic call
 
 
 class ClipFix(BaseModel):
@@ -495,6 +508,7 @@ class ClipReview(BaseModel):
     reason: str = ""                  # only for added clips
     score: int = 0
     peak: float | None = None
+    edit: ClipEdit = ClipEdit()        # editor settings (M13)
 
 
 class Review(BaseModel):
@@ -527,6 +541,7 @@ class ClipResult(BaseModel):
     review: str = "proposed"         # proposed | accepted (review UI, M10)
     words_key: str = ""              # word corrections inside the clip when it was rendered
     platforms: dict[str, str] = {}   # platform name -> file for it (M11, only when platforms are chosen)
+    edit_key: str = ""               # editor settings of the clip when it was rendered (M13)
     platform_issues: list[str] = []  # too long / too big for a chosen platform
 
 

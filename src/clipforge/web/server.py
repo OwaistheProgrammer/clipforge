@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import collections
 import itertools
+import json
+import mimetypes
 import queue
 import re
 import threading
@@ -26,11 +28,17 @@ from .. import options as run_options
 from .. import platforms, review, sources
 from ..config import STYLES_DIR, Settings, load_settings
 from ..jobs import Job
-from ..models import Candidates, ClipQc, ClipReview, Plan, Transcript, PlannedClip, ProbeInfo, Results, SourceInfo
+from ..models import (Candidates, ClipEdit, ClipQc, ClipReview, Plan, Transcript, PlannedClip, ProbeInfo, Reframe,
+                      Results, SourceInfo)
 from ..stages import boundaries, ingest, quality
 
 STATIC = Path(__file__).parent / "static"
 LOG_LINES = 200
+TEMPLATES = "templates"          # <data>/templates/<name>.json: editor looks to reuse (M13)
+TEMPLATE_KEYS = ("style", "style_overrides", "layout", "hook", "captions")   # no crop: it belongs to one clip
+# Windows can map .js to text/plain in the registry (breaks module scripts); the libass wasm needs its type
+mimetypes.add_type("text/javascript", ".js")
+mimetypes.add_type("application/wasm", ".wasm")
 
 
 # --- background tasks ---------------------------------------------------------------
@@ -45,9 +53,9 @@ class Tasks:
         self.lock = threading.Lock()
         threading.Thread(target=self._work, daemon=True, name="clipforge-tasks").start()
 
-    def add(self, kind: str, job_id: str | None, fn) -> dict:
+    def add(self, kind: str, job_id: str | None, fn, clip_id: str | None = None) -> dict:
         tid = f"t{next(self.ids)}"
-        t = {"task_id": tid, "kind": kind, "job_id": job_id, "state": "queued", "step": "",
+        t = {"task_id": tid, "kind": kind, "job_id": job_id, "clip_id": clip_id, "state": "queued", "step": "",
              "log": collections.deque(maxlen=LOG_LINES), "error": None, "started": None, "ended": None}
         with self.lock:
             self.items[tid] = t
@@ -171,7 +179,7 @@ class Store:
             d = done.get(c.clip_id)
             wk = review.words_key(rev, c.start, c.end, words)
             rendered = bool(d and abs(d.start - c.start) < 1e-3 and abs(d.end - c.end) < 1e-3
-                            and d.title == c.title and d.words_key == wk)
+                            and d.title == c.title and d.words_key == wk and d.edit_key == review.edit_key(c.edit))
             if c.status == "rejected":
                 dirty |= d is not None          # still in the export folder
             else:
@@ -189,7 +197,7 @@ class Store:
                 "clip_id": c.clip_id, "candidate_id": c.candidate_id, "title": c.title, "reason": c.reason,
                 "score": c.score, "start": c.start, "end": c.end, "ai_start": a.start, "ai_end": a.end,
                 "duration_s": round(c.end - c.start, 2), "review": state,
-                "edited": c.status == "edited" or bool(wk) or c.origin == "user" or
+                "edited": c.status == "edited" or bool(wk) or c.origin == "user" or bool(review.edit_key(c.edit)) or
                           bool(r and r.title and r.title.strip() != (a.title or "")),
                 "rendered": rendered, "video": videos.get(fmt0), "videos": videos,
                 "thumb": media_url(job, f"export/thumbs/{c.candidate_id}.jpg"),
@@ -358,7 +366,7 @@ def create_app(settings: Settings) -> FastAPI:
                 if r.added:
                     r = r.model_copy(update={"review": "accepted"})
                 else:
-                    r = r.model_copy(update={"start": None, "end": None, "title": None})
+                    r = r.model_copy(update={"start": None, "end": None, "title": None, "edit": ClipEdit()})
             if "review" in body:
                 if body["review"] not in ("proposed", "accepted", "rejected"):
                     raise HTTPException(422, "Unbekannter Status")
@@ -544,6 +552,204 @@ def create_app(settings: Settings) -> FastAPI:
         if not Path(path).exists():
             raise HTTPException(404, "Das Originalvideo ist nicht mehr da")
         return FileResponse(path)
+
+    # --- editor (M13) -------------------------------------------------------------
+    styles = review.styles
+
+    def editor_clip(job: Job, clip_id: str, rev=None):
+        from ..pipeline import clip_of
+
+        clip = clip_of(job, clip_id, rev)
+        if clip is None:
+            raise HTTPException(404, "Clip nicht gefunden")
+        return clip
+
+    def font_map(job: Job, style: dict) -> dict[str, str]:
+        """ASS font name (lower case) -> URL, as the libass worker in the page looks fonts up."""
+        from ..stages import captions
+
+        folder = captions.ensure_job_fonts(job, style["name"])
+        if folder is None:
+            return {}
+        files = {f.name: f for f in folder.iterdir() if f.is_file()}
+        out = {}
+        names = [(style["font"], style["font_file"])] if style["font_available"] else []
+        from .. import fonts as font_cfg
+
+        names += [(n, p.name) for p, n in font_cfg.available().values()]
+        for name, fname in names:
+            if fname in files:
+                out[name.lower()] = media_url(job, f"fonts/{fname}")
+        return out
+
+    def editor_state(job: Job, clip_id: str, draft: ClipEdit | None = None, light: bool = False) -> dict:
+        """light: for the live preview (no clip list, no fonts): only what changes with the draft."""
+        from ..stages import captions
+
+        jset = store.job_settings(job)[0]
+        rev = review.load(job)
+        clip = editor_clip(job, clip_id, rev)
+        if draft is not None:
+            clip = clip.model_copy(update={"edit": draft})
+        cp = review.clip_settings(jset.pipeline, clip.edit)
+        style = captions.style_for(cp)
+        fmt = cp["output"]["formats"][0]
+        size = cp["format_sizes"][fmt]
+        plate_rel = f"clips/{clip_id}/plate_{fmt}.mp4"
+        side = _plate_meta(job, clip_id, fmt)
+        ass, notes, info, resolved = "", [], {}, None
+        if job.path(f"clips/{clip_id}/reframe.json").exists():
+            fps = job.load_model(f"clips/{clip_id}/reframe.json", Reframe).formats
+            if fmt in fps:
+                texts, _, notes, _ = captions.build(job, clip, cp, rev, {fmt: fps[fmt]}, info)
+                ass = texts[f"captions_{fmt}.ass"]
+                lay = fps[fmt].layout
+                resolved = "crop" if lay in ("face_center", "center") else lay
+        pos = info.get(fmt, {})
+        base = {"candidate_id": clip.candidate_id, "start": clip.start, "end": clip.end}
+        return {"clip": None if light else clip_view(job, clip_id), "edit": (clip.edit or ClipEdit()).model_dump(),
+                "base": base,
+                "style": {k: (style.get("keywords") or {}).get("color") if k == "keywords_color" else style.get(k)
+                          for k in review.STYLE_KEYS} | {"name": style["name"], "font": style["font"]},
+                "styles": styles(), "layouts": list(review.LAYOUTS),
+                "run": {"style": jset.pipeline["output"]["style"], "layout": jset.pipeline["output"].get("layout", "auto"),
+                        "hook": jset.pipeline["output"].get("hook", True),
+                        "captions": jset.pipeline["output"].get("captions", True)},
+                "format": fmt, "width": size["width"], "height": size["height"],
+                "safe_zone": platforms.safe_zone(cp, fmt), "limits": platforms.limits(cp, fmt),
+                "plate": media_url(job, plate_rel) if job.path(plate_rel).exists() else None,
+                "plate_fresh": bool(side and side.get("visual") == review.visual_key(clip, cp)),
+                "ass": ass, "notes": notes, "fonts": {} if light else font_map(job, style),
+                "fallback_font": style["font"].lower(),
+                "caption_y": pos.get("center"), "caption_y_default": pos.get("default"),
+                "resolved_layout": resolved,
+                "busy": store.tasks.busy_job(job.manifest.job_id)}
+
+    def _plate_meta(job: Job, clip_id: str, fmt: str) -> dict | None:
+        p = job.path(f"clips/{clip_id}/plate_{fmt}.json")
+        try:
+            return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+        except (OSError, ValueError):
+            return None
+
+    def parse_edit(body: dict) -> ClipEdit:
+        try:
+            return review.clean_edit(body or {}, styles())
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+
+    @app.get("/api/jobs/{job_id}/clips/{clip_id}/editor")
+    def get_editor(job_id: str, clip_id: str):
+        return editor_state(store.job(job_id), clip_id)
+
+    @app.post("/api/jobs/{job_id}/clips/{clip_id}/ass")
+    def live_ass(job_id: str, clip_id: str, body: dict = Body(...)):
+        """Captions for unsaved editor settings (live preview); nothing is stored."""
+        job = store.job(job_id)
+        if not isinstance(body, dict):
+            raise HTTPException(422, "edit: object expected")
+        draft = parse_edit(body.get("edit") or {})
+        st = editor_state(job, clip_id, draft, light=draft.style is None)   # a new style may need its font
+        return {"ass": st["ass"], "notes": st["notes"], "style": st["style"],
+                **({"fonts": st["fonts"]} if st["fonts"] else {}),
+                "caption_y": st["caption_y"], "caption_y_default": st["caption_y_default"],
+                "fallback_font": st["fallback_font"], "safe_zone": st["safe_zone"]}
+
+    @app.put("/api/jobs/{job_id}/clips/{clip_id}/edit")
+    def put_edit(job_id: str, clip_id: str, body: dict = Body(...)):
+        job = store.job(job_id)
+        not_busy(job_id)
+        if not isinstance(body, dict):
+            raise HTTPException(422, "edit: object expected")
+        want = body.pop("base", None)       # the clip the page opened; refuse when the plan changed since
+        new = parse_edit(body)
+        with store.edit_lock:
+            if isinstance(want, dict):
+                now = editor_clip(job, clip_id)
+                if (want.get("candidate_id") != now.candidate_id or abs(float(want.get("start", -1)) - now.start) > 1e-3
+                        or abs(float(want.get("end", -1)) - now.end) > 1e-3):
+                    raise HTTPException(409, "Der Clip hat sich inzwischen geändert (neue Auswahl oder Zeiten). "
+                                             "Bitte den Editor neu öffnen.")
+            plan = job.load_model("plan.json", Plan)
+            rev = review.load(job)
+            base = next((c for c in plan.clips if c.clip_id == clip_id), None)
+            r = rev.clips.get(clip_id)
+            if base is None and not (r and r.added):
+                raise HTTPException(404, "Clip nicht gefunden")
+            if base is not None and not review.matches(r, base):
+                r = ClipReview(candidate_id=base.candidate_id, ai_start=base.start, ai_end=base.end)
+            before = r.edit.model_dump()
+            r = r.model_copy(update={"edit": new})
+            rev.clips[clip_id] = r
+            review.save(job, rev)
+        if new.model_dump() != before:
+            review.log_correction(settings.data_dir, job, {"kind": "edit", "clip_id": clip_id,
+                                                           "candidate_id": r.candidate_id,
+                                                           "before": before, "after": new.model_dump()})
+        return editor_state(job, clip_id)
+
+    @app.post("/api/jobs/{job_id}/clips/{clip_id}/plate")
+    def make_plate(job_id: str, clip_id: str):
+        """Render the clean editor video of this clip (picture as saved, no captions)."""
+        job = store.job(job_id)
+        if store.tasks.busy_job(job_id):
+            raise HTTPException(409, "Für dieses Video läuft schon eine Aufgabe")
+        editor_clip(job, clip_id)
+        from .. import pipeline
+
+        def fn(log):
+            jset = store.job_settings(job)[0]
+            rev = review.load(job)
+            clip = editor_clip(job, clip_id, rev)
+            cp = review.clip_settings(jset.pipeline, clip.edit)
+            out = pipeline.plate(job.dir, clip_id, jset, log)
+            meta = out.with_suffix(".json")
+            tmp = meta.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"visual": review.visual_key(clip, cp)}), encoding="utf-8")
+            tmp.replace(meta)
+        return {"task_id": store.tasks.add("plate", job_id, fn, clip_id)["task_id"]}
+
+    # --- templates: saved looks for any clip
+    def templates_dir() -> Path:
+        return Path(settings.data_dir) / TEMPLATES
+
+    def template_file(name: str) -> Path:
+        slug = re.sub(r"[^\w-]+", "-", (name or "").strip().lower()).strip("-")[:40]
+        if not slug:
+            raise HTTPException(422, "Bitte einen Namen angeben")
+        return templates_dir() / f"{slug}.json"
+
+    @app.get("/api/templates")
+    def list_templates():
+        d = templates_dir()
+        out = []
+        for f in sorted(d.glob("*.json")) if d.exists() else []:
+            try:
+                t = json.loads(f.read_text(encoding="utf-8"))
+                out.append({"id": f.stem, "name": t.get("name", f.stem), "edit": t.get("edit", {})})
+            except (OSError, ValueError):
+                continue
+        return out
+
+    @app.post("/api/templates")
+    def save_template(body: dict = Body(...)):
+        name = str(body.get("name") or "").strip()[:60]
+        f = template_file(name)
+        e = parse_edit({k: v for k, v in (body.get("edit") or {}).items() if k in TEMPLATE_KEYS})
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"name": name, "edit": e.model_dump(exclude={"crop_x"})}, ensure_ascii=False,
+                                  indent=2), encoding="utf-8")
+        tmp.replace(f)
+        return {"id": f.stem, "name": name, "edit": e.model_dump(exclude={"crop_x"})}
+
+    @app.delete("/api/templates/{template_id}")
+    def delete_template(template_id: str):
+        f = template_file(template_id)
+        if not f.exists():
+            raise HTTPException(404, "Vorlage nicht gefunden")
+        f.unlink()
+        return {"deleted": template_id}
 
     @app.get("/media/{job_id}/{rel:path}")
     def media(job_id: str, rel: str):
