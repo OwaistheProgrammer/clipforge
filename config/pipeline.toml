@@ -88,6 +88,11 @@ part_min_s = 25                # each part lasts at least ...
 part_max_s = 55                # ... and at most this many seconds
 render_min_score = 70          # stories with this score or higher are rendered as parts
 render_max = 2                 # at most this many stories per video
+cliffhanger = "llm"            # end of each part except the last: llm = teaser line + "Teil 2 folgt" |
+                               # template = only "Teil 2 folgt" | off = no card
+cliffhanger_prompt = "cliffhanger_v1"
+cliffhanger_s = 2.5            # the card shows for the last seconds of the part
+cliffhanger_chars = 50         # teaser line at most this many characters
 
 [series.labels]                # text shown at the top of each part, by transcript language ({part}/{parts})
 de = "Teil {part}/{parts}"
@@ -97,6 +102,15 @@ es = "Parte {part}/{parts}"
 fr = "Partie {part}/{parts}"
 it = "Parte {part}/{parts}"
 default = "Part {part}/{parts}"
+
+[series.next_labels]           # second line of the cliffhanger card ({next} = next part, {parts} = all)
+de = "Teil {next} folgt"
+gsw = "Teil {next} folgt"
+en = "Part {next} coming up"
+es = "La parte {next}, a continuación"
+fr = "Partie {next} juste après"
+it = "Parte {next} in arrivo"
+default = "Part {next} coming up"
 
 [mode_b]                        # M9: long URLs: metadata + audio first, then only the chosen sections in full quality
 mode = "auto"                  # auto: mode b when the URL is longer than mode_b_above_minutes (config/profiles.toml)

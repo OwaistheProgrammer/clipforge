@@ -10,8 +10,8 @@ from . import platforms, review, sources
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
 from .models import ClipQc, Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
-from .stages import (audio, boundaries, captions, critic, export, fetch_sections, ingest, probe, qc, quality, render,
-                     reframe, score, select, signals, subs, titles, track)
+from .stages import (audio, boundaries, captions, cliffhanger, critic, export, fetch_sections, ingest, probe, qc,
+                     quality, render, reframe, score, select, signals, subs, titles, track)
 from .stages import transcribe as transcribe_stage
 
 
@@ -143,10 +143,18 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                          llm=prof["llm"], lang=p["select"]["reason_language"], mocked=llm_fn is not None),
           lambda: titles.run(job, settings, llm_fn, log))
     titles.apply(job)
-
     if stop_after == "boundaries" or not job.load_model("probe.json", ProbeInfo).has_video:
         log(f"Auswahl fertig in {time.perf_counter() - t_start:.0f}s (ohne Rendern) -> {job.path('plan.json')}")
         return job.dir
+
+    if any(c.series_id for c in job.load_model("plan.json", Plan).clips):     # story parts: teaser line at the end of each part (M12)
+        cc = cliffhanger.cfg(p)
+        stage("cliffhanger", cliffhanger.VERSION,
+              make_cache_key("cliffhanger", cliffhanger.VERSION, plan=json_key(job.path("plan.json")),
+                             transcript=json_key(job.path("transcript.json")), mode=cc["mode"],
+                             chars=cc["max_chars"], llm=prof["llm"], mocked=llm_fn is not None,
+                             prompt=select.prompt_hash(cc["prompt"]) if cc["mode"] == "llm" else ""),
+              lambda: cliffhanger.run(job, settings, llm_fn, log))
 
     plan = job.load_model("plan.json", Plan)
     qc_on = p.get("qc", {}).get("enabled", True)
@@ -343,6 +351,8 @@ def clip_runner(job, settings: Settings, rev, stage, log, warnings: list[str], c
                              tracks=json_key(job.path(f"clips/{cid}/tracks.json")),
                              **({"words": edits} if edits else {}),
                              **({"over": over} if over else {}),                      # editor style settings
+                             **({"cliff": card, "cliff_s": cliffhanger.cfg(cp)["duration_s"]}
+                                if (card := cliffhanger.card(job, cp, clip, lang, rev)) else {}),   # M12 end card
                              **({"safe": zones, "safe_v": 2} if zones else {})),   # safe_v: zone layout code
               lambda: captions.run(job, clip, cp, rev))
         for fmt in formats:

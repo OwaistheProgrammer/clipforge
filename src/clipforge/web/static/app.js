@@ -1627,11 +1627,11 @@ const STYLE_ORDER = ["default", "clean", "pop", "minimal"];
 const LAYOUT_SHORT = { crop: "Zuschnitt", blur: "unscharfer Rand", black: "schwarzer Rand", split: "geteilt", facecam: "Facecam" };
 
 const enc = encodeURIComponent;
-function emptyEdit() { return { style: null, style_overrides: {}, layout: null, crop_x: null, hook: null, captions: null }; }
+function emptyEdit() { return { style: null, style_overrides: {}, layout: null, crop_x: null, hook: null, captions: null, cliff_text: null }; }
 /** Normalised copy of an edit (stable key order, no undefined). */
 function canonEdit(e) {
   const src = e || {}, so = src.style_overrides || {}, out = emptyEdit();
-  for (const k of ["style", "layout", "crop_x", "hook", "captions"]) out[k] = src[k] ?? null;
+  for (const k of ["style", "layout", "crop_x", "hook", "captions", "cliff_text"]) out[k] = src[k] ?? null;
   for (const k of Object.keys(so).sort()) if (so[k] !== null && so[k] !== undefined) out.style_overrides[k] = so[k];
   return out;
 }
@@ -2438,7 +2438,39 @@ function edCaptionsPanel() {
 
   return h("div", { class: "ed-panel-body" },
     h("div", { class: "ed-section ed-switches" }, sw("captions", "Untertitel zeigen"), sw("hook", "Hook-Text am Anfang")),
-    offHint, styleSet);
+    edCliffSection(), offHint, styleSet);
+}
+
+/** M12: the teaser card at the end of a story part (only parts that have a next part). */
+function edCliffSection() {
+  const ed = S.ed, cf = ed.st.cliff;
+  if (!cf) return null;
+  const on = h("input", { type: "checkbox" });
+  const txt = h("input", { class: "input", id: "ed-cliff", maxLength: 60, autocomplete: "off",
+    placeholder: cf.auto ? "" : "Eigener Text (leer = nur die zweite Zeile)" });
+  const off = cf.mode === "off";   // [series] cliffhanger = "off": only a line of your own shows the card
+  const next = h("p", { class: "hint" }, ico("info"), off
+    ? `Automatisch aus. Mit eigenem Text erscheint die Karte in den letzten ${String(cf.seconds).replace(".", ",")} s, darunter «${cf.next}».`
+    : `Zeigt die letzten ${String(cf.seconds).replace(".", ",")} s, darunter «${cf.next}».`);
+  on.addEventListener("change", () => edSet((d) => { d.cliff_text = on.checked ? null : ""; }));
+  const toggle = h("label", { class: "switch" }, on, "Karte zeigen");
+  txt.addEventListener("input", () => edSet((d) => {
+    const v = txt.value.replace(/\s+/g, " ").trim();
+    d.cliff_text = v && v !== cf.auto ? v : null;
+  }, { commit: false }));
+  txt.addEventListener("change", () => edCommit());
+  ed.syncs.push(() => {
+    const own = ed.draft.cliff_text;
+    on.checked = own !== "" && (!!own || !off);
+    txt.disabled = own === "";
+    toggle.hidden = off;
+    if (document.activeElement !== txt) txt.value = own ? own : (cf.auto || "");
+  });
+  return h("div", { class: "ed-section" },
+    h("div", { class: "ed-section-head" }, h("h3", { text: "Cliffhanger am Ende" })),
+    toggle,
+    h("div", { class: "field" }, h("label", { for: "ed-cliff", text: "Text" }), txt),
+    next);
 }
 
 const edLoadedFonts = new Set();

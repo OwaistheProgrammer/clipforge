@@ -213,6 +213,27 @@ class MomentTitles(BaseModel):
     items: list[MomentTitle] = []
 
 
+class LlmCliff(BaseModel):
+    id: int
+    text: str
+
+
+class LlmCliffs(BaseModel):
+    items: list[LlmCliff]
+
+
+class Cliffhanger(BaseModel):
+    """The teaser line at the end of a story part (M12), keyed by story and part."""
+    series_id: str
+    part: int
+    text: str
+
+
+class Cliffhangers(BaseModel):
+    schema_version: int = SCHEMA_VERSION
+    items: list[Cliffhanger] = []
+
+
 class Candidate(LlmCandidate):
     id: str
     start: float   # computed by code from segment ids
@@ -254,6 +275,7 @@ class ClipEdit(BaseModel):
     crop_x: float | None = None               # crop layouts: fixed horizontal centre 0-1 (instead of following)
     hook: bool | None = None                  # title at the top for the first seconds
     captions: bool | None = None              # burn captions
+    cliff_text: str | None = None             # story parts: own teaser line at the end ("" = no card)
 
 
 class PlannedClip(BaseModel):

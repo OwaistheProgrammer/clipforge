@@ -15,7 +15,7 @@ from .. import fonts
 from ..models import FormatPlan, Plan, PlannedClip, ProbeInfo, Reframe, Tracks, Transcript, Word
 from ..text import SENT_END, join_words, script_of, width
 
-VERSION = "10"
+VERSION = "11"
 
 
 def load_style(name: str) -> dict:
@@ -142,10 +142,23 @@ def top_style(name: str, style: dict, cfg: dict, out_w: int, out_h: int, top_px:
             f"{style.get('margin_r', style['margin_h'])},{top_px},1")
 
 
+def _pieces(word: str, max_chars: int) -> list[str]:
+    """A "word" wider than a line (Chinese/Japanese text has no spaces): cut it by display width."""
+    if width(word) <= max_chars:
+        return [word]
+    out, cur = [], ""
+    for ch in word:
+        if cur and width(cur + ch) > max_chars:
+            out.append(cur)
+            cur = ""
+        cur += ch
+    return out + ([cur] if cur else [])
+
+
 def wrap_text(text: str, max_chars: int) -> list[str]:
-    """Break a title into lines of at most about max_chars (WrapStyle 2 does not wrap by itself)."""
+    """Break a title into lines of at most about max_chars wide (WrapStyle 2 does not wrap by itself)."""
     lines, cur = [], []
-    for w in text.split():
+    for w in [p for word in text.split() for p in _pieces(word, max_chars)]:
         if cur and width(" ".join(cur + [w])) > max_chars:
             lines.append(" ".join(cur))
             cur = []
@@ -156,11 +169,16 @@ def wrap_text(text: str, max_chars: int) -> list[str]:
 
 
 def shorten(text: str, max_chars: int) -> str:
+    """At most max_chars wide (full-width characters count 2), cut at a word when there are spaces."""
     text = " ".join(text.split())
     if width(text) <= max_chars:
         return text
-    head = text[:max_chars]
-    cut = head.rsplit(" ", 1)[0] if " " in head else head
+    head = ""
+    for ch in text:
+        if width(head + ch) > max_chars:      # as before for Latin text: the cut keeps max_chars
+            break
+        head += ch
+    cut = head.rsplit(" ", 1)[0] if " " in head.strip() else head
     return cut.rstrip(" ,.;:-") + "\u2026"
 
 
@@ -233,7 +251,8 @@ def face_bands(tracks: Tracks, fp: FormatPlan, src_w: int, src_h: int, clip_star
 
 
 def top_layout(style: dict, out_w: int, out_h: int, clip_len: float, label: str | None,
-               hook: str | None, zone: dict | None = None) -> dict:
+               hook: str | None, zone: dict | None = None, cliff: tuple[str, str] | None = None,
+               cliff_s: float = 2.5) -> dict:
     """Where the part label and the hook sit (pixels from the top) and which areas they take
     (reserved: list of (from, to, bottom 0-1)), so caption lines can keep away from them.
     zone: platform safe zone, label and hook start below its covered top."""
@@ -247,11 +266,13 @@ def top_layout(style: dict, out_w: int, out_h: int, clip_len: float, label: str 
     hook_top = max(round(hk["position_y"] * out_h), top_min) if hk else 0
     if pl and hk:   # hook below the label
         hook_top = max(hook_top, label_bottom + round(24 * k))
-    line_chars = hk.get("line_chars", 22) if hk else 22
-    if hk and zone:      # bigger side margins (platform safe zone): fewer characters per hook line
+    def narrow(chars: int) -> int:     # bigger side margins (platform safe zone): fewer characters per line
+        if not zone:
+            return chars
         mh = style["margin_h"] * k
         side = max(mh, zone.get("left", 0.0) * out_w + 16 * k) + max(mh, zone.get("right", 0.0) * out_w + 16 * k)
-        line_chars = max(8, int(line_chars * min(1.0, (out_w - side) / max(1.0, out_w - 2 * mh))))
+        return max(8, int(chars * min(1.0, (out_w - side) / max(1.0, out_w - 2 * mh))))
+    line_chars = narrow(hk.get("line_chars", 22)) if hk else 22
     hook_lines = wrap_text(up(shorten(hook, hk.get("max_chars", 60))), line_chars) if hk else []
     hook_end = min(hk.get("duration_s", 3.0), clip_len) if hk else 0.0
     hook_bottom = hook_top + round((hk["font_size"] * 1.25 * len(hook_lines) + 2 * hk.get("box_pad", 14)) * k) if hk else 0
@@ -260,8 +281,27 @@ def top_layout(style: dict, out_w: int, out_h: int, clip_len: float, label: str 
         reserved.append((0.0, clip_len, label_bottom / out_h))
     if hk:
         reserved.append((0.0, hook_end + hk.get("fade_out_ms", 250) / 1000, hook_bottom / out_h))
+    # cliffhanger card (M12): where the hook was, for the last seconds; style "cliffhanger", else the hook style
+    cf = (style.get("cliffhanger") or style.get("hook") or {}) if cliff else None
+    cliff_lines, cliff_top, cliff_start = [], 0, clip_len
+    if cf:
+        cliff_top = max(round(cf.get("position_y", 0.12) * out_h), top_min)
+        if pl:
+            cliff_top = max(cliff_top, label_bottom + round(24 * k))
+        cliff_lines = (wrap_text(up(shorten(cliff[0], cf.get("max_chars", 60))), narrow(cf.get("line_chars", 22)))
+                       if cliff[0].strip() else [])
+        # never on top of the hook (same place): after it, and only when at least 1 s is left
+        after_hook = hook_end + hk.get("fade_out_ms", 250) / 1000 if hk else 0.0
+        cliff_start = max(0.0, clip_len - cliff_s, after_hook)
+        if clip_len - cliff_start < 1.0:
+            cf = None
+    if cf:
+        n = len(cliff_lines) + 0.8      # the next-part line is smaller
+        cliff_bottom = cliff_top + round((cf["font_size"] * 1.25 * n + 2 * cf.get("box_pad", 14)) * k)
+        reserved.append((cliff_start, clip_len, cliff_bottom / out_h))
     return {"label": pl, "hook": hk, "label_top": label_top, "hook_top": hook_top, "hook_lines": hook_lines,
-            "hook_end": hook_end, "reserved": reserved}
+            "hook_end": hook_end, "reserved": reserved, "cliff": cf, "cliff_top": cliff_top,
+            "cliff_lines": cliff_lines, "cliff_start": cliff_start}
 
 
 def caption_centres(lines: list[tuple[float, float]], bands: list[tuple[float, float, float]], default: float,
@@ -301,12 +341,14 @@ def caption_centres(lines: list[tuple[float, float]], bands: list[tuple[float, f
 def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: float,
               center_y: float | None = None, language: str | None = None, label: str | None = None,
               hook: str | None = None, keywords: set[int] | None = None,
-              centres: list[float] | None = None, zone: dict | None = None) -> str:
+              centres: list[float] | None = None, zone: dict | None = None,
+              cliff: tuple[str, str] | None = None, cliff_s: float = 2.5) -> str:
     """label: e.g. "Part 1/3", shown at the top for the whole clip (style "part_label").
+    cliff: (teaser line, next-part label) shown for the last cliff_s seconds (story parts, M12).
     hook: a title shown at the top for the first seconds (style "hook"). keywords: indexes into words.
     centres: per caption line, its centre height (0-1) when it must move away from a face."""
-    top = top_layout(style, out_w, out_h, clip_len, label, hook, zone)
-    pl, hk = top["label"], top["hook"]
+    top = top_layout(style, out_w, out_h, clip_len, label, hook, zone, cliff, cliff_s)
+    pl, hk, cf = top["label"], top["hook"], top["cliff"]
     keywords = keywords or set()
     kw = ass_color(style["keywords"]["color"]) if style.get("keywords") else None
     pop = style.get("pop_scale", 1.0)
@@ -333,6 +375,7 @@ def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: 
         + f"{style['alignment']},{style['margin_l']},{style['margin_r']},{style['margin_v']},1",
         *([top_style("Part", style, pl, out_w, out_h, label_top)] if pl else []),
         *([top_style("Hook", style, hk, out_w, out_h, hook_top)] if hk else []),
+        *([top_style("Cliff", style, cf, out_w, out_h, top["cliff_top"])] if cf else []),
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
     events = []
@@ -346,6 +389,15 @@ def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: 
         tags = f"\\fad({hk.get('fade_in_ms', 150)},{hk.get('fade_out_ms', 250)})" + (f"\\fn{fn}" if fn else "")
         events.append(f"Dialogue: 2,{ass_time(0)},{ass_time(top['hook_end'])},Hook,,0,0,0,,"
                       "{" + tags + "}" + "\\N".join(ass_escape(x) for x in top["hook_lines"]))
+    if cf:
+        def font_tag(text: str) -> str:   # per line: teaser and next-part label may use other scripts
+            return f"{{\\fn{line_font(text, style, language) or style['font']}}}"
+        tags = f"\\fad({cf.get('fade_in_ms', 150)},0)"
+        nxt = (font_tag(cliff[1]) + f"{{\\fs{round(cf['font_size'] * 0.8 * k)}\\c{ass_color(style['highlight'])}}}"
+               f"{ass_escape(up(cliff[1]))}")
+        body = "\\N".join([*(font_tag(x) + ass_escape(x) for x in top["cliff_lines"]), nxt])
+        events.append(f"Dialogue: 2,{ass_time(top['cliff_start'])},{ass_time(clip_len)},Cliff,,0,0,0,,"
+                      "{" + tags + "}" + body)
     for n_line, line in enumerate(group_lines(words, style["words_per_line"], style["max_line_chars"],
                                               style["break_gap_s"])):
         mv = 0
@@ -433,6 +485,9 @@ def build(job, clip: PlannedClip, pipeline: dict, rev=None, formats: dict | None
     texts: dict[str, str] = {}
     label = part_label(pipeline, tr.language, clip)
     hook = hook_text(pipeline, clip)
+    from . import cliffhanger
+    cliff = cliffhanger.card(job, pipeline, clip, tr.language, rev)
+    cliff_s = cliffhanger.cfg(pipeline)["duration_s"]
     keywords = pick_keywords(words, clip.title, style.get("keywords"), tr.language)
     cc = pipeline.get("captions", {})
     tracks = probe = None
@@ -466,7 +521,7 @@ def build(job, clip: PlannedClip, pipeline: dict, rev=None, formats: dict | None
             lines = [(ln[0].start, ln[-1].end) for ln in group_lines(words, sc["words_per_line"],
                                                                       sc["max_line_chars"], sc["break_gap_s"])]
             half = sc["font_size"] * cc.get("line_height", 1.3) / 2 / fp.out_h
-            reserved = top_layout(style, fp.out_w, fp.out_h, clip_len, label, hook, zone)["reserved"]
+            reserved = top_layout(style, fp.out_w, fp.out_h, clip_len, label, hook, zone, cliff, cliff_s)["reserved"]
             centres = caption_centres(lines, bands, center or style.get("position_y", 0.68), half,
                                       safe_top, safe_bottom, reserved=reserved)
             moved = sum(1 for c in centres if c != (center or style.get("position_y", 0.68)))
@@ -475,7 +530,8 @@ def build(job, clip: PlannedClip, pipeline: dict, rev=None, formats: dict | None
         if info is not None:
             info[name] = {"center": round(center or style.get("position_y", 0.68), 4), "default": round(default, 4)}
         texts[f"captions_{name}.ass"] = build_ass(words if burn else [], style, fp.out_w, fp.out_h, clip_len, center,
-                                                 tr.language, label, hook, keywords, centres, zone)
+                                                 tr.language, label, hook, keywords, centres, zone,
+                                                 cliff, cliff_s)
         outputs.append(f"clips/{clip.clip_id}/captions_{name}.ass")
     texts["captions.srt"] = build_srt(words, style)
     warn = [] if style["font_available"] else [f"font file {style['font_file']} missing, using {style['font']}"]

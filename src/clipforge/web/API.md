@@ -128,11 +128,14 @@ The ASS text comes from the same Python code as the export, so the preview is th
  "plate": "/media/<job>/clips/c01/plate_9x16.mp4?v=…" | null, "plate_fresh": true,
  "ass": "[Script Info]…", "notes": [], "fonts": {"anton": "/media/<job>/fonts/Anton-Regular.ttf?v=…"},
  "fallback_font": "anton", "caption_y": 0.58, "caption_y_default": 0.58, "resolved_layout": "blur" | null,
+ "cliff": {"auto": "Watch him get speechless", "next": "Teil 2 folgt", "mode": "llm", "seconds": 2.5} | null,
  "busy": false}
 ```
 `caption_y` = caption centre (share of the height) the ASS really uses; `caption_y_default` = the same without the
 person's `position_y` (layout, burned subtitles and safe zone count). `resolved_layout` = what the last reframe chose
 (`auto` → crop / blur / split …; for the plate as saved), null before the first plate/render. `notes` are German.
+`cliff` (story parts that have a next part, M12): the end card. `auto` = the LLM's teaser line ("" when none),
+`next` = the second line; `edit.cliff_text` = the person's own line (null = auto, "" = no card, max 80 characters).
 `edit` = what the person set for this clip (null / {} = as the run options say). `style` = the effective values.
 `plate_fresh` false: the plate is missing or was made for other times / layout / crop → `POST …/plate`.
 ASS times are clip-relative: `video.currentTime` 0 = clip start. `limits` = caption area (top, bottom) as height 0-1.

@@ -606,6 +606,14 @@ def create_app(settings: Settings) -> FastAPI:
                 lay = fps[fmt].layout
                 resolved = "crop" if lay in ("face_center", "center") else lay
         pos = info.get(fmt, {})
+        from ..stages import cliffhanger
+        cliff = None
+        if (clip.series_id and clip.part and clip.parts and clip.part < clip.parts       # M12: end card of a part
+                and not cliffhanger.next_rejected(job, clip, rev)):
+            lang = _load(job, "transcript.json", Transcript)
+            cliff = {"auto": cliffhanger.auto_text(job, clip), "mode": cliffhanger.cfg(cp)["mode"],
+                     "next": cliffhanger.next_label(cp, lang.language if lang else None, clip),
+                     "seconds": cliffhanger.cfg(cp)["duration_s"]}
         base = {"candidate_id": clip.candidate_id, "start": clip.start, "end": clip.end}
         return {"clip": None if light else clip_view(job, clip_id), "edit": (clip.edit or ClipEdit()).model_dump(),
                 "base": base,
@@ -622,7 +630,7 @@ def create_app(settings: Settings) -> FastAPI:
                 "ass": ass, "notes": notes, "fonts": {} if light else font_map(job, style),
                 "fallback_font": style["font"].lower(),
                 "caption_y": pos.get("center"), "caption_y_default": pos.get("default"),
-                "resolved_layout": resolved,
+                "resolved_layout": resolved, "cliff": cliff,
                 "busy": store.tasks.busy_job(job.manifest.job_id)}
 
     def _plate_meta(job: Job, clip_id: str, fmt: str) -> dict | None:

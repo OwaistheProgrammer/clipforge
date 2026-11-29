@@ -166,6 +166,8 @@ def clip_settings(pipeline: dict, edit: ClipEdit | None) -> dict:
         o["hook"] = edit.hook
     if edit.captions is not None:
         o["captions"] = edit.captions
+    if edit.cliff_text is not None:
+        o["cliff_text"] = edit.cliff_text
     if edit.crop_x is not None:
         p["layout"]["manual_cx"] = edit.crop_x
     return p
@@ -194,6 +196,11 @@ def clean_edit(body: dict, styles: list[str]) -> ClipEdit:
             raise ValueError("crop_x: between 0 and 1")
         if out.get("layout") in (None, "auto", "crop"):
             out["crop_x"] = round(float(x), 4)
+    if body.get("cliff_text") is not None:
+        t = body["cliff_text"]
+        if not isinstance(t, str) or len(t) > 60:
+            raise ValueError("cliff_text: text with at most 60 characters")
+        out["cliff_text"] = " ".join(t.split())
     for k in ("hook", "captions"):
         if body.get(k) is not None:
             if not isinstance(body[k], bool):
