@@ -914,4 +914,6 @@ def serve(data_dir=None, host: str = "127.0.0.1", port: int = 8765, open_browser
     print(f"ClipForge Prüfliste: {url}  (Daten: {settings.data_dir}, beenden mit Ctrl+C)")
     if open_browser:
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
-    uvicorn.run(app, host=host, port=port, log_level="warning")
+    # Ctrl+C: the review page keeps connections open (video, polling), so wait at most a few seconds for them
+    uvicorn.run(app, host=host, port=port, log_level="warning", timeout_graceful_shutdown=3)
+    print("ClipForge Prüfliste beendet.")
