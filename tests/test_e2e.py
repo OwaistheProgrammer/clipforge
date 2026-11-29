@@ -28,7 +28,15 @@ def short_video(tmp_path_factory) -> Path:
     return out
 
 
+def mock_critic(prompt: str) -> str:
+    """M8 critic: every clip is fine."""
+    return json.dumps({"clips": [{"id": i, "verdict": "ok", "issues": [], "hook": 7, "emotion": 6, "standalone": 7,
+                                  "payoff": 6, "trend": 5} for i in range(1, 21)]})
+
+
 def mock_llm(prompt: str) -> str:
+    if '{"clips"' in prompt:
+        return mock_critic(prompt)
     if '"titles"' in prompt:   # titles stage (moments added by signals)
         n = prompt.count("\n[")
         return json.dumps({"titles": [{"id": i, "title": f"Added {i}", "reason": "Test"} for i in range(1, n + 2)]})
@@ -65,7 +73,7 @@ def test_full_pipeline(short_video, tmp_path):
 
 
 def mock_llm_v5(prompt: str) -> str:
-    if '"titles"' in prompt:
+    if '"titles"' in prompt or '{"clips"' in prompt:
         return mock_llm(prompt)
     return json.dumps({
         "candidates": [{"start_seg": 1, "peak_seg": 2, "end_seg": 4, "title": "A clip", "reason": "Test",

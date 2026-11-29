@@ -7,9 +7,9 @@ from pathlib import Path
 
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
-from .models import Plan, ProbeInfo, SourceInfo, SourceRef, Transcript
-from .stages import (audio, boundaries, captions, export, ingest, probe, render, reframe, select, signals, subs,
-                     titles, track)
+from .models import Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
+from .stages import (audio, boundaries, captions, critic, export, ingest, probe, qc, quality, render, reframe, score,
+                     select, signals, subs, titles, track)
 from .stages import transcribe as transcribe_stage
 
 
@@ -105,12 +105,16 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
         return job.dir
 
     plan = job.load_model("plan.json", Plan)
+    qc_on = p.get("qc", {}).get("enabled", True)
+    if not qc_on and job.path(quality.FIXES).exists():
+        job.path(quality.FIXES).unlink()     # our own file: without quality rounds the boundaries times count
+    clips = quality.apply_fixes(plan.clips, quality.load_fixes(job))
     fonts_dir = captions.ensure_job_fonts(job, p["output"]["style"])
     caption_y = captions.load_style(p["output"]["style"]).get("position_y", 0.68)
     script_fonts = sorted(captions.load_style(p["output"]["style"])["script_fonts"].items())
     tkey = json_key(job.path("transcript.json"))
     lang = job.load_model("transcript.json", Transcript).language
-    for clip in plan.clips:
+    def render_clip(clip):
         cid = clip.clip_id
         log(f" clip {cid}: {clip.start:.1f}-{clip.end:.1f}s ({clip.end - clip.start:.0f}s) score {clip.score} - {clip.title}")
         win = {"start": clip.start, "end": clip.end}
@@ -146,8 +150,81 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                                  prof=prof["render"], cfg=p["render"], enc=settings.devices["render"]),
                   lambda: render.run(job, clip, settings, fonts_dir, fmt))
 
+
+    for clip in clips:
+        render_clip(clip)
+
+    if qc_on:
+        fmt0 = p["output"]["formats"][0]
+        tr = job.load_model("transcript.json", Transcript)
+        cands = job.load_model("moments.json", Candidates)
+
+        all_words = [w for s in tr.segments for w in s.words]
+
+        def run_qc(clip):
+            try:
+                return qc.run(job, clip, p, fmt0)
+            except Exception as e:   # a broken check must not stop the export of finished clips
+                job.save_model(f"clips/{clip.clip_id}/qc_tech.json",
+                               QcTech(clip_id=clip.clip_id, fmt=fmt0, start=clip.start, end=clip.end, checks=[]))
+                return {"outputs": [f"clips/{clip.clip_id}/qc_tech.json"], "retry": True,
+                        "warnings": [f"quality checks failed: {str(e)[:160]}"]}
+
+        def check_clip(clip):
+            cid = clip.clip_id
+            stage(f"qc:{cid}", qc.VERSION,
+                  make_cache_key("qc", qc.VERSION, win={"start": clip.start, "end": clip.end}, fmt=fmt0,
+                                 video=file_key(job.path(f"clips/{cid}/clip_{fmt0}.mp4")),
+                                 ass=json_key(job.path(f"clips/{cid}/captions_{fmt0}.ass")),
+                                 cfg=p["qc"], cap=p.get("captions"), lengths=p["clips"]),
+                  lambda: run_qc(clip))
+            return job.load_model(f"clips/{cid}/qc_tech.json", QcTech)
+
+        def critic_round(n, items):
+            name = f"qc/critic_r{n}.json"
+            key = make_cache_key("critic", critic.VERSION, cfg=p.get("critic"), llm=prof["llm"],
+                                 prompt=select.prompt_hash(critic.prompt_name(p)), transcript=tkey,
+                                 lang=p["select"]["reason_language"], mocked=llm_fn is not None,
+                                 lengths=p["clips"], pads=p["boundaries"], source=json_key(job.path("source.json")),
+                                 clips=[(c.clip_id, c.start, c.end, c.title, c.part, c.parts, quality.failed_names(f))
+                                        for c, f in items])
+
+            def fn():
+                got, warn = critic.run_round(job, settings, [(c, f, c.start, c.end) for c, f in items], llm_fn, log)
+                b = p["boundaries"]
+                dur = job.load_model("probe.json", ProbeInfo).duration_s
+                now = {c.clip_id: c for c, _ in items}
+                for cid, cr in got.items():   # critic times are sentence edges: same small pads as boundaries
+                    if cr.start is not None and cr.end is not None and cid in now:
+                        s, e = boundaries.padded(cr.start, cr.end, all_words, b["pad_before_s"], b["pad_after_s"], dur)
+                        c = now[cid]          # an edge the critic kept stays exactly as it is (no second pad)
+                        s = c.start if abs(cr.start - c.start) < 1e-3 else s
+                        e = c.end if abs(cr.end - c.end) < 1e-3 else e
+                        got[cid] = cr.model_copy(update={"start": s, "end": e})
+                job.save_model(name, Critiques(items=got))
+                skipped = bool(got) and all(c.verdict == "skipped" for c in got.values())
+                return {"outputs": [name], "device": "CPU", "warnings": warn,
+                        "retry": skipped and p.get("critic", {}).get("enabled", True)}
+            stage(f"critic:r{n}", critic.VERSION, key, fn)
+            return job.load_model(name, Critiques).items
+
+        def score_clip(clip, crit, checks):
+            return score.clip_score(clip, crit, quality.candidate_of(cands, clip), checks,
+                                    quality.words_in(tr, clip.start, clip.end), p["score"])
+
+        def done_key(clip):
+            return make_cache_key("quality", quality.VERSION, versions=(qc.VERSION, critic.VERSION, score.VERSION),
+                                  win={"start": clip.start, "end": clip.end}, title=clip.title, fmt=fmt0,
+                                  video=file_key(job.path(f"clips/{clip.clip_id}/clip_{fmt0}.mp4")),
+                                  qc=p["qc"], critic=p.get("critic"), score=p["score"], clips=p["clips"],
+                                  cap=p.get("captions"), llm=prof["llm"], mocked=llm_fn is not None,
+                                  prompt=select.prompt_hash(critic.prompt_name(p)), transcript=tkey)
+
+        quality.run_rounds(job, settings, plan.clips, render_clip, check_clip, critic_round, score_clip, log,
+                           done_key, all_words)
+
     # export always reruns (cheap) so results.json reflects all warnings of this run
     job.run_stage("export", export.VERSION, f"run:{time.time()}", lambda: export.run(job, settings.profile_name, all_warnings, p["clips"]["render_min_score"],
-                                     p["output"]["formats"]), log)
+                                     p["output"]["formats"], qc_on), log)
     log(f"Fertig in {time.perf_counter() - t_start:.0f}s -> {job.path('export')}")
     return job.dir

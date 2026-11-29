@@ -165,6 +165,52 @@ follow_max_speed = 0.35        # fastest pan in crop widths per second
 follow_jump = 0.25             # a face jump larger than this share of the source width = camera cut, crop jumps too
 follow_tolerance = 0.002       # keyframe simplification (share of the source width)
 
+[qc]                           # M8: technical checks of each finished clip (first output format)
+enabled = true
+max_rounds = 2                 # correction rounds (new times, render again); still failing -> needs_review
+mid_word_tolerance_s = 0.08    # a word may stick out this much over the clip start/end
+max_silence_s = 2.5            # longest allowed silence inside the clip
+edge_silence_s = 1.0           # silence at the very start or end longer than this gets trimmed
+silence_db = -45               # below this level counts as silence
+target_lufs = -14.0            # loudness target ...
+lufs_tolerance = 2.0           # ... plus/minus this
+max_black_s = 0.5              # total black picture allowed
+black_pix_th = 0.10            # pixel brightness below this (0-1) counts as black
+min_face_share = 0.6           # crop layouts: share of face samples whose face is inside the picture
+
+[critic]                       # M8: strict LLM critic, one call for all clips per round
+enabled = true
+prompt = "critic_v1"
+context_segments = 6           # sentences shown before and after each clip (the critic may move start/end there)
+reject_is_review = true        # verdict "reject" -> needs_review (clip still exported)
+move_times = false             # let the critic move start/end. Measured 2026-11-29 (BENCHMARKS.md 5d): no gain
+                               # (v1 0.441 -> 0.441, v2 0.480 -> 0.479), so it only gives scores and notes
+
+[score]                        # M8: sub-scores 0-10 -> total 0-100 shown in results and the overview
+weights_version = "w1"         # change this name whenever you change the weights
+
+[score.weights]
+hook = 1.5
+emotion = 1.0
+standalone = 1.0
+payoff = 1.5
+pace_length = 0.7
+trend = 0.3
+audio_visual = 0.8
+
+[score.audio_visual]           # audio_visual starts at 10, each failed check costs this much
+loudness = 2.0
+silence = 3.0
+black_frames = 3.0
+face_in_frame = 2.0
+captions_safe_zone = 1.0
+
+[score.pace]                   # pace_length: words per second and length, 10 = ideal
+ideal_wps = 2.8                # spoken words per second
+wps_range = 1.4                # 0 points at ideal_wps +- this
+ideal_s = 35                   # ideal clip length
+length_range_s = 30            # 0 points at ideal_s +- this
+
 [render]
 loudnorm = "I=-14:TP=-1.5:LRA=11"
 audio_bitrate = "160k"

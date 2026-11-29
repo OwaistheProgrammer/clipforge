@@ -23,6 +23,10 @@ def _t(sec: float) -> str:
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
+PART_NAMES = {"hook": "Einstieg", "emotion": "Emotion", "standalone": "verständlich", "payoff": "Pointe",
+              "pace_length": "Tempo", "trend": "Trend", "audio_visual": "Bild/Ton"}
+
+
 def score_class(score: int, render_min: int) -> str:
     if score >= render_min:
         return "good"
@@ -47,9 +51,11 @@ def heat_svg(heat: list[HeatPoint], duration: float) -> str:
 
 def render_html(title: str, duration: float, moments: list[Candidate], rendered: dict[str, str],
                 heat: list[HeatPoint], render_min: int, language: str | None, stories: list | None = None,
-                series_files: dict[str, list[str]] | None = None) -> str:
+                series_files: dict[str, list[str]] | None = None, checked: dict[str, dict] | None = None) -> str:
     """moments: all candidates; rendered: candidate id -> clip file name (relative to the page).
-    stories: longer stories (select_v5+), series_files: story id -> part files in order."""
+    stories: longer stories (select_v5+), series_files: story id -> part files in order.
+    checked: candidate id -> quality result (status, issues, parts, total, rounds, start, end)."""
+    checked = checked or {}
     bars, cards = [], []
     series_files = series_files or {}
     story_cards = []
@@ -83,6 +89,23 @@ def render_html(title: str, duration: float, moments: list[Candidate], rendered:
         media = (f'<video controls preload="none" poster="thumbs/{c.id}.jpg" src="{html.escape(clip)}"></video>'
                  if clip else f'<img src="thumbs/{c.id}.jpg" alt="">')
         status = "Clip fertig" if clip else "nicht gerendert"
+        q = checked.get(c.id)
+        quality_html = ""
+        if q:
+            if q["status"] == "needs_review":
+                status = '<b class="review">Bitte prüfen</b>'
+            if q.get("total") is not None:
+                parts = " · ".join(f"{PART_NAMES.get(k, k)} {v:g}" for k, v in q["parts"].items())
+                quality_html += f'<p class="quality">Qualität {q["total"]}/100: {html.escape(parts)}</p>'
+            if abs(q["start"] - q["base_start"]) > 0.05 or abs(q["end"] - q["base_end"]) > 0.05:
+                quality_html += (f'<p class="quality">Zeit korrigiert auf {_t(q["start"])} - {_t(q["end"])} '
+                                 f'({q["end"] - q["start"]:.0f} s)</p>')
+            if q["issues"]:
+                cls_i = "issues" if q["status"] == "needs_review" else "hints"
+                label = "Probleme" if cls_i == "issues" else "Hinweise"
+                items = "".join(f"<li>{html.escape(i.removeprefix('critic: '))}</li>" for i in q["issues"])
+                quality_html += f'<p class="quality">{label}:</p><ul class="{cls_i}">{items}</ul>'
+
         cards.append(f"""
 <article class="card {cls}" id="{c.id}">
   {media}
@@ -90,7 +113,7 @@ def render_html(title: str, duration: float, moments: list[Candidate], rendered:
     <div class="top"><span class="score {cls}">{c.score}</span><span class="rank">#{rank}</span>
       <span class="time">{_t(c.start)} - {_t(c.end)} ({c.end - c.start:.0f} s)</span><span class="status">{status}</span></div>
     <h2>{html.escape(c.title)}</h2>
-    <p>{html.escape(c.reason)}</p>
+    <p>{html.escape(c.reason)}</p>{quality_html}
   </div>
 </article>""")
     n_good = sum(1 for c in moments if c.score >= render_min)
@@ -125,6 +148,9 @@ h1 {{ font-size:22px; margin:0 0 4px; }}
 .card video {{ aspect-ratio:auto; max-height:520px; object-fit:contain; }}
 .info {{ padding:12px 14px 14px; }}
 .top {{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; font-size:12px; color:var(--muted); }}
+.review {{ color:#e5484d; }} .quality {{ font-size:13px; color:var(--muted); margin:4px 0; }}
+.issues {{ font-size:13px; color:#e5484d; margin:4px 0; padding-left:18px; }}
+.hints {{ font-size:13px; color:var(--muted); margin:4px 0; padding-left:18px; }}
 .score {{ color:#fff; font-weight:700; border-radius:4px; padding:1px 7px; font-size:13px; }}
 .score.good {{ background:var(--good); }} .score.ok {{ background:var(--ok); }} .score.weak {{ background:var(--weak); }}
 .status {{ margin-left:auto; }}

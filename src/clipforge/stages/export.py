@@ -7,10 +7,12 @@ import shutil
 import unicodedata
 from pathlib import Path
 
-from ..models import Candidates, ClipResult, Plan, ProbeInfo, Reframe, Results, SourceInfo, Transcript
-from . import overview
+from pydantic import ValidationError
 
-VERSION = "3"
+from ..models import Candidates, ClipQc, ClipResult, Plan, ProbeInfo, Reframe, Results, SourceInfo, Transcript
+from . import overview, quality
+
+VERSION = "4"
 
 
 def slug(text: str, max_len: int = 40) -> str:
@@ -20,9 +22,11 @@ def slug(text: str, max_len: int = 40) -> str:
 
 
 def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
-        formats: list[str] | None = None) -> dict:
+        formats: list[str] | None = None, qc_on: bool = True) -> dict:
     formats = formats or ["9x16"]
     plan = job.load_model("plan.json", Plan)
+    clips = quality.apply_fixes(plan.clips, quality.load_fixes(job)) if qc_on else plan.clips
+    planned = {c.clip_id: c for c in plan.clips}
     src = job.load_model("source.json", SourceInfo)
     tr = job.load_model("transcript.json", Transcript)
     probe = job.load_model("probe.json", ProbeInfo)
@@ -34,7 +38,8 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
     out_dir.mkdir()
     results, outputs, rendered = [], ["results.json", "export/overview.html"], {}
     series_files: dict[str, list[str]] = {}
-    ranked = sorted(plan.clips, key=lambda c: c.score, reverse=True)
+    ranked = sorted(clips, key=lambda c: c.score, reverse=True)
+    checked: dict[str, dict] = {}   # candidate id -> quality info for the overview
     for rank, c in enumerate(ranked, 1):
         folder = job.path(f"clips/{c.clip_id}")
         base = f"{rank:02d}_{slug(c.title)}" + (f"_p{c.part}of{c.parts}" if c.part else "")
@@ -49,6 +54,24 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
             series_files.setdefault(c.series_id, []).append(videos[formats[0]].removeprefix("export/"))
         else:
             rendered[c.candidate_id] = videos[formats[0]].removeprefix("export/")
+        qpath = folder / "qc.json"
+        qc = None
+        if qc_on and qpath.exists():
+            try:
+                qc = ClipQc.model_validate_json(qpath.read_text(encoding="utf-8"))
+            except ValidationError:
+                qc = None
+            if qc and (abs(qc.start - c.start) > 1e-3 or abs(qc.end - c.end) > 1e-3):
+                qc = None     # from another plan or run
+        b = planned[c.clip_id]
+        status = qc.status if qc else "pass"
+        issues = quality.issues_of(qc) if qc else []
+        parts = qc.score.parts if qc and qc.score else {}
+        if qc and not c.series_id:
+            checked[c.candidate_id] = {"status": status, "issues": issues, "parts": parts,
+                                       "total": qc.score.total if qc.score else None,
+                                       "rounds": len(qc.rounds), "start": qc.start, "end": qc.end,
+                                       "base_start": b.start, "base_end": b.end}
         plans = job.load_model(f"clips/{c.clip_id}/reframe.json", Reframe).formats
         fp = plans[formats[0]]
         results.append(ClipResult(clip_id=c.clip_id, title=c.title, reason=c.reason, score=c.score,
@@ -56,14 +79,15 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
                                   video=videos[formats[0]], videos=videos, srt=f"export/{base}.srt",
                                   layout=fp.layout, layouts={f: plans[f].layout for f in formats},
                                   burned_subs=fp.burned_subs_action, series_id=c.series_id, part=c.part,
-                                  parts=c.parts))
+                                  parts=c.parts, status=status, qc_issues=issues, score_parts=parts))
         outputs.append(f"export/{base}.srt")
 
     # overview page with every moment, rendered or not
     for c in [*cands.candidates, *cands.stories]:
         overview.thumbnail(Path(src.path), (c.start + c.end) / 2, out_dir / "thumbs" / f"{c.id}.jpg")
     page = overview.render_html(src.title or Path(src.original).name, probe.duration_s, cands.candidates, rendered,
-                                probe.heatmap, render_min_score, tr.language, cands.stories, series_files)
+                                probe.heatmap, render_min_score, tr.language, cands.stories, series_files,
+                                checked)
     (out_dir / "overview.html").write_text(page, encoding="utf-8")
 
     job.save_model("results.json", Results(job_id=job.manifest.job_id, source=src.original, language=tr.language,

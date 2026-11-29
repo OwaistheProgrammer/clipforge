@@ -317,6 +317,133 @@ class Reframe(BaseModel):
     formats: dict[str, FormatPlan]
 
 
+# --- quality (M8) -------------------------------------------------------------
+
+class QcCheck(BaseModel):
+    """One technical check of a finished clip."""
+    name: str                      # length | start_mid_word | end_mid_word | silence | loudness | black_frames
+                                   # | face_in_frame | captions_safe_zone
+    passed: bool
+    value: float | None = None     # measured value (seconds, LUFS, share ...)
+    limit: str | None = None       # human readable limit, e.g. "-14 +-2 LUFS"
+    detail: str = ""
+    fix: str | None = None         # what code can change: trim_start | trim_end | extend_end | None (nothing)
+    fix_s: float | None = None     # suggested new source time for that fix
+
+
+class QcTech(BaseModel):
+    """Technical checks of one clip (one format: the first output format)."""
+    schema_version: int = SCHEMA_VERSION
+    clip_id: str
+    fmt: str
+    start: float
+    end: float
+    checks: list[QcCheck]
+
+    @property
+    def passed(self) -> bool:
+        return all(c.passed for c in self.checks)
+
+
+class LlmCritique(BaseModel):
+    """What the strict critic LLM returns for one clip. It picks sentence ids, code computes times."""
+    id: int = Field(ge=0)                       # clip number in the prompt
+    verdict: Literal["ok", "fix", "reject"]
+    issues: list[str] = []                      # short problems, e.g. "ends before the punchline"
+    start_seg: int | None = Field(None, ge=0)   # better first sentence (only with verdict fix)
+    end_seg: int | None = Field(None, ge=0)     # better last sentence (only with verdict fix)
+    hook: int = Field(ge=0, le=10)              # sub-scores 0-10 of the clip as it is now
+    emotion: int = Field(ge=0, le=10)
+    standalone: int = Field(ge=0, le=10)
+    payoff: int = Field(ge=0, le=10)
+    trend: int = Field(ge=0, le=10)
+    start_change: Literal["earlier", "later", "keep"] | None = None   # critic_v2+: direction first
+    end_change: Literal["earlier", "later", "keep"] | None = None
+
+
+class LlmCritiques(BaseModel):
+    clips: list[LlmCritique]
+
+
+class LlmCritiqueV2(BaseModel):
+    """critic_v2 answer (strict schema). Field order = writing order: look at each edge first, then judge."""
+    id: int = Field(ge=0)
+    start_change: Literal["earlier", "later", "keep"]
+    start_seg: int | None = Field(..., ge=0)     # required (null allowed): Ollama leaves optional fields out
+    end_change: Literal["earlier", "later", "keep"]
+    end_seg: int | None = Field(..., ge=0)
+    verdict: Literal["ok", "fix", "reject"]
+    issues: list[str]
+    hook: int = Field(ge=0, le=10)
+    emotion: int = Field(ge=0, le=10)
+    standalone: int = Field(ge=0, le=10)
+    payoff: int = Field(ge=0, le=10)
+    trend: int = Field(ge=0, le=10)
+
+
+class LlmCritiquesV2(BaseModel):
+    clips: list[LlmCritiqueV2]
+
+
+class Critique(BaseModel):
+    verdict: Literal["ok", "fix", "reject", "skipped"]
+    issues: list[str] = []
+    start: float | None = None     # new source times when the critic asked for a fix (computed by code)
+    end: float | None = None
+    parts: dict[str, int] = {}     # critic sub-scores 0-10
+
+
+class Critiques(BaseModel):
+    """qc/critic_r<n>.json: the critic's answer of one round, per clip id."""
+    schema_version: int = SCHEMA_VERSION
+    items: dict[str, Critique] = {}
+
+
+class ClipScore(BaseModel):
+    """score.json: sub-scores 0-10 and a weighted total 0-100 (weights in [score] of config/pipeline.toml)."""
+    total: int
+    weights_version: str
+    parts: dict[str, float]        # hook, emotion, standalone, payoff, pace_length, trend, audio_visual
+    reason: str = ""
+
+
+class QcRound(BaseModel):
+    round: int
+    start: float
+    end: float
+    status: Literal["pass", "fix", "needs_review"]
+    checks: list[QcCheck]
+    critic: Critique
+
+
+class ClipQc(BaseModel):
+    """qc.json of one clip: every round, the final times and status, the score."""
+    schema_version: int = SCHEMA_VERSION
+    clip_id: str
+    status: Literal["pass", "needs_review"]
+    start: float
+    end: float
+    rounds: list[QcRound]
+    score: ClipScore | None = None
+    key: str = ""                  # finished clip + settings; same key on the next run = reuse, no new rounds
+
+
+class ClipFix(BaseModel):
+    clip_id: str
+    orig_start: float              # times from plan.json the fix was made for (a new plan = fix no longer valid)
+    orig_end: float
+    start: float
+    end: float
+    round: int
+    why: str
+
+
+class QcFixes(BaseModel):
+    """qc/fixes.json: clip times changed by quality rounds (plan.json from boundaries stays unchanged)."""
+    schema_version: int = SCHEMA_VERSION
+    fixes: dict[str, ClipFix] = {}
+
+
 class ClipResult(BaseModel):
     clip_id: str
     title: str
@@ -334,6 +461,9 @@ class ClipResult(BaseModel):
     series_id: str | None = None
     part: int | None = None
     parts: int | None = None
+    status: str = "pass"             # pass | needs_review (M8 quality check)
+    qc_issues: list[str] = []        # failed checks and critic issues
+    score_parts: dict[str, float] = {}
 
 
 class Results(BaseModel):

@@ -1,0 +1,1457 @@
+{
+ "summary": {
+  "prompt": "critic_v2",
+  "profile": "fast",
+  "only_heat": true,
+  "rescored_from": null,
+  "settings": {
+   "ignore_first_s": 30,
+   "top_share": 0.1,
+   "oracle_window_s": 40
+  },
+  "videos": 10,
+  "scored": 10,
+  "failed": 0,
+  "clips": 37,
+  "verdicts": {
+   "ok": 16,
+   "fix": 21,
+   "reject": 0,
+   "skipped": 0
+  },
+  "fix_asked": 37,
+  "fix_valid": 21,
+  "mean_norm_before": 0.48,
+  "mean_norm_after": 0.479,
+  "diff_norm": -0.001,
+  "mean_hit_before": 0.29,
+  "mean_hit_after": 0.31,
+  "mean_norm_after_no_reject": 0.479,
+  "fixed_clips_scored": 21,
+  "fixed_norm_before": 0.554,
+  "fixed_norm_after": 0.542,
+  "fixed_better": 7,
+  "fixed_worse": 11,
+  "mean_length_change_s": -0.372,
+  "mean_abs_length_change_s": 11.308,
+  "llm_s_total": 1018.4,
+  "llm_s_mean": 101.84
+ },
+ "videos": [
+  {
+   "id": "K_RSZC0s8a4",
+   "kind": "talk",
+   "lang": "en",
+   "job": "20261127-123735-243dbc",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"keep\",\n\"start_seg\": null,\n\"end_change\": \"earlier\",\n\"end_seg\": 9,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip ends with a transition to a personal story that is not included; cut at the punchline 'Because it will make your life better.' for a stronger hook.\"\n],\n\"hook\": 8,\n\"emotion\": 6,\n\"standalone\": 7,\n\"payoff\": 7,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"start_seg\": 24,\n\"end_change\": \"keep\",\n\"end_seg\": null,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Start is too academic; begin at 'And my goal is to share with you my feelings...' for immediate emotional relevance.\"\n],\n\"hook\": 7,\n\"emotion\": 6,\n\"standalone\": 6,\n\"payoff\": 5,\n\"trend\": 4\n},\n{\n\"id\": 3,\n\"start_change\": \"keep\",\n\"start_seg\": null,\n\"end_change\": \"earlier\",\n\"end_seg\": 51,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip trails off into introducing a new story; cut at '...is the key to allowing us to connect with other people.' for a clear conclusion.\"\n],\n\"hook\": 7,\n\"emotion\": 6,\n\"standalone\": 8,\n\"payoff\": 8,\n\"trend\": 5\n},\n{\n\"id\": 4,\n\"start_change\": \"earlier\",\n\"start_seg\": 69,\n\"end_change\": \"keep\",\n\"end_seg\": null,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Start is confusing context; begin at '...this is a problem with me' to start with the conflict and realization.\"\n],\n\"hook\": 8,\n\"emotion\": 7,\n\"standalone\": 6,\n\"payoff\": 7,\n\"trend\": 5\n},\n{\n\"id\": 5,\n\"start_change\": \"earlier\",\n\"start_seg\": 92,\n\"end_change\": \"keep\",\n\"end_seg\": null,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Start is a resolution to the previous story; begin at 'Dr. Adai's patients overwhelmingly now opt for active surveillance...' to establish credibility before the main point.\"\n],\n\"hook\": 6,\n\"emotion\": 5,\n\"standalone\": 7,\n\"payoff\": 8,\n\"trend\": 5\n}\n]\n}",
+   "llm_s": 130.5,
+   "warnings": [],
+   "fix_asked": 5,
+   "verdicts": {
+    "ok": 4,
+    "fix": 1,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.429,
+   "norm_after": 0.437,
+   "hit_before": 0.4,
+   "hit_after": 0.4,
+   "norm_after_no_reject": 0.437,
+   "hit_after_no_reject": 0.4,
+   "fixed": 1,
+   "fixed_norm_before": 0.528,
+   "fixed_norm_after": 0.564,
+   "clip_norms": [
+    [
+     0.467,
+     0.467
+    ],
+    [
+     0.528,
+     0.564
+    ],
+    [
+     0.728,
+     0.728
+    ],
+    [
+     0.204,
+     0.204
+    ],
+    [
+     0.22,
+     0.22
+    ]
+   ],
+   "before": [
+    [
+     0.0,
+     53.84
+    ],
+    [
+     166.51,
+     206.92
+    ],
+    [
+     242.43,
+     302.46
+    ],
+    [
+     426.745,
+     486.685
+    ],
+    [
+     562.785,
+     621.43
+    ]
+   ],
+   "after": [
+    [
+     0.0,
+     53.84
+    ],
+    [
+     151.97,
+     206.92
+    ],
+    [
+     242.43,
+     302.46
+    ],
+    [
+     426.745,
+     486.685
+    ],
+    [
+     562.785,
+     621.43
+    ]
+   ],
+   "length_change_s": [
+    14.54
+   ],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Clip ends with a transition to a personal story that is not included; cut at the punchline 'Because it will make your life better.' for a stronger hook.",
+      "end earlier ignored: sentence 9 is not earlier"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 6,
+      "standalone": 7,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "fix",
+     "issues": [
+      "Start is too academic; begin at 'And my goal is to share with you my feelings...' for immediate emotional relevance."
+     ],
+     "start": 152.12,
+     "end": 206.92,
+     "parts": {
+      "hook": 7,
+      "emotion": 6,
+      "standalone": 6,
+      "payoff": 5,
+      "trend": 4
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "Clip trails off into introducing a new story; cut at '...is the key to allowing us to connect with other people.' for a clear conclusion.",
+      "end earlier ignored: sentence 51 is not earlier"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 6,
+      "standalone": 8,
+      "payoff": 8,
+      "trend": 5
+     }
+    },
+    "c04": {
+     "verdict": "ok",
+     "issues": [
+      "Start is confusing context; begin at '...this is a problem with me' to start with the conflict and realization.",
+      "invalid fix ignored: 75s outside 20-60s"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 7,
+      "standalone": 6,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c05": {
+     "verdict": "ok",
+     "issues": [
+      "Start is a resolution to the previous story; begin at 'Dr. Adai's patients overwhelmingly now opt for active surveillance...' to establish credibility before the main point.",
+      "invalid fix ignored: 88s outside 20-60s"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 6,
+      "emotion": 5,
+      "standalone": 7,
+      "payoff": 8,
+      "trend": 5
+     }
+    }
+   }
+  },
+  {
+   "id": "_eIhU898UMo",
+   "kind": "comedy",
+   "lang": "en",
+   "job": "20261127-124217-8532da",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n  {\n    \"id\": 1,\n    \"start_change\": \"earlier\",\n    \"start_seg\": 9,\n    \"end_change\": \"keep\",\n    \"end_seg\": null,\n    \"verdict\": \"fix\",\n    \"issues\": [\n      \"Der Clip beginnt zu spät; die Setup-Zeilen [9] und [10] sind notwendig, um den Kontext für den 'White Crayon'-Witz zu verstehen.\"\n    ],\n    \"hook\": 7,\n    \"emotion\": 8,\n    \"standalone\": 6,\n    \"payoff\": 8,\n    \"trend\": 5\n  },\n  {\n    \"id\": 2,\n    \"start_change\": \"keep\",\n    \"start_seg\": null,\n    \"end_change\": \"earlier\",\n    \"end_seg\": 31,\n    \"verdict\": \"fix\",\n    \"issues\": [\n      \"Der Clip endet zu spät; die eigentliche Pointe ist bei [31] abgeschlossen. Der Rest ist nur noch Füllmaterial.\"\n    ],\n    \"hook\": 8,\n    \"emotion\": 9,\n    \"standalone\": 7,\n    \"payoff\": 9,\n    \"trend\": 5\n  },\n  {\n    \"id\": 3,\n    \"start_change\": \"keep\",\n    \"start_seg\": null,\n    \"end_change\": \"earlier\",\n    \"end_seg\": 46,\n    \"verdict\": \"fix\",\n    \"issues\": [\n      \"Der Clip ist zu lang und verliert an Dynamik. Die Pointe 'smells like an adult' bei [46] ist der Höhepunkt; alles danach ist redundant.\"\n    ],\n    \"hook\": 7,\n    \"emotion\": 8,\n    \"standalone\": 6,\n    \"payoff\": 8,\n    \"trend\": 5\n  },\n  {\n    \"id\": 4,\n    \"start_change\": \"earlier\",\n    \"start_seg\": 57,\n    \"end_change\": \"keep\",\n    \"end_seg\": null,\n    \"verdict\": \"fix\",\n    \"issues\": [\n      \"Der Clip beginnt zu spät. Die Zeile [57] 'This is why you can't marry people from Seattle' ist das entscheidende Setup für den folgenden Witz über die Windel.\"\n    ],\n    \"hook\": 6,\n    \"emotion\": 7,\n    \"standalone\": 5,\n    \"payoff\": 7,\n    \"trend\": 5\n  },\n  {\n    \"id\": 5,\n    \"start_change\": \"keep\",\n    \"start_seg\": null,\n    \"end_change\": \"earlier\",\n    \"end_seg\": 80,\n    \"verdict\": \"fix\",\n    \"issues\": [\n      \"Der Clip endet zu spät. Die Pointe 'it's fucking thinkable' ist bei [78] gegeben. Der Rest bis [83] ist nur noch Nachspiel und verwässert die Wucht.\"\n    ],\n    \"hook\": 9,\n    \"emotion\": 9,\n    \"standalone\": 8,\n    \"payoff\": 9,\n    \"trend\": 5\n  },\n  {\n    \"id\": 6,\n    \"start_change\": \"keep\",\n    \"start_seg\": null,\n    \"end_change\": \"earlier\",\n    \"end_seg\": 100,\n    \"verdict\": \"fix\",\n    \"issues\": [\n      \"Der Clip endet zu spät. Die Pointe 'chase street dogs through Tijuana' bei [100] ist der Höhepunkt. Der Rest ist nur noch Erklärerei.\"\n    ],\n    \"hook\": 8,\n    \"emotion\": 9,\n    \"standalone\": 7,\n    \"payoff\": 9,\n    \"trend\": 5\n  },\n  {\n    \"id\": 7,\n    \"start_change\": \"keep\",\n    \"start_seg\": null,\n    \"end_change\": \"earlier\",\n    \"end_seg\": 123,\n    \"verdict\": \"fix\",\n    \"issues\": [\n      \"Der Clip endet zu spät. Die Pointe 'you're next' bei [123] ist der Abschluss des Witzes. Der Rest über das Einkommen ist ein neues Thema.\"\n    ],\n    \"hook\": 8,\n    \"emotion\": 9,\n    \"standalone\": 8,\n    \"payoff\": 9,\n    \"trend\": 5\n  }\n]\n}",
+   "llm_s": 164.6,
+   "warnings": [],
+   "fix_asked": 7,
+   "verdicts": {
+    "ok": 3,
+    "fix": 4,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.624,
+   "norm_after": 0.614,
+   "hit_before": 0.571,
+   "hit_after": 0.571,
+   "norm_after_no_reject": 0.614,
+   "hit_after_no_reject": 0.571,
+   "fixed": 4,
+   "fixed_norm_before": 0.704,
+   "fixed_norm_after": 0.686,
+   "clip_norms": [
+    [
+     0.711,
+     0.711
+    ],
+    [
+     0.666,
+     0.666
+    ],
+    [
+     0.424,
+     0.43
+    ],
+    [
+     0.946,
+     0.861
+    ],
+    [
+     0.733,
+     0.744
+    ],
+    [
+     0.49,
+     0.49
+    ],
+    [
+     0.398,
+     0.398
+    ]
+   ],
+   "before": [
+    [
+     24.79,
+     59.8
+    ],
+    [
+     77.88,
+     121.6
+    ],
+    [
+     154.41,
+     196.22
+    ],
+    [
+     242.9,
+     288.4
+    ],
+    [
+     297.575,
+     336.305
+    ],
+    [
+     359.175,
+     394.745
+    ],
+    [
+     443.015,
+     481.565
+    ]
+   ],
+   "after": [
+    [
+     20.53,
+     59.8
+    ],
+    [
+     77.88,
+     121.6
+    ],
+    [
+     154.41,
+     185.54
+    ],
+    [
+     230.47,
+     288.4
+    ],
+    [
+     297.575,
+     321.305
+    ],
+    [
+     359.175,
+     394.745
+    ],
+    [
+     443.015,
+     481.565
+    ]
+   ],
+   "length_change_s": [
+    4.26,
+    -10.68,
+    12.43,
+    -15.0
+   ],
+   "critiques": {
+    "c01": {
+     "verdict": "fix",
+     "issues": [
+      "Der Clip beginnt zu spät; die Setup-Zeilen [9] und [10] sind notwendig, um den Kontext für den 'White Crayon'-Witz zu verstehen."
+     ],
+     "start": 20.68,
+     "end": 59.8,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 8,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet zu spät; die eigentliche Pointe ist bei [31] abgeschlossen. Der Rest ist nur noch Füllmaterial.",
+      "end earlier ignored: sentence 31 is not earlier"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 7,
+      "payoff": 9,
+      "trend": 5
+     }
+    },
+    "c03": {
+     "verdict": "fix",
+     "issues": [
+      "Der Clip ist zu lang und verliert an Dynamik. Die Pointe 'smells like an adult' bei [46] ist der Höhepunkt; alles danach ist redundant."
+     ],
+     "start": 154.41,
+     "end": 185.24,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 8,
+      "trend": 5
+     }
+    },
+    "c04": {
+     "verdict": "fix",
+     "issues": [
+      "Der Clip beginnt zu spät. Die Zeile [57] 'This is why you can't marry people from Seattle' ist das entscheidende Setup für den folgenden Witz über die Windel."
+     ],
+     "start": 230.62,
+     "end": 288.4,
+     "parts": {
+      "hook": 6,
+      "emotion": 7,
+      "standalone": 5,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c05": {
+     "verdict": "fix",
+     "issues": [
+      "Der Clip endet zu spät. Die Pointe 'it's fucking thinkable' ist bei [78] gegeben. Der Rest bis [83] ist nur noch Nachspiel und verwässert die Wucht."
+     ],
+     "start": 297.575,
+     "end": 321.005,
+     "parts": {
+      "hook": 9,
+      "emotion": 9,
+      "standalone": 8,
+      "payoff": 9,
+      "trend": 5
+     }
+    },
+    "c06": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet zu spät. Die Pointe 'chase street dogs through Tijuana' bei [100] ist der Höhepunkt. Der Rest ist nur noch Erklärerei.",
+      "end earlier ignored: sentence 100 is not earlier"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 7,
+      "payoff": 9,
+      "trend": 5
+     }
+    },
+    "c07": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet zu spät. Die Pointe 'you're next' bei [123] ist der Abschluss des Witzes. Der Rest über das Einkommen ist ein neues Thema.",
+      "end earlier ignored: sentence 123 is not earlier"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 8,
+      "payoff": 9,
+      "trend": 5
+     }
+    }
+   }
+  },
+  {
+   "id": "c347oYQO57A",
+   "kind": "tech_review",
+   "lang": "en",
+   "job": "20261127-125458-522946",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"keep\",\n\"start_seg\": null,\n\"end_change\": \"earlier\",\n\"end_seg\": 39,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip endet zu spät bei Satz 40 ('Box checked'), der redundant ist. Der eigentliche Inhalt und die Zusammenfassung der Display-Entwicklung sind mit Satz 39 abgeschlossen.\"\n],\n\"hook\": 7,\n\"emotion\": 5,\n\"standalone\": 8,\n\"payoff\": 7,\n\"trend\": 6\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"start_seg\": 134,\n\"end_change\": \"keep\",\n\"end_seg\": null,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät. Der Kontext 'Smartphone mit Kamera-Zubehör' wird erst in Satz 134 explizit gemacht. Die vorherigen Sätze sind allgemeine Theorie, die hier nicht benötigt wird.\"\n],\n\"hook\": 8,\n\"emotion\": 9,\n\"standalone\": 7,\n\"payoff\": 8,\n\"trend\": 9\n}\n]\n}",
+   "llm_s": 71.1,
+   "warnings": [],
+   "fix_asked": 2,
+   "verdicts": {
+    "ok": 2,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.263,
+   "norm_after": 0.263,
+   "hit_before": 0.0,
+   "hit_after": 0.0,
+   "norm_after_no_reject": 0.263,
+   "hit_after_no_reject": 0.0,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.195,
+     0.195
+    ],
+    [
+     0.33,
+     0.33
+    ]
+   ],
+   "before": [
+    [
+     143.44,
+     185.54
+    ],
+    [
+     660.34,
+     708.87
+    ]
+   ],
+   "after": [
+    [
+     143.44,
+     185.54
+    ],
+    [
+     660.34,
+     708.87
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Clip endet zu spät bei Satz 40 ('Box checked'), der redundant ist. Der eigentliche Inhalt und die Zusammenfassung der Display-Entwicklung sind mit Satz 39 abgeschlossen.",
+      "end earlier ignored: sentence 39 is not earlier"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 5,
+      "standalone": 8,
+      "payoff": 7,
+      "trend": 6
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt zu spät. Der Kontext 'Smartphone mit Kamera-Zubehör' wird erst in Satz 134 explizit gemacht. Die vorherigen Sätze sind allgemeine Theorie, die hier nicht benötigt wird.",
+      "start earlier ignored: sentence 134 is not earlier"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 7,
+      "payoff": 8,
+      "trend": 9
+     }
+    }
+   }
+  },
+  {
+   "id": "z86LGEFyQpo",
+   "kind": "panel",
+   "lang": "en",
+   "job": "20261127-125858-0aeb4d",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n    {\n        \"id\": 1,\n        \"start_change\": \"earlier\",\n        \"start_seg\": 0,\n        \"end_change\": \"keep\",\n        \"end_seg\": null,\n        \"verdict\": \"fix\",\n        \"issues\": [\n            \"Der Clip beginnt mit einem unnötigen Intro an Amy. Ab Satz 1 ist der Kontext klar und das Thema 'Green Opportunities' wird direkt angesprochen.\"\n        ],\n        \"hook\": 5,\n        \"emotion\": 4,\n        \"standalone\": 6,\n        \"payoff\": 5,\n        \"trend\": 4\n    },\n    {\n        \"id\": 2,\n        \"start_change\": \"earlier\",\n        \"start_seg\": 11,\n        \"end_change\": \"earlier\",\n        \"end_seg\": 20,\n        \"verdict\": \"fix\",\n        \"issues\": [\n            \"Der Clip beginnt zu spät; ab Satz 11 wird die Methode konkret. Er endet zu spät; nach Satz 20 ist der Kernpunkt ('standard process') abgeschlossen und der Rest ist Filler.\"\n        ],\n        \"hook\": 6,\n        \"emotion\": 5,\n        \"standalone\": 7,\n        \"payoff\": 7,\n        \"trend\": 5\n    },\n    {\n        \"id\": 3,\n        \"start_change\": \"keep\",\n        \"start_seg\": null,\n        \"end_change\": \"earlier\",\n        \"end_seg\": 49,\n        \"verdict\": \"fix\",\n        \"issues\": [\n            \"Der Clip schneidet mitten in einem langen Monolog ab. Er muss bei Satz 49 enden, wo der Witz ('generative AI is the answer') und die Pointe ('Now what's your problem?') sitzen.\"\n        ],\n        \"hook\": 8,\n        \"emotion\": 9,\n        \"standalone\": 8,\n        \"payoff\": 9,\n        \"trend\": 7\n    }\n]\n}",
+   "llm_s": 93.5,
+   "warnings": [],
+   "fix_asked": 3,
+   "verdicts": {
+    "ok": 1,
+    "fix": 2,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.173,
+   "norm_after": 0.172,
+   "hit_before": 0.0,
+   "hit_after": 0.0,
+   "norm_after_no_reject": 0.172,
+   "hit_after_no_reject": 0.0,
+   "fixed": 2,
+   "fixed_norm_before": 0.063,
+   "fixed_norm_after": 0.061,
+   "clip_norms": [
+    [
+     0.081,
+     0.081
+    ],
+    [
+     0.045,
+     0.041
+    ],
+    [
+     0.394,
+     0.394
+    ]
+   ],
+   "before": [
+    [
+     8.61,
+     52.68
+    ],
+    [
+     60.43,
+     101.6
+    ],
+    [
+     199.68,
+     227.18
+    ]
+   ],
+   "after": [
+    [
+     0.0,
+     52.68
+    ],
+    [
+     46.74,
+     93.72
+    ],
+    [
+     199.68,
+     227.18
+    ]
+   ],
+   "length_change_s": [
+    8.61,
+    5.81
+   ],
+   "critiques": {
+    "c01": {
+     "verdict": "fix",
+     "issues": [
+      "Der Clip beginnt mit einem unnötigen Intro an Amy. Ab Satz 1 ist der Kontext klar und das Thema 'Green Opportunities' wird direkt angesprochen."
+     ],
+     "start": 0.0,
+     "end": 52.68,
+     "parts": {
+      "hook": 5,
+      "emotion": 4,
+      "standalone": 6,
+      "payoff": 5,
+      "trend": 4
+     }
+    },
+    "c02": {
+     "verdict": "fix",
+     "issues": [
+      "Der Clip beginnt zu spät; ab Satz 11 wird die Methode konkret. Er endet zu spät; nach Satz 20 ist der Kernpunkt ('standard process') abgeschlossen und der Rest ist Filler."
+     ],
+     "start": 46.86,
+     "end": 93.48,
+     "parts": {
+      "hook": 6,
+      "emotion": 5,
+      "standalone": 7,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip schneidet mitten in einem langen Monolog ab. Er muss bei Satz 49 enden, wo der Witz ('generative AI is the answer') und die Pointe ('Now what's your problem?') sitzen.",
+      "invalid fix ignored: 7s outside 20-60s"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 8,
+      "payoff": 9,
+      "trend": 7
+     }
+    }
+   }
+  },
+  {
+   "id": "aKsu2g5mXz4",
+   "kind": "stream",
+   "lang": "en",
+   "job": "20261127-130456-afec0d",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n  {\n    \"id\": 1,\n    \"start_change\": \"earlier\",\n    \"start_seg\": 0,\n    \"end_change\": \"keep\",\n    \"end_seg\": null,\n    \"verdict\": \"fix\",\n    \"issues\": [\n      \"Clip starts with 'na na na' which is just audio noise; needs to start at sentence 0 for context.\"\n    ],\n    \"hook\": 4,\n    \"emotion\": 5,\n    \"standalone\": 3,\n    \"payoff\": 4,\n    \"trend\": 3\n  },\n  {\n    \"id\": 2,\n    \"start_change\": \"earlier\",\n    \"start_seg\": 86,\n    \"end_change\": \"earlier\",\n    \"end_seg\": 107,\n    \"verdict\": \"fix\",\n    \"issues\": [\n      \"Start is too late; misses the setup of the 'Israel' joke.\",\n      \"End rambles into unintelligible noise; cut after the punchline at sentence 107.\"\n    ],\n    \"hook\": 6,\n    \"emotion\": 8,\n    \"standalone\": 6,\n    \"payoff\": 7,\n    \"trend\": 5\n  },\n  {\n    \"id\": 3,\n    \"start_change\": \"earlier\",\n    \"start_seg\": 153,\n    \"end_change\": \"keep\",\n    \"end_seg\": null,\n    \"verdict\": \"fix\",\n    \"issues\": [\n      \"Start is too late; misses the initial 'Pudding' joke setup.\"\n    ],\n    \"hook\": 7,\n    \"emotion\": 8,\n    \"standalone\": 6,\n    \"payoff\": 7,\n    \"trend\": 5\n  },\n  {\n    \"id\": 4,\n    \"start_change\": \"earlier\",\n    \"start_seg\": 193,\n    \"end_change\": \"keep\",\n    \"end_seg\": null,\n    \"verdict\": \"fix\",\n    \"issues\": [\n      \"Start is too late; misses the repetition of 'I got some taste of it' which sets up the confusion.\"\n    ],\n    \"hook\": 6,\n    \"emotion\": 7,\n    \"standalone\": 5,\n    \"payoff\": 6,\n    \"trend\": 4\n  },\n  {\n    \"id\": 5,\n    \"start_change\": \"earlier\",\n    \"start_seg\": 216,\n    \"end_change\": \"keep\",\n    \"end_seg\": null,\n    \"verdict\": \"fix\",\n    \"issues\": [\n      \"Start is too late; misses the context of the 'GOAT' joke and the request for a gun.\"\n    ],\n    \"hook\": 5,\n    \"emotion\": 6,\n    \"standalone\": 4,\n    \"payoff\": 5,\n    \"trend\": 3\n  }\n]\n}",
+   "llm_s": 121.5,
+   "warnings": [],
+   "fix_asked": 5,
+   "verdicts": {
+    "ok": 1,
+    "fix": 4,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.462,
+   "norm_after": 0.447,
+   "hit_before": 0.2,
+   "hit_after": 0.2,
+   "norm_after_no_reject": 0.447,
+   "hit_after_no_reject": 0.2,
+   "fixed": 4,
+   "fixed_norm_before": 0.505,
+   "fixed_norm_after": 0.486,
+   "clip_norms": [
+    [
+     0.463,
+     0.463
+    ],
+    [
+     0.347,
+     0.343
+    ],
+    [
+     1.0,
+     0.966
+    ],
+    [
+     0.209,
+     0.171
+    ],
+    [
+     0.292,
+     0.292
+    ]
+   ],
+   "before": [
+    [
+     16.18,
+     55.7
+    ],
+    [
+     339.275,
+     389.305
+    ],
+    [
+     582.635,
+     621.585
+    ],
+    [
+     656.81,
+     685.45
+    ],
+    [
+     709.04,
+     746.01
+    ]
+   ],
+   "after": [
+    [
+     0.0,
+     55.7
+    ],
+    [
+     336.795,
+     389.305
+    ],
+    [
+     568.755,
+     621.585
+    ],
+    [
+     638.44,
+     685.45
+    ],
+    [
+     709.04,
+     746.01
+    ]
+   ],
+   "length_change_s": [
+    16.18,
+    2.48,
+    13.88,
+    18.37
+   ],
+   "critiques": {
+    "c01": {
+     "verdict": "fix",
+     "issues": [
+      "Clip starts with 'na na na' which is just audio noise; needs to start at sentence 0 for context."
+     ],
+     "start": 0.0,
+     "end": 55.7,
+     "parts": {
+      "hook": 4,
+      "emotion": 5,
+      "standalone": 3,
+      "payoff": 4,
+      "trend": 3
+     }
+    },
+    "c02": {
+     "verdict": "fix",
+     "issues": [
+      "Start is too late; misses the setup of the 'Israel' joke.",
+      "End rambles into unintelligible noise; cut after the punchline at sentence 107.",
+      "end earlier ignored: sentence 107 is not earlier"
+     ],
+     "start": 336.945,
+     "end": 389.305,
+     "parts": {
+      "hook": 6,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c03": {
+     "verdict": "fix",
+     "issues": [
+      "Start is too late; misses the initial 'Pudding' joke setup."
+     ],
+     "start": 568.905,
+     "end": 621.585,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c04": {
+     "verdict": "fix",
+     "issues": [
+      "Start is too late; misses the repetition of 'I got some taste of it' which sets up the confusion."
+     ],
+     "start": 638.51,
+     "end": 685.45,
+     "parts": {
+      "hook": 6,
+      "emotion": 7,
+      "standalone": 5,
+      "payoff": 6,
+      "trend": 4
+     }
+    },
+    "c05": {
+     "verdict": "ok",
+     "issues": [
+      "Start is too late; misses the context of the 'GOAT' joke and the request for a gun.",
+      "invalid fix ignored: 63s outside 20-60s"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 5,
+      "emotion": 6,
+      "standalone": 4,
+      "payoff": 5,
+      "trend": 3
+     }
+    }
+   }
+  },
+  {
+   "id": "I96cd3iuH5E",
+   "kind": "stream",
+   "lang": "de",
+   "job": "20261127-130858-c6a27a",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"earlier\",\n\"start_seg\": 85,\n\"end_change\": \"earlier\",\n\"end_seg\": 97,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Start mit 'Das kann nicht sein' gibt sofort den Kontext für den verrückten Sprung.\",\n\"Clip endet nach der Erklärung des Witzes ('Eichelstoß'), alles danach ist nur noch Nachbereitung und neuer Versuch.\"\n],\n\"hook\": 8,\n\"emotion\": 9,\n\"standalone\": 7,\n\"payoff\": 9,\n\"trend\": 6\n},\n{\n\"id\": 2,\n\"start_change\": \"keep\",\n\"start_seg\": null,\n\"end_change\": \"earlier\",\n\"end_seg\": 184,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip enthält zu viel Nachbereitung und den nächsten Athleten; der Schrei ist das Ende des Moments.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 6,\n\"payoff\": 8,\n\"trend\": 5\n}\n]\n}",
+   "llm_s": 72.3,
+   "warnings": [],
+   "fix_asked": 2,
+   "verdicts": {
+    "ok": 0,
+    "fix": 2,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.529,
+   "norm_after": 0.594,
+   "hit_before": 1.0,
+   "hit_after": 1.0,
+   "norm_after_no_reject": 0.594,
+   "hit_after_no_reject": 1.0,
+   "fixed": 2,
+   "fixed_norm_before": 0.529,
+   "fixed_norm_after": 0.594,
+   "clip_norms": [
+    [
+     0.339,
+     0.432
+    ],
+    [
+     0.719,
+     0.755
+    ]
+   ],
+   "before": [
+    [
+     298.945,
+     352.025
+    ],
+    [
+     492.575,
+     533.365
+    ]
+   ],
+   "after": [
+    [
+     288.935,
+     316.845
+    ],
+    [
+     492.575,
+     530.845
+    ]
+   ],
+   "length_change_s": [
+    -25.17,
+    -2.52
+   ],
+   "critiques": {
+    "c01": {
+     "verdict": "fix",
+     "issues": [
+      "Start mit 'Das kann nicht sein' gibt sofort den Kontext für den verrückten Sprung.",
+      "Clip endet nach der Erklärung des Witzes ('Eichelstoß'), alles danach ist nur noch Nachbereitung und neuer Versuch."
+     ],
+     "start": 289.085,
+     "end": 316.705,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 7,
+      "payoff": 9,
+      "trend": 6
+     }
+    },
+    "c02": {
+     "verdict": "fix",
+     "issues": [
+      "Clip enthält zu viel Nachbereitung und den nächsten Athleten; der Schrei ist das Ende des Moments."
+     ],
+     "start": 492.575,
+     "end": 530.545,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 8,
+      "trend": 5
+     }
+    }
+   }
+  },
+  {
+   "id": "XgPve71Wev8",
+   "kind": "interview",
+   "lang": "de",
+   "job": "20261127-131617-ff9282",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"keep\",\n\"start_seg\": null,\n\"end_change\": \"earlier\",\n\"end_seg\": 12,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip endet zu spät mit unnötigem Smalltalk; Punchline ist bei Satz 12 ('Dann brechen wir die Kacke direkt an.').\",\n\"Satz 13-20 sind Filler und verwässern den Konflikt.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 6,\n\"payoff\": 9,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"start_seg\": 37,\n\"end_change\": \"keep\",\n\"end_seg\": null,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Start ist zu langsam; ab Satz 37 ('Können Sie bitte die Frage nochmal wiederholen...') beginnt der eigentliche Konflikt.\",\n\"Sätze 35-36 sind irrelevante Vorrede.\"\n],\n\"hook\": 8,\n\"emotion\": 9,\n\"standalone\": 7,\n\"payoff\": 9,\n\"trend\": 5\n}\n]\n}",
+   "llm_s": 68.3,
+   "warnings": [],
+   "fix_asked": 2,
+   "verdicts": {
+    "ok": 2,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.523,
+   "norm_after": 0.523,
+   "hit_before": 0.0,
+   "hit_after": 0.0,
+   "norm_after_no_reject": 0.523,
+   "hit_after_no_reject": 0.0,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.63,
+     0.63
+    ],
+    [
+     0.416,
+     0.416
+    ]
+   ],
+   "before": [
+    [
+     17.15,
+     46.98
+    ],
+    [
+     167.61,
+     209.74
+    ]
+   ],
+   "after": [
+    [
+     17.15,
+     46.98
+    ],
+    [
+     167.61,
+     209.74
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Clip endet zu spät mit unnötigem Smalltalk; Punchline ist bei Satz 12 ('Dann brechen wir die Kacke direkt an.').",
+      "Satz 13-20 sind Filler und verwässern den Konflikt.",
+      "invalid fix ignored: 17s outside 20-60s"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 9,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Start ist zu langsam; ab Satz 37 ('Können Sie bitte die Frage nochmal wiederholen...') beginnt der eigentliche Konflikt.",
+      "Sätze 35-36 sind irrelevante Vorrede.",
+      "invalid fix ignored: 76s outside 20-60s"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 7,
+      "payoff": 9,
+      "trend": 5
+     }
+    }
+   }
+  },
+  {
+   "id": "Lfoai_nP7lc",
+   "kind": "street_interview",
+   "lang": "de",
+   "job": "20261127-132029-5f31bb",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"earlier\",\n\"start_seg\": 59,\n\"end_change\": \"keep\",\n\"end_seg\": null,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt mit [53], aber die eigentliche Frage und der Kontext beginnen erst bei [59]. Ohne [59] ist der Anfang unklar.\"\n],\n\"hook\": 7,\n\"emotion\": 6,\n\"standalone\": 8,\n\"payoff\": 7,\n\"trend\": 6\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"start_seg\": 80,\n\"end_change\": \"earlier\",\n\"end_seg\": 98,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Start: Der Clip beginnt zu spät; die Frage bei [80] ist der notwendige Einstieg. Ende: Der Clip läuft nach dem Punchline (50 Mark) noch lange weiter mit irrelevanten Details bis [104].\"\n],\n\"hook\": 6,\n\"emotion\": 8,\n\"standalone\": 9,\n\"payoff\": 9,\n\"trend\": 7\n},\n{\n\"id\": 3,\n\"start_change\": \"keep\",\n\"start_seg\": null,\n\"end_change\": \"earlier\",\n\"end_seg\": 163,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip endet mit einem langen, persönlichen Krankheitsbericht ([167]-[169]), der vom Hauptthema 'Was Geld nicht kaufen kann' ablenkt. DerClip sollte bei [163] enden.\"\n],\n\"hook\": 8,\n\"emotion\": 5,\n\"standalone\": 7,\n\"payoff\": 6,\n\"trend\": 5\n}\n]\n}",
+   "llm_s": 93.0,
+   "warnings": [],
+   "fix_asked": 3,
+   "verdicts": {
+    "ok": 2,
+    "fix": 1,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.62,
+   "norm_after": 0.615,
+   "hit_before": 0.333,
+   "hit_after": 0.333,
+   "norm_after_no_reject": 0.615,
+   "hit_after_no_reject": 0.333,
+   "fixed": 1,
+   "fixed_norm_before": 0.561,
+   "fixed_norm_after": 0.547,
+   "clip_norms": [
+    [
+     0.819,
+     0.819
+    ],
+    [
+     0.561,
+     0.547
+    ],
+    [
+     0.479,
+     0.479
+    ]
+   ],
+   "before": [
+    [
+     212.29,
+     258.84
+    ],
+    [
+     325.485,
+     379.195
+    ],
+    [
+     582.505,
+     639.27
+    ]
+   ],
+   "after": [
+    [
+     212.29,
+     258.84
+    ],
+    [
+     319.425,
+     379.195
+    ],
+    [
+     582.505,
+     639.27
+    ]
+   ],
+   "length_change_s": [
+    6.06
+   ],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt mit [53], aber die eigentliche Frage und der Kontext beginnen erst bei [59]. Ohne [59] ist der Anfang unklar.",
+      "start earlier ignored: sentence 59 is not earlier"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 6,
+      "standalone": 8,
+      "payoff": 7,
+      "trend": 6
+     }
+    },
+    "c02": {
+     "verdict": "fix",
+     "issues": [
+      "Start: Der Clip beginnt zu spät; die Frage bei [80] ist der notwendige Einstieg. Ende: Der Clip läuft nach dem Punchline (50 Mark) noch lange weiter mit irrelevanten Details bis [104].",
+      "end earlier ignored: sentence 98 is not earlier"
+     ],
+     "start": 319.575,
+     "end": 379.195,
+     "parts": {
+      "hook": 6,
+      "emotion": 8,
+      "standalone": 9,
+      "payoff": 9,
+      "trend": 7
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet mit einem langen, persönlichen Krankheitsbericht ([167]-[169]), der vom Hauptthema 'Was Geld nicht kaufen kann' ablenkt. DerClip sollte bei [163] enden.",
+      "end earlier ignored: sentence 163 is not earlier"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 5,
+      "standalone": 7,
+      "payoff": 6,
+      "trend": 5
+     }
+    }
+   }
+  },
+  {
+   "id": "HipnIMkBjMY",
+   "kind": "vlog",
+   "lang": "de",
+   "job": "20261127-132501-4b4617",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"earlier\",\n\"start_seg\": 75,\n\"end_change\": \"keep\",\n\"end_seg\": null,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät; die Motivation (Eis kaufen wollen) fehlt in den ersten Zeilen.\",\n\"Das Ende ist klar und abgeschlossen.\"\n],\n\"hook\": 6,\n\"emotion\": 5,\n\"standalone\": 7,\n\"payoff\": 8,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"start_seg\": 89,\n\"end_change\": \"earlier\",\n\"end_seg\": 91,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Start muss das Eis zeigen, nicht die Bestellung.\",\n\"Der Clip endet zu spät; die Bewertung ist das Fazit.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 6,\n\"payoff\": 9,\n\"trend\": 5\n},\n{\n\"id\": 3,\n\"start_change\": \"keep\",\n\"start_seg\": null,\n\"end_change\": \"earlier\",\n\"end_seg\": 111,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip schleppt sich nach der Grammatik-Übung weiter; das ist der Kerninhalt.\"\n],\n\"hook\": 5,\n\"emotion\": 4,\n\"standalone\": 8,\n\"payoff\": 7,\n\"trend\": 6\n},\n{\n\"id\": 4,\n\"start_change\": \"earlier\",\n\"start_seg\": 126,\n\"end_change\": \"keep\",\n\"end_seg\": null,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Einstieg in den Shop fehlt; der Clip beginnt mitten im Geschehen.\"\n],\n\"hook\": 8,\n\"emotion\": 7,\n\"standalone\": 6,\n\"payoff\": 5,\n\"trend\": 7\n},\n{\n\"id\": 5,\n\"start_change\": \"keep\",\n\"start_seg\": null,\n\"end_change\": \"earlier\",\n\"end_seg\": 148,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip endet zu spät mit unnötigen Details; der 'Prost'-Moment ist das Ende.\"\n],\n\"hook\": 6,\n\"emotion\": 5,\n\"standalone\": 7,\n\"payoff\": 6,\n\"trend\": 5\n}\n]\n}",
+   "llm_s": 105.5,
+   "warnings": [],
+   "fix_asked": 5,
+   "verdicts": {
+    "ok": 1,
+    "fix": 4,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.713,
+   "norm_after": 0.673,
+   "hit_before": 0.4,
+   "hit_after": 0.6,
+   "norm_after_no_reject": 0.673,
+   "hit_after_no_reject": 0.6,
+   "fixed": 4,
+   "fixed_norm_before": 0.782,
+   "fixed_norm_after": 0.732,
+   "clip_norms": [
+    [
+     0.639,
+     0.707
+    ],
+    [
+     0.831,
+     0.736
+    ],
+    [
+     0.874,
+     0.722
+    ],
+    [
+     0.438,
+     0.438
+    ],
+    [
+     0.785,
+     0.762
+    ]
+   ],
+   "before": [
+    [
+     390.845,
+     429.785
+    ],
+    [
+     461.545,
+     491.865
+    ],
+    [
+     564.975,
+     597.57
+    ],
+    [
+     668.26,
+     702.03
+    ],
+    [
+     745.92,
+     788.65
+    ]
+   ],
+   "after": [
+    [
+     381.955,
+     429.785
+    ],
+    [
+     455.915,
+     476.785
+    ],
+    [
+     564.975,
+     587.005
+    ],
+    [
+     668.26,
+     702.03
+    ],
+    [
+     745.92,
+     778.53
+    ]
+   ],
+   "length_change_s": [
+    8.89,
+    -9.45,
+    -10.565,
+    -10.12
+   ],
+   "critiques": {
+    "c01": {
+     "verdict": "fix",
+     "issues": [
+      "Der Clip beginnt zu spät; die Motivation (Eis kaufen wollen) fehlt in den ersten Zeilen.",
+      "Das Ende ist klar und abgeschlossen."
+     ],
+     "start": 382.105,
+     "end": 429.785,
+     "parts": {
+      "hook": 6,
+      "emotion": 5,
+      "standalone": 7,
+      "payoff": 8,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "fix",
+     "issues": [
+      "Der Start muss das Eis zeigen, nicht die Bestellung.",
+      "Der Clip endet zu spät; die Bewertung ist das Fazit."
+     ],
+     "start": 456.065,
+     "end": 476.785,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 9,
+      "trend": 5
+     }
+    },
+    "c03": {
+     "verdict": "fix",
+     "issues": [
+      "Der Clip schleppt sich nach der Grammatik-Übung weiter; das ist der Kerninhalt."
+     ],
+     "start": 564.975,
+     "end": 586.705,
+     "parts": {
+      "hook": 5,
+      "emotion": 4,
+      "standalone": 8,
+      "payoff": 7,
+      "trend": 6
+     }
+    },
+    "c04": {
+     "verdict": "ok",
+     "issues": [
+      "Der Einstieg in den Shop fehlt; der Clip beginnt mitten im Geschehen.",
+      "start earlier ignored: sentence 126 is not earlier"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 7,
+      "standalone": 6,
+      "payoff": 5,
+      "trend": 7
+     }
+    },
+    "c05": {
+     "verdict": "fix",
+     "issues": [
+      "Der Clip endet zu spät mit unnötigen Details; der 'Prost'-Moment ist das Ende."
+     ],
+     "start": 745.92,
+     "end": 778.23,
+     "parts": {
+      "hook": 6,
+      "emotion": 5,
+      "standalone": 7,
+      "payoff": 6,
+      "trend": 5
+     }
+    }
+   }
+  },
+  {
+   "id": "T492BPuRd-M",
+   "kind": "street_interview",
+   "lang": "gsw",
+   "job": "20261127-132837-2a70fd",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"earlier\",\n\"start_seg\": 49,\n\"end_change\": \"keep\",\n\"end_seg\": null,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät; die Frage 'Warum nicht mehr?' (48) ist der notwendige Kontext für das Frühstücksthema.\",\n\"Die Länge von 55s ist akzeptabel, aber der Start muss korrigiert werden, um den Hook zu setzen.\"\n],\n\"hook\": 7,\n\"emotion\": 6,\n\"standalone\": 8,\n\"payoff\": 7,\n\"trend\": 6\n},\n{\n\"id\": 2,\n\"start_change\": \"keep\",\n\"start_seg\": null,\n\"end_change\": \"earlier\",\n\"end_seg\": 124,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip endet zu spät und verliert an Dynamik; das Punchline 'Unbegrenzte Zeit' (123) ist der klare Abschluss.\",\n\"Die darauffolgenden Sätze über Gipfel sind thematisch ein anderer Aspekt und verwässern den Diät-Joke.\"\n],\n\"hook\": 6,\n\"emotion\": 7,\n\"standalone\": 8,\n\"payoff\": 9,\n\"trend\": 7\n},\n{\n\"id\": 3,\n\"start_change\": \"keep\",\n\"start_seg\": null,\n\"end_change\": \"earlier\",\n\"end_seg\": 152,\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip ist zu lang und enthält unnötige Wiederholungen; der Kern 'Schwarzer Kaffee' wird mit Wasser-Details verwässert.\",\n\"Das Ende bei 'Nur Wasser' (152) ist ein stärkerer, kürzerer Punchline als die langen Erklärungen danach.\"\n],\n\"hook\": 8,\n\"emotion\": 6,\n\"standalone\": 9,\n\"payoff\": 8,\n\"trend\": 7\n}\n]\n}",
+   "llm_s": 98.1,
+   "warnings": [],
+   "fix_asked": 3,
+   "verdicts": {
+    "ok": 0,
+    "fix": 3,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.466,
+   "norm_after": 0.45,
+   "hit_before": 0.0,
+   "hit_after": 0.0,
+   "norm_after_no_reject": 0.45,
+   "hit_after_no_reject": 0.0,
+   "fixed": 3,
+   "fixed_norm_before": 0.466,
+   "fixed_norm_after": 0.45,
+   "clip_norms": [
+    [
+     0.463,
+     0.474
+    ],
+    [
+     0.55,
+     0.519
+    ],
+    [
+     0.386,
+     0.357
+    ]
+   ],
+   "before": [
+    [
+     130.17,
+     185.02
+    ],
+    [
+     237.29,
+     292.74
+    ],
+    [
+     292.65,
+     329.985
+    ]
+   ],
+   "after": [
+    [
+     126.85,
+     185.02
+    ],
+    [
+     237.29,
+     269.7
+    ],
+    [
+     292.65,
+     313.885
+    ]
+   ],
+   "length_change_s": [
+    3.32,
+    -23.04,
+    -16.1
+   ],
+   "critiques": {
+    "c01": {
+     "verdict": "fix",
+     "issues": [
+      "Der Clip beginnt zu spät; die Frage 'Warum nicht mehr?' (48) ist der notwendige Kontext für das Frühstücksthema.",
+      "Die Länge von 55s ist akzeptabel, aber der Start muss korrigiert werden, um den Hook zu setzen."
+     ],
+     "start": 127.0,
+     "end": 185.02,
+     "parts": {
+      "hook": 7,
+      "emotion": 6,
+      "standalone": 8,
+      "payoff": 7,
+      "trend": 6
+     }
+    },
+    "c02": {
+     "verdict": "fix",
+     "issues": [
+      "Der Clip endet zu spät und verliert an Dynamik; das Punchline 'Unbegrenzte Zeit' (123) ist der klare Abschluss.",
+      "Die darauffolgenden Sätze über Gipfel sind thematisch ein anderer Aspekt und verwässern den Diät-Joke."
+     ],
+     "start": 237.29,
+     "end": 269.4,
+     "parts": {
+      "hook": 6,
+      "emotion": 7,
+      "standalone": 8,
+      "payoff": 9,
+      "trend": 7
+     }
+    },
+    "c03": {
+     "verdict": "fix",
+     "issues": [
+      "Der Clip ist zu lang und enthält unnötige Wiederholungen; der Kern 'Schwarzer Kaffee' wird mit Wasser-Details verwässert.",
+      "Das Ende bei 'Nur Wasser' (152) ist ein stärkerer, kürzerer Punchline als die langen Erklärungen danach."
+     ],
+     "start": 292.65,
+     "end": 313.585,
+     "parts": {
+      "hook": 8,
+      "emotion": 6,
+      "standalone": 9,
+      "payoff": 8,
+      "trend": 7
+     }
+    }
+   }
+  }
+ ]
+}

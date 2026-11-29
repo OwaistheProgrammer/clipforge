@@ -1,0 +1,2860 @@
+{
+ "summary": {
+  "prompt": "critic_v2",
+  "profile": "fast",
+  "only_heat": true,
+  "rescored_from": null,
+  "settings": {
+   "ignore_first_s": 30,
+   "top_share": 0.1,
+   "oracle_window_s": 40
+  },
+  "videos": 20,
+  "scored": 20,
+  "failed": 0,
+  "clips": 74,
+  "verdicts": {
+   "ok": 74,
+   "fix": 0,
+   "reject": 0,
+   "skipped": 0
+  },
+  "fix_asked": 73,
+  "fix_valid": 0,
+  "mean_norm_before": 0.441,
+  "mean_norm_after": 0.441,
+  "diff_norm": 0.0,
+  "mean_hit_before": 0.373,
+  "mean_hit_after": 0.373,
+  "mean_norm_after_no_reject": 0.441,
+  "fixed_clips_scored": 0,
+  "fixed_norm_before": null,
+  "fixed_norm_after": null,
+  "fixed_better": 0,
+  "fixed_worse": 0,
+  "mean_length_change_s": null,
+  "mean_abs_length_change_s": null,
+  "llm_s_total": 1923.3,
+  "llm_s_mean": 96.165
+ },
+ "videos": [
+  {
+   "id": "K_RSZC0s8a4",
+   "kind": "talk",
+   "lang": "en",
+   "job": "20261127-123735-243dbc",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip ends with setup for a story that is not included; cut at sentence 9 to end on the promise 'Because it will make your life better.'\",\n\"issues_in_german\"\n],\n\"hook\": 8,\n\"emotion\": 6,\n\"standalone\": 7,\n\"payoff\": 5,\n\"trend\": 7\n},\n{\n\"id\": 2,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip cuts off mid-sentence in the next section; end at sentence 29 to complete the definition of the matching principle.\",\n\"issues_in_german\"\n],\n\"hook\": 7,\n\"emotion\": 5,\n\"standalone\": 6,\n\"payoff\": 8,\n\"trend\": 6\n},\n{\n\"id\": 3,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip ends with a transition to a new story; cut at sentence 51 to end on the key insight about vulnerability.\",\n\"issues_in_german\"\n],\n\"hook\": 7,\n\"emotion\": 6,\n\"standalone\": 8,\n\"payoff\": 9,\n\"trend\": 8\n},\n{\n\"id\": 4,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip ends with a transition to the next part of the story; cut at sentence 82 to end on the realization about the emotional conversation.\",\n\"issues_in_german\"\n],\n\"hook\": 6,\n\"emotion\": 7,\n\"standalone\": 5,\n\"payoff\": 8,\n\"trend\": 6\n},\n{\n\"id\": 5,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip ends with a transition to the final explanation; cut at sentence 105 to end on the powerful result of the experiment.\",\n\"issues_in_german\"\n],\n\"hook\": 8,\n\"emotion\": 7,\n\"standalone\": 7,\n\"payoff\": 9,\n\"trend\": 8\n}\n]\n}",
+   "llm_s": 120.9,
+   "warnings": [],
+   "fix_asked": 5,
+   "verdicts": {
+    "ok": 5,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.429,
+   "norm_after": 0.429,
+   "hit_before": 0.4,
+   "hit_after": 0.4,
+   "norm_after_no_reject": 0.429,
+   "hit_after_no_reject": 0.4,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.467,
+     0.467
+    ],
+    [
+     0.528,
+     0.528
+    ],
+    [
+     0.728,
+     0.728
+    ],
+    [
+     0.204,
+     0.204
+    ],
+    [
+     0.22,
+     0.22
+    ]
+   ],
+   "before": [
+    [
+     0.0,
+     53.84
+    ],
+    [
+     166.51,
+     206.92
+    ],
+    [
+     242.43,
+     302.46
+    ],
+    [
+     426.745,
+     486.685
+    ],
+    [
+     562.785,
+     621.43
+    ]
+   ],
+   "after": [
+    [
+     0.0,
+     53.84
+    ],
+    [
+     166.51,
+     206.92
+    ],
+    [
+     242.43,
+     302.46
+    ],
+    [
+     426.745,
+     486.685
+    ],
+    [
+     562.785,
+     621.43
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Clip ends with setup for a story that is not included; cut at sentence 9 to end on the promise 'Because it will make your life better.'",
+      "issues_in_german",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 6,
+      "standalone": 7,
+      "payoff": 5,
+      "trend": 7
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Clip cuts off mid-sentence in the next section; end at sentence 29 to complete the definition of the matching principle.",
+      "issues_in_german",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 5,
+      "standalone": 6,
+      "payoff": 8,
+      "trend": 6
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "Clip ends with a transition to a new story; cut at sentence 51 to end on the key insight about vulnerability.",
+      "issues_in_german",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 6,
+      "standalone": 8,
+      "payoff": 9,
+      "trend": 8
+     }
+    },
+    "c04": {
+     "verdict": "ok",
+     "issues": [
+      "Clip ends with a transition to the next part of the story; cut at sentence 82 to end on the realization about the emotional conversation.",
+      "issues_in_german",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 6,
+      "emotion": 7,
+      "standalone": 5,
+      "payoff": 8,
+      "trend": 6
+     }
+    },
+    "c05": {
+     "verdict": "ok",
+     "issues": [
+      "Clip ends with a transition to the final explanation; cut at sentence 105 to end on the powerful result of the experiment.",
+      "issues_in_german",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 7,
+      "standalone": 7,
+      "payoff": 9,
+      "trend": 8
+     }
+    }
+   }
+  },
+  {
+   "id": "_eIhU898UMo",
+   "kind": "comedy",
+   "lang": "en",
+   "job": "20261127-124217-8532da",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip endet mit 'oh God, there's no other word for it', was der Punchline fehlt. Die eigentliche Pointe ('This traitorous...') beginnt erst in Clip 2.\"\n],\n\"hook\": 8,\n\"emotion\": 7,\n\"standalone\": 6,\n\"payoff\": 4,\n\"trend\": 7\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Startet zu spät. Der Kontext 'we got woman' (Therapeutin) ist in Clip 1 gegeben. Ab Satz 25 beginnt die eigentliche Pointe über die Therapeutin.\"\n],\n\"hook\": 9,\n\"emotion\": 8,\n\"standalone\": 7,\n\"payoff\": 8,\n\"trend\": 8\n},\n{\n\"id\": 3,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip schleppt sich zu lange hin. Die Pointe ('smells like an adult') ist bei Satz 46/47 erreicht. Der Rest (Stranger, Husband) ist eine neue Anekdote.\"\n],\n\"hook\": 8,\n\"emotion\": 9,\n\"standalone\": 7,\n\"payoff\": 8,\n\"trend\": 9\n},\n{\n\"id\": 4,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Startet zu spät. Der Setup ('changing diaper in airport') ist in Clip 3. Ab Satz 60 beginnt die spezifische Pointe über 'pussy out by baggage claim'.\"\n],\n\"hook\": 9,\n\"emotion\": 8,\n\"standalone\": 7,\n\"payoff\": 8,\n\"trend\": 8\n},\n{\n\"id\": 5,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip endet mit 'Deonce', was verwirrend ist. Die Pointe 'It's fucking thinkable' ist bei Satz 78 abgeschlossen. Der Rest ist ein neuer Gedanke zur Scheidung.\"\n],\n\"hook\": 9,\n\"emotion\": 8,\n\"standalone\": 7,\n\"payoff\": 8,\n\"trend\": 8\n},\n{\n\"id\": 6,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Startet zu spät. Der Vergleich 'like smoking crack' ist der Kern des Jokes und muss am Anfang stehen.\"\n],\n\"hook\": 9,\n\"emotion\": 8,\n\"standalone\": 7,\n\"payoff\": 8,\n\"trend\": 8\n},\n{\n\"id\": 7,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip ist zu lang und verliert an Dynamik. Die Pointe 'nothing changed' ist bei Satz 120 klar. Der Rest ('haunted doll') ist ein separater Gag.\"\n],\n\"hook\": 8,\n\"emotion\": 9,\n\"standalone\": 7,\n\"payoff\": 8,\n\"trend\": 9\n}\n]\n}",
+   "llm_s": 149.7,
+   "warnings": [],
+   "fix_asked": 7,
+   "verdicts": {
+    "ok": 7,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.624,
+   "norm_after": 0.624,
+   "hit_before": 0.571,
+   "hit_after": 0.571,
+   "norm_after_no_reject": 0.624,
+   "hit_after_no_reject": 0.571,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.711,
+     0.711
+    ],
+    [
+     0.666,
+     0.666
+    ],
+    [
+     0.424,
+     0.424
+    ],
+    [
+     0.946,
+     0.946
+    ],
+    [
+     0.733,
+     0.733
+    ],
+    [
+     0.49,
+     0.49
+    ],
+    [
+     0.398,
+     0.398
+    ]
+   ],
+   "before": [
+    [
+     24.79,
+     59.8
+    ],
+    [
+     77.88,
+     121.6
+    ],
+    [
+     154.41,
+     196.22
+    ],
+    [
+     242.9,
+     288.4
+    ],
+    [
+     297.575,
+     336.305
+    ],
+    [
+     359.175,
+     394.745
+    ],
+    [
+     443.015,
+     481.565
+    ]
+   ],
+   "after": [
+    [
+     24.79,
+     59.8
+    ],
+    [
+     77.88,
+     121.6
+    ],
+    [
+     154.41,
+     196.22
+    ],
+    [
+     242.9,
+     288.4
+    ],
+    [
+     297.575,
+     336.305
+    ],
+    [
+     359.175,
+     394.745
+    ],
+    [
+     443.015,
+     481.565
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Clip endet mit 'oh God, there's no other word for it', was der Punchline fehlt. Die eigentliche Pointe ('This traitorous...') beginnt erst in Clip 2.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 7,
+      "standalone": 6,
+      "payoff": 4,
+      "trend": 7
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Startet zu spät. Der Kontext 'we got woman' (Therapeutin) ist in Clip 1 gegeben. Ab Satz 25 beginnt die eigentliche Pointe über die Therapeutin.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 9,
+      "emotion": 8,
+      "standalone": 7,
+      "payoff": 8,
+      "trend": 8
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "Clip schleppt sich zu lange hin. Die Pointe ('smells like an adult') ist bei Satz 46/47 erreicht. Der Rest (Stranger, Husband) ist eine neue Anekdote.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 7,
+      "payoff": 8,
+      "trend": 9
+     }
+    },
+    "c04": {
+     "verdict": "ok",
+     "issues": [
+      "Startet zu spät. Der Setup ('changing diaper in airport') ist in Clip 3. Ab Satz 60 beginnt die spezifische Pointe über 'pussy out by baggage claim'.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 9,
+      "emotion": 8,
+      "standalone": 7,
+      "payoff": 8,
+      "trend": 8
+     }
+    },
+    "c05": {
+     "verdict": "ok",
+     "issues": [
+      "Clip endet mit 'Deonce', was verwirrend ist. Die Pointe 'It's fucking thinkable' ist bei Satz 78 abgeschlossen. Der Rest ist ein neuer Gedanke zur Scheidung.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 9,
+      "emotion": 8,
+      "standalone": 7,
+      "payoff": 8,
+      "trend": 8
+     }
+    },
+    "c06": {
+     "verdict": "ok",
+     "issues": [
+      "Startet zu spät. Der Vergleich 'like smoking crack' ist der Kern des Jokes und muss am Anfang stehen.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 9,
+      "emotion": 8,
+      "standalone": 7,
+      "payoff": 8,
+      "trend": 8
+     }
+    },
+    "c07": {
+     "verdict": "ok",
+     "issues": [
+      "Clip ist zu lang und verliert an Dynamik. Die Pointe 'nothing changed' ist bei Satz 120 klar. Der Rest ('haunted doll') ist ein separater Gag.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 7,
+      "payoff": 8,
+      "trend": 9
+     }
+    }
+   }
+  },
+  {
+   "id": "c347oYQO57A",
+   "kind": "tech_review",
+   "lang": "en",
+   "job": "20261127-125458-522946",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip endet mit 'Box checked', was den Punkt perfekt abschließt. Der folgende Satz über Batterie ist ein neuer Abschnitt und unterbricht den Flow.\"\n],\n\"hook\": 7,\n\"emotion\": 6,\n\"standalone\": 8,\n\"payoff\": 9,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät. Die eigentliche Pointe ('hilarious') kommt erst später. Ab Satz 133 ist der Kontext klarer und die Ironie wirkt besser.\"\n],\n\"hook\": 5,\n\"emotion\": 8,\n\"standalone\": 7,\n\"payoff\": 9,\n\"trend\": 6\n}\n]\n}",
+   "llm_s": 68.5,
+   "warnings": [],
+   "fix_asked": 2,
+   "verdicts": {
+    "ok": 2,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.263,
+   "norm_after": 0.263,
+   "hit_before": 0.0,
+   "hit_after": 0.0,
+   "norm_after_no_reject": 0.263,
+   "hit_after_no_reject": 0.0,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.195,
+     0.195
+    ],
+    [
+     0.33,
+     0.33
+    ]
+   ],
+   "before": [
+    [
+     143.44,
+     185.54
+    ],
+    [
+     660.34,
+     708.87
+    ]
+   ],
+   "after": [
+    [
+     143.44,
+     185.54
+    ],
+    [
+     660.34,
+     708.87
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Clip endet mit 'Box checked', was den Punkt perfekt abschließt. Der folgende Satz über Batterie ist ein neuer Abschnitt und unterbricht den Flow.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 6,
+      "standalone": 8,
+      "payoff": 9,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt zu spät. Die eigentliche Pointe ('hilarious') kommt erst später. Ab Satz 133 ist der Kontext klarer und die Ironie wirkt besser.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 5,
+      "emotion": 8,
+      "standalone": 7,
+      "payoff": 9,
+      "trend": 6
+     }
+    }
+   }
+  },
+  {
+   "id": "z86LGEFyQpo",
+   "kind": "panel",
+   "lang": "en",
+   "job": "20261127-125858-0aeb4d",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip ends with filler ('fairly standard') after the main point about feasibility vs value matrix.\"\n],\n\"hook\": 5,\n\"emotion\": 4,\n\"standalone\": 6,\n\"payoff\": 7,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Starts too late; misses the setup of identifying opportunities before applying the matrix.\"\n],\n\"hook\": 4,\n\"emotion\": 3,\n\"standalone\": 5,\n\"payoff\": 6,\n\"trend\": 5\n},\n{\n\"id\": 3,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip trails off into a long explanation about Ocado's business model instead of ending on the punchline.\"\n],\n\"hook\": 8,\n\"emotion\": 7,\n\"standalone\": 6,\n\"payoff\": 9,\n\"trend\": 6\n}\n]\n}",
+   "llm_s": 79.5,
+   "warnings": [],
+   "fix_asked": 3,
+   "verdicts": {
+    "ok": 3,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.173,
+   "norm_after": 0.173,
+   "hit_before": 0.0,
+   "hit_after": 0.0,
+   "norm_after_no_reject": 0.173,
+   "hit_after_no_reject": 0.0,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.081,
+     0.081
+    ],
+    [
+     0.045,
+     0.045
+    ],
+    [
+     0.394,
+     0.394
+    ]
+   ],
+   "before": [
+    [
+     8.61,
+     52.68
+    ],
+    [
+     60.43,
+     101.6
+    ],
+    [
+     199.68,
+     227.18
+    ]
+   ],
+   "after": [
+    [
+     8.61,
+     52.68
+    ],
+    [
+     60.43,
+     101.6
+    ],
+    [
+     199.68,
+     227.18
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Clip ends with filler ('fairly standard') after the main point about feasibility vs value matrix.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 5,
+      "emotion": 4,
+      "standalone": 6,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Starts too late; misses the setup of identifying opportunities before applying the matrix.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 4,
+      "emotion": 3,
+      "standalone": 5,
+      "payoff": 6,
+      "trend": 5
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "Clip trails off into a long explanation about Ocado's business model instead of ending on the punchline.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 7,
+      "standalone": 6,
+      "payoff": 9,
+      "trend": 6
+     }
+    }
+   }
+  },
+  {
+   "id": "aKsu2g5mXz4",
+   "kind": "stream",
+   "lang": "en",
+   "job": "20261127-130456-afec0d",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt mit sinnlosem Gerede; ab Satz [0] ist der Kontext 'The Loudest Sound Ever' klar.\",\n\"\"\n],\n\"hook\": 5,\n\"emotion\": 6,\n\"standalone\": 4,\n\"payoff\": 7,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät; ab Satz [86] ist der Kontext klar.\",\n\"Der Clip endet zu spät; ab Satz [102] ist die Pointe erreicht und das weitere Gerede stört.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 6,\n\"payoff\": 9,\n\"trend\": 7\n},\n{\n\"id\": 3,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät; ab Satz [156] ist der Witz 'Pudding' etabliert.\"\n],\n\"hook\": 8,\n\"emotion\": 9,\n\"standalone\": 7,\n\"payoff\": 8,\n\"trend\": 6\n},\n{\n\"id\": 4,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät; ab Satz [199] ist der 'Poutine'-Witz klar.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 6,\n\"payoff\": 8,\n\"trend\": 6\n},\n{\n\"id\": 5,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip endet zu spät; ab Satz [231] ist die Pointe 'CS money' klar und das weitere Fluchen ist unnötig.\"\n],\n\"hook\": 6,\n\"emotion\": 7,\n\"standalone\": 5,\n\"payoff\": 8,\n\"trend\": 5\n}\n]\n}",
+   "llm_s": 113.3,
+   "warnings": [],
+   "fix_asked": 5,
+   "verdicts": {
+    "ok": 5,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.462,
+   "norm_after": 0.462,
+   "hit_before": 0.2,
+   "hit_after": 0.2,
+   "norm_after_no_reject": 0.462,
+   "hit_after_no_reject": 0.2,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.463,
+     0.463
+    ],
+    [
+     0.347,
+     0.347
+    ],
+    [
+     1.0,
+     1.0
+    ],
+    [
+     0.209,
+     0.209
+    ],
+    [
+     0.292,
+     0.292
+    ]
+   ],
+   "before": [
+    [
+     16.18,
+     55.7
+    ],
+    [
+     339.275,
+     389.305
+    ],
+    [
+     582.635,
+     621.585
+    ],
+    [
+     656.81,
+     685.45
+    ],
+    [
+     709.04,
+     746.01
+    ]
+   ],
+   "after": [
+    [
+     16.18,
+     55.7
+    ],
+    [
+     339.275,
+     389.305
+    ],
+    [
+     582.635,
+     621.585
+    ],
+    [
+     656.81,
+     685.45
+    ],
+    [
+     709.04,
+     746.01
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt mit sinnlosem Gerede; ab Satz [0] ist der Kontext 'The Loudest Sound Ever' klar.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 5,
+      "emotion": 6,
+      "standalone": 4,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt zu spät; ab Satz [86] ist der Kontext klar.",
+      "Der Clip endet zu spät; ab Satz [102] ist die Pointe erreicht und das weitere Gerede stört.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 9,
+      "trend": 7
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt zu spät; ab Satz [156] ist der Witz 'Pudding' etabliert.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 7,
+      "payoff": 8,
+      "trend": 6
+     }
+    },
+    "c04": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt zu spät; ab Satz [199] ist der 'Poutine'-Witz klar.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 8,
+      "trend": 6
+     }
+    },
+    "c05": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet zu spät; ab Satz [231] ist die Pointe 'CS money' klar und das weitere Fluchen ist unnötig.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 6,
+      "emotion": 7,
+      "standalone": 5,
+      "payoff": 8,
+      "trend": 5
+     }
+    }
+   }
+  },
+  {
+   "id": "I96cd3iuH5E",
+   "kind": "stream",
+   "lang": "de",
+   "job": "20261127-130858-c6a27a",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"earlier\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät; mit Satz [85] ('Das kann nicht sein.') wird die Spannung und der Kontext des Fehlsprungs sofort klar.\",\n\"Der Clip endet zu spät; nach Satz [120] ist das Hauptereignis (der erfolgreiche Sprung) abgeschlossen. Der Rest ist nur noch Nachbereitung und überflüssig.\"\n],\n\"hook\": 8,\n\"emotion\": 9,\n\"standalone\": 7,\n\"payoff\": 9,\n\"trend\": 6\n},\n{\n\"id\": 2,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip endet zu spät; nach Satz [184] ist die Pointe ('brutaler Schrei') erreicht. Der Rest ist nur noch technisches Detail und verliert an Dynamik.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 6,\n\"payoff\": 8,\n\"trend\": 5\n}\n]\n}",
+   "llm_s": 73.2,
+   "warnings": [],
+   "fix_asked": 2,
+   "verdicts": {
+    "ok": 2,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.529,
+   "norm_after": 0.529,
+   "hit_before": 1.0,
+   "hit_after": 1.0,
+   "norm_after_no_reject": 0.529,
+   "hit_after_no_reject": 1.0,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.339,
+     0.339
+    ],
+    [
+     0.719,
+     0.719
+    ]
+   ],
+   "before": [
+    [
+     298.945,
+     352.025
+    ],
+    [
+     492.575,
+     533.365
+    ]
+   ],
+   "after": [
+    [
+     298.945,
+     352.025
+    ],
+    [
+     492.575,
+     533.365
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt zu spät; mit Satz [85] ('Das kann nicht sein.') wird die Spannung und der Kontext des Fehlsprungs sofort klar.",
+      "Der Clip endet zu spät; nach Satz [120] ist das Hauptereignis (der erfolgreiche Sprung) abgeschlossen. Der Rest ist nur noch Nachbereitung und überflüssig.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 7,
+      "payoff": 9,
+      "trend": 6
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet zu spät; nach Satz [184] ist die Pointe ('brutaler Schrei') erreicht. Der Rest ist nur noch technisches Detail und verliert an Dynamik.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 8,
+      "trend": 5
+     }
+    }
+   }
+  },
+  {
+   "id": "XgPve71Wev8",
+   "kind": "interview",
+   "lang": "de",
+   "job": "20261127-131617-ff9282",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"earlier\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät; die eigentliche Interaktion und der Kontext ('Dumme Fragen') beginnen erst ab Satz 7.\",\n\"Der Clip endet zu spät; nach dem Punchline 'Dann brechen wir die Kacke direkt an' (Satz 12) ist das Thema erledigt. Der Rest ist unnötiger Smalltalk.\"\n],\n\"hook\": 8,\n\"emotion\": 9,\n\"standalone\": 7,\n\"payoff\": 9,\n\"trend\": 6\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt mitten im Satz/Thema. Der wichtige Kontext ('Blankcheck', 'Barcelona vs Man Utd') fehlt vor Satz 41, was die Frage unverständlich macht.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 6,\n\"payoff\": 8,\n\"trend\": 5\n}\n]\n}",
+   "llm_s": 67.6,
+   "warnings": [],
+   "fix_asked": 2,
+   "verdicts": {
+    "ok": 2,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.523,
+   "norm_after": 0.523,
+   "hit_before": 0.0,
+   "hit_after": 0.0,
+   "norm_after_no_reject": 0.523,
+   "hit_after_no_reject": 0.0,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.63,
+     0.63
+    ],
+    [
+     0.416,
+     0.416
+    ]
+   ],
+   "before": [
+    [
+     17.15,
+     46.98
+    ],
+    [
+     167.61,
+     209.74
+    ]
+   ],
+   "after": [
+    [
+     17.15,
+     46.98
+    ],
+    [
+     167.61,
+     209.74
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt zu spät; die eigentliche Interaktion und der Kontext ('Dumme Fragen') beginnen erst ab Satz 7.",
+      "Der Clip endet zu spät; nach dem Punchline 'Dann brechen wir die Kacke direkt an' (Satz 12) ist das Thema erledigt. Der Rest ist unnötiger Smalltalk.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 7,
+      "payoff": 9,
+      "trend": 6
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt mitten im Satz/Thema. Der wichtige Kontext ('Blankcheck', 'Barcelona vs Man Utd') fehlt vor Satz 41, was die Frage unverständlich macht.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 8,
+      "trend": 5
+     }
+    }
+   }
+  },
+  {
+   "id": "Lfoai_nP7lc",
+   "kind": "street_interview",
+   "lang": "de",
+   "job": "20261127-132029-5f31bb",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"earlier\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät; die Frage in [59] ist der notwendige Einstieg für das Thema.\",\n\"Das Ende rammt nach dem Punchline weiter; [64] ist ein guter, klarer Abschluss.\"\n],\n\"hook\": 7,\n\"emotion\": 6,\n\"standalone\": 8,\n\"payoff\": 7,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Die Frage in [75] fehlt; der Kontext 'wenig Geld' muss vorher stehen.\",\n\"Der Clip läuft zu lang nach der Anekdote; [98] ist das Ende der relevanten Geschichte.\"\n],\n\"hook\": 6,\n\"emotion\": 8,\n\"standalone\": 7,\n\"payoff\": 8,\n\"trend\": 5\n},\n{\n\"id\": 3,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip endet zu spät mit einem persönlichen Krankheitsbericht; [163] ist der logische Punkt.\"\n],\n\"hook\": 8,\n\"emotion\": 5,\n\"standalone\": 9,\n\"payoff\": 7,\n\"trend\": 6\n}\n]\n}",
+   "llm_s": 88.9,
+   "warnings": [],
+   "fix_asked": 3,
+   "verdicts": {
+    "ok": 3,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.62,
+   "norm_after": 0.62,
+   "hit_before": 0.333,
+   "hit_after": 0.333,
+   "norm_after_no_reject": 0.62,
+   "hit_after_no_reject": 0.333,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.819,
+     0.819
+    ],
+    [
+     0.561,
+     0.561
+    ],
+    [
+     0.479,
+     0.479
+    ]
+   ],
+   "before": [
+    [
+     212.29,
+     258.84
+    ],
+    [
+     325.485,
+     379.195
+    ],
+    [
+     582.505,
+     639.27
+    ]
+   ],
+   "after": [
+    [
+     212.29,
+     258.84
+    ],
+    [
+     325.485,
+     379.195
+    ],
+    [
+     582.505,
+     639.27
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt zu spät; die Frage in [59] ist der notwendige Einstieg für das Thema.",
+      "Das Ende rammt nach dem Punchline weiter; [64] ist ein guter, klarer Abschluss.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 6,
+      "standalone": 8,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Die Frage in [75] fehlt; der Kontext 'wenig Geld' muss vorher stehen.",
+      "Der Clip läuft zu lang nach der Anekdote; [98] ist das Ende der relevanten Geschichte.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 6,
+      "emotion": 8,
+      "standalone": 7,
+      "payoff": 8,
+      "trend": 5
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet zu spät mit einem persönlichen Krankheitsbericht; [163] ist der logische Punkt.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 5,
+      "standalone": 9,
+      "payoff": 7,
+      "trend": 6
+     }
+    }
+   }
+  },
+  {
+   "id": "HipnIMkBjMY",
+   "kind": "vlog",
+   "lang": "de",
+   "job": "20261127-132501-4b4617",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"earlier\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Start: Clip beginnt zu spät; die Motivation ('Ich habe Lust auf Eis') fehlt. Ab Satz 75 einfügen.\",\n\"End: Der Clip endet mit einem neuen, unzusammenhängenden Thema (Erdnüsse). Ab Satz 80 abschneiden.\"\n],\n\"hook\": 6,\n\"emotion\": 5,\n\"standalone\": 6,\n\"payoff\": 7,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Start: Die Bewertung ('10 von 10') ist der Kern. Ab Satz 91 einfügen, um den Kontext des Kaufens zu minimieren und direkt zur Pointe zu kommen.\"\n],\n\"hook\": 8,\n\"emotion\": 7,\n\"standalone\": 6,\n\"payoff\": 9,\n\"trend\": 5\n},\n{\n\"id\": 3,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"End: Die Grammatik-Lektion ist abgeschlossen. Ab Satz 112 abschneiden, da der Rest persönliche Anekdoten sind, die vom Lernziel ablenken.\"\n],\n\"hook\": 7,\n\"emotion\": 4,\n\"standalone\": 8,\n\"payoff\": 8,\n\"trend\": 6\n},\n{\n\"id\": 4,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Start: Der Hook ('Miffi-Fanatik') fehlt. Ab Satz 127 einfügen, wo die Leidenschaft für Miffi explizit gemacht wird.\"\n],\n\"hook\": 8,\n\"emotion\": 8,\n\"standalone\": 7,\n\"payoff\": 6,\n\"trend\": 7\n},\n{\n\"id\": 5,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"End: Der Clip enthält zwei völlig verschiedene Themen (Brücke vs. Café/Alkohol). Ab Satz 149 abschneiden, da der Rest den Fokus verliert und mit 'Akku am Limit' abrupt endet.\"\n],\n\"hook\": 5,\n\"emotion\": 3,\n\"standalone\": 4,\n\"payoff\": 4,\n\"trend\": 4\n}\n]\n}",
+   "llm_s": 108.1,
+   "warnings": [],
+   "fix_asked": 5,
+   "verdicts": {
+    "ok": 5,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.713,
+   "norm_after": 0.713,
+   "hit_before": 0.4,
+   "hit_after": 0.4,
+   "norm_after_no_reject": 0.713,
+   "hit_after_no_reject": 0.4,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.639,
+     0.639
+    ],
+    [
+     0.831,
+     0.831
+    ],
+    [
+     0.874,
+     0.874
+    ],
+    [
+     0.438,
+     0.438
+    ],
+    [
+     0.785,
+     0.785
+    ]
+   ],
+   "before": [
+    [
+     390.845,
+     429.785
+    ],
+    [
+     461.545,
+     491.865
+    ],
+    [
+     564.975,
+     597.57
+    ],
+    [
+     668.26,
+     702.03
+    ],
+    [
+     745.92,
+     788.65
+    ]
+   ],
+   "after": [
+    [
+     390.845,
+     429.785
+    ],
+    [
+     461.545,
+     491.865
+    ],
+    [
+     564.975,
+     597.57
+    ],
+    [
+     668.26,
+     702.03
+    ],
+    [
+     745.92,
+     788.65
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Start: Clip beginnt zu spät; die Motivation ('Ich habe Lust auf Eis') fehlt. Ab Satz 75 einfügen.",
+      "End: Der Clip endet mit einem neuen, unzusammenhängenden Thema (Erdnüsse). Ab Satz 80 abschneiden.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 6,
+      "emotion": 5,
+      "standalone": 6,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Start: Die Bewertung ('10 von 10') ist der Kern. Ab Satz 91 einfügen, um den Kontext des Kaufens zu minimieren und direkt zur Pointe zu kommen.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 7,
+      "standalone": 6,
+      "payoff": 9,
+      "trend": 5
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "End: Die Grammatik-Lektion ist abgeschlossen. Ab Satz 112 abschneiden, da der Rest persönliche Anekdoten sind, die vom Lernziel ablenken.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 4,
+      "standalone": 8,
+      "payoff": 8,
+      "trend": 6
+     }
+    },
+    "c04": {
+     "verdict": "ok",
+     "issues": [
+      "Start: Der Hook ('Miffi-Fanatik') fehlt. Ab Satz 127 einfügen, wo die Leidenschaft für Miffi explizit gemacht wird.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 8,
+      "standalone": 7,
+      "payoff": 6,
+      "trend": 7
+     }
+    },
+    "c05": {
+     "verdict": "ok",
+     "issues": [
+      "End: Der Clip enthält zwei völlig verschiedene Themen (Brücke vs. Café/Alkohol). Ab Satz 149 abschneiden, da der Rest den Fokus verliert und mit 'Akku am Limit' abrupt endet.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 5,
+      "emotion": 3,
+      "standalone": 4,
+      "payoff": 4,
+      "trend": 4
+     }
+    }
+   }
+  },
+  {
+   "id": "T492BPuRd-M",
+   "kind": "street_interview",
+   "lang": "gsw",
+   "job": "20261127-132837-2a70fd",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät; die Frage 'Warum nicht mehr?' ist der entscheidende Hook für das Thema Frühstück.\",\n\"Die technischen Probleme (Lautstärke/Schweigen) sind akzeptabel, da sie zur Konversation passen.\"\n],\n\"hook\": 7,\n\"emotion\": 6,\n\"standalone\": 8,\n\"payoff\": 7,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip endet zu spät; das 'Unbegrenzte Zeit' ist der Punchline, danach folgt nur noch unnötiges Smalltalk über Gipfeli.\"\n],\n\"hook\": 6,\n\"emotion\": 5,\n\"standalone\": 7,\n\"payoff\": 8,\n\"trend\": 4\n},\n{\n\"id\": 3,\n\"start_change\": \"keep\",\n\"end_change\": \"keep\",\n\"verdict\": \"ok\",\n\"issues\": [],\n\"hook\": 5,\n\"emotion\": 4,\n\"standalone\": 6,\n\"payoff\": 5,\n\"trend\": 3\n}\n]\n}",
+   "llm_s": 86.6,
+   "warnings": [],
+   "fix_asked": 2,
+   "verdicts": {
+    "ok": 3,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.466,
+   "norm_after": 0.466,
+   "hit_before": 0.0,
+   "hit_after": 0.0,
+   "norm_after_no_reject": 0.466,
+   "hit_after_no_reject": 0.0,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.463,
+     0.463
+    ],
+    [
+     0.55,
+     0.55
+    ],
+    [
+     0.386,
+     0.386
+    ]
+   ],
+   "before": [
+    [
+     130.17,
+     185.02
+    ],
+    [
+     237.29,
+     292.74
+    ],
+    [
+     292.65,
+     329.985
+    ]
+   ],
+   "after": [
+    [
+     130.17,
+     185.02
+    ],
+    [
+     237.29,
+     292.74
+    ],
+    [
+     292.65,
+     329.985
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt zu spät; die Frage 'Warum nicht mehr?' ist der entscheidende Hook für das Thema Frühstück.",
+      "Die technischen Probleme (Lautstärke/Schweigen) sind akzeptabel, da sie zur Konversation passen.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 6,
+      "standalone": 8,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet zu spät; das 'Unbegrenzte Zeit' ist der Punchline, danach folgt nur noch unnötiges Smalltalk über Gipfeli.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 6,
+      "emotion": 5,
+      "standalone": 7,
+      "payoff": 8,
+      "trend": 4
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 5,
+      "emotion": 4,
+      "standalone": 6,
+      "payoff": 5,
+      "trend": 3
+     }
+    }
+   }
+  },
+  {
+   "id": "uGyYCWpjO4o",
+   "kind": "talk",
+   "lang": "gsw",
+   "job": "20261127-133121-144a8d",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt mit einem irrelevanten Satz über Caroline Emke. Der eigentliche Einstieg ins Thema Höflichkeit ist bei Satz 227.\",\n\"\"\n],\n\"hook\": 3,\n\"emotion\": 4,\n\"standalone\": 6,\n\"payoff\": 5,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät. Die Diskussion über Höflichkeit und Konjunktiv (Satz 243) ist der notwendige Kontext für die folgende Kritik an 'Ich kriege ein Bier'.\",\n\"Der Clip endet mit einer allgemeinen Floskel. Der Witz am Ende (Satz 257-260) ist der eigentliche Punchline und sollte den Abschluss bilden.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 7,\n\"payoff\": 9,\n\"trend\": 8\n}\n]\n}",
+   "llm_s": 76.2,
+   "warnings": [],
+   "fix_asked": 2,
+   "verdicts": {
+    "ok": 2,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.708,
+   "norm_after": 0.708,
+   "hit_before": 1.0,
+   "hit_after": 1.0,
+   "norm_after_no_reject": 0.708,
+   "hit_after_no_reject": 1.0,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.518,
+     0.518
+    ],
+    [
+     0.897,
+     0.897
+    ]
+   ],
+   "before": [
+    [
+     754.44,
+     813.55
+    ],
+    [
+     813.4,
+     870.67
+    ]
+   ],
+   "after": [
+    [
+     754.44,
+     813.55
+    ],
+    [
+     813.4,
+     870.67
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt mit einem irrelevanten Satz über Caroline Emke. Der eigentliche Einstieg ins Thema Höflichkeit ist bei Satz 227.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 3,
+      "emotion": 4,
+      "standalone": 6,
+      "payoff": 5,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt zu spät. Die Diskussion über Höflichkeit und Konjunktiv (Satz 243) ist der notwendige Kontext für die folgende Kritik an 'Ich kriege ein Bier'.",
+      "Der Clip endet mit einer allgemeinen Floskel. Der Witz am Ende (Satz 257-260) ist der eigentliche Punchline und sollte den Abschluss bilden.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 7,
+      "payoff": 9,
+      "trend": 8
+     }
+    }
+   }
+  },
+  {
+   "id": "v3I0YsfMJS8",
+   "kind": "podcast",
+   "lang": "en",
+   "job": "20261127-163126-095ff1",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip endet mit einem Satz, der nicht zur Punchline gehört und den Flow stört.\",\n\"Die letzten Sätze sind redundant und schwächen die Pointe.\"\n],\n\"hook\": 8,\n\"emotion\": 7,\n\"standalone\": 6,\n\"payoff\": 7,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät; der Kontext für die Analogie fehlt.\",\n\"Die vorherigen Sätze sind notwendig, um den Witz zu verstehen.\"\n],\n\"hook\": 6,\n\"emotion\": 7,\n\"standalone\": 5,\n\"payoff\": 8,\n\"trend\": 5\n},\n{\n\"id\": 3,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip enthält unnötige Nachsätze nach der Hauptpointe.\",\n\"Die Rock-Anekdote gehört nicht hierher.\"\n],\n\"hook\": 9,\n\"emotion\": 8,\n\"standalone\": 7,\n\"payoff\": 8,\n\"trend\": 6\n},\n{\n\"id\": 4,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt ohne den notwendigen Setup-Kontext.\",\n\"Die vorherigen Sätze sind wichtig für die Ironie.\"\n],\n\"hook\": 7,\n\"emotion\": 6,\n\"standalone\": 5,\n\"payoff\": 7,\n\"trend\": 5\n},\n{\n\"id\": 5,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip endet zu spät mit einer irrelevanten Frage.\",\n\"Die Punchline ist bereits erreicht.\"\n],\n\"hook\": 8,\n\"emotion\": 9,\n\"standalone\": 6,\n\"payoff\": 8,\n\"trend\": 7\n},\n{\n\"id\": 6,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip enthält unnötige Nachsätze nach der Pointe.\",\n\"Die folgenden Sätze sind ein neuer Abschnitt.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 6,\n\"payoff\": 9,\n\"trend\": 6\n}\n]\n}",
+   "llm_s": 129.3,
+   "warnings": [],
+   "fix_asked": 6,
+   "verdicts": {
+    "ok": 6,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.386,
+   "norm_after": 0.386,
+   "hit_before": 0.333,
+   "hit_after": 0.333,
+   "norm_after_no_reject": 0.386,
+   "hit_after_no_reject": 0.333,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.709,
+     0.709
+    ],
+    [
+     0.429,
+     0.429
+    ],
+    [
+     0.354,
+     0.354
+    ],
+    [
+     0.382,
+     0.382
+    ],
+    [
+     0.195,
+     0.195
+    ],
+    [
+     0.246,
+     0.246
+    ]
+   ],
+   "before": [
+    [
+     131.29,
+     187.26
+    ],
+    [
+     187.16,
+     227.74
+    ],
+    [
+     331.595,
+     365.425
+    ],
+    [
+     431.975,
+     490.705
+    ],
+    [
+     553.615,
+     613.725
+    ],
+    [
+     776.66,
+     819.55
+    ]
+   ],
+   "after": [
+    [
+     131.29,
+     187.26
+    ],
+    [
+     187.16,
+     227.74
+    ],
+    [
+     331.595,
+     365.425
+    ],
+    [
+     431.975,
+     490.705
+    ],
+    [
+     553.615,
+     613.725
+    ],
+    [
+     776.66,
+     819.55
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Clip endet mit einem Satz, der nicht zur Punchline gehört und den Flow stört.",
+      "Die letzten Sätze sind redundant und schwächen die Pointe.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 7,
+      "standalone": 6,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt zu spät; der Kontext für die Analogie fehlt.",
+      "Die vorherigen Sätze sind notwendig, um den Witz zu verstehen.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 6,
+      "emotion": 7,
+      "standalone": 5,
+      "payoff": 8,
+      "trend": 5
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip enthält unnötige Nachsätze nach der Hauptpointe.",
+      "Die Rock-Anekdote gehört nicht hierher.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 9,
+      "emotion": 8,
+      "standalone": 7,
+      "payoff": 8,
+      "trend": 6
+     }
+    },
+    "c04": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt ohne den notwendigen Setup-Kontext.",
+      "Die vorherigen Sätze sind wichtig für die Ironie.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 6,
+      "standalone": 5,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c05": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet zu spät mit einer irrelevanten Frage.",
+      "Die Punchline ist bereits erreicht.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 6,
+      "payoff": 8,
+      "trend": 7
+     }
+    },
+    "c06": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip enthält unnötige Nachsätze nach der Pointe.",
+      "Die folgenden Sätze sind ein neuer Abschnitt.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 9,
+      "trend": 6
+     }
+    }
+   }
+  },
+  {
+   "id": "PGCa1WlXy5k",
+   "kind": "podcast",
+   "lang": "en",
+   "job": "20261127-163419-102246",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"earlier\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Start earlier to include the setup 'It's safe shit, too' for context.\",\n\"End earlier at 'I was trying to say this don't sound like a black girl' to cut the rambling aftermath.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 6,\n\"payoff\": 9,\n\"trend\": 5\n}\n]\n}",
+   "llm_s": 55.1,
+   "warnings": [],
+   "fix_asked": 1,
+   "verdicts": {
+    "ok": 1,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.184,
+   "norm_after": 0.184,
+   "hit_before": 0.0,
+   "hit_after": 0.0,
+   "norm_after_no_reject": 0.184,
+   "hit_after_no_reject": 0.0,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.184,
+     0.184
+    ]
+   ],
+   "before": [
+    [
+     685.75,
+     742.18
+    ]
+   ],
+   "after": [
+    [
+     685.75,
+     742.18
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Start earlier to include the setup 'It's safe shit, too' for context.",
+      "End earlier at 'I was trying to say this don't sound like a black girl' to cut the rambling aftermath.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 9,
+      "trend": 5
+     }
+    }
+   }
+  },
+  {
+   "id": "CSMnWfDM1dM",
+   "kind": "podcast",
+   "lang": "en",
+   "job": "20261127-164016-42e85e",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip ends with filler ('That's all my advice') after the punchline; cut at sentence 99 to end on 'Irish Frankenstein'.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 6,\n\"payoff\": 8,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Start is too late; misses the setup about the rain/applause confusion. Begin at sentence 333 to include the context.\"\n],\n\"hook\": 6,\n\"emotion\": 7,\n\"standalone\": 5,\n\"payoff\": 7,\n\"trend\": 5\n}\n]\n}",
+   "llm_s": 68.7,
+   "warnings": [],
+   "fix_asked": 2,
+   "verdicts": {
+    "ok": 2,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.24,
+   "norm_after": 0.24,
+   "hit_before": 0.5,
+   "hit_after": 0.5,
+   "norm_after_no_reject": 0.24,
+   "hit_after_no_reject": 0.5,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.053,
+     0.053
+    ],
+    [
+     0.427,
+     0.427
+    ]
+   ],
+   "before": [
+    [
+     243.92,
+     299.92
+    ],
+    [
+     1039.305,
+     1094.595
+    ]
+   ],
+   "after": [
+    [
+     243.92,
+     299.92
+    ],
+    [
+     1039.305,
+     1094.595
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Clip ends with filler ('That's all my advice') after the punchline; cut at sentence 99 to end on 'Irish Frankenstein'.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 8,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Start is too late; misses the setup about the rain/applause confusion. Begin at sentence 333 to include the context.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 6,
+      "emotion": 7,
+      "standalone": 5,
+      "payoff": 7,
+      "trend": 5
+     }
+    }
+   }
+  },
+  {
+   "id": "SwpW4rEzNGM",
+   "kind": "comedy",
+   "lang": "en",
+   "job": "20261127-164652-4b0ee6",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip continues with unrelated Trump jokes after the punchline about Biden's memory and Israel payments.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 6,\n\"payoff\": 9,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Starts with leftover context from previous clip; begins properly at the 'Biden vs Trump' realization.\"\n],\n\"hook\": 6,\n\"emotion\": 7,\n\"standalone\": 5,\n\"payoff\": 7,\n\"trend\": 5\n},\n{\n\"id\": 3,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Ends with an unrelated Taylor Swift joke; should cut after the R. Kelly punchline.\"\n],\n\"hook\": 8,\n\"emotion\": 9,\n\"standalone\": 7,\n\"payoff\": 9,\n\"trend\": 6\n},\n{\n\"id\": 4,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Continues into a political rant about abortion; should end at the punchline about Planned Parenthood.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 6,\n\"payoff\": 9,\n\"trend\": 5\n},\n{\n\"id\": 5,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Continues with a judgment on Mr. Beast's motives; punchline is 'He found a thousand blind strangers...'.\"],\"hook\": 8,\n\"emotion\": 7,\n\"standalone\": 6,\n\"payoff\": 8,\n\"trend\": 5\n}\n]\n}",
+   "llm_s": 117.4,
+   "warnings": [],
+   "fix_asked": 5,
+   "verdicts": {
+    "ok": 5,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.388,
+   "norm_after": 0.388,
+   "hit_before": 0.4,
+   "hit_after": 0.4,
+   "norm_after_no_reject": 0.388,
+   "hit_after_no_reject": 0.4,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.662,
+     0.662
+    ],
+    [
+     0.308,
+     0.308
+    ],
+    [
+     0.312,
+     0.312
+    ],
+    [
+     0.337,
+     0.337
+    ],
+    [
+     0.323,
+     0.323
+    ]
+   ],
+   "before": [
+    [
+     4.27,
+     61.28
+    ],
+    [
+     91.13,
+     149.1
+    ],
+    [
+     225.25,
+     282.2
+    ],
+    [
+     338.515,
+     392.805
+    ],
+    [
+     641.35,
+     697.7
+    ]
+   ],
+   "after": [
+    [
+     4.27,
+     61.28
+    ],
+    [
+     91.13,
+     149.1
+    ],
+    [
+     225.25,
+     282.2
+    ],
+    [
+     338.515,
+     392.805
+    ],
+    [
+     641.35,
+     697.7
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Clip continues with unrelated Trump jokes after the punchline about Biden's memory and Israel payments.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 9,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Starts with leftover context from previous clip; begins properly at the 'Biden vs Trump' realization.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 6,
+      "emotion": 7,
+      "standalone": 5,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "Ends with an unrelated Taylor Swift joke; should cut after the R. Kelly punchline.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 7,
+      "payoff": 9,
+      "trend": 6
+     }
+    },
+    "c04": {
+     "verdict": "ok",
+     "issues": [
+      "Continues into a political rant about abortion; should end at the punchline about Planned Parenthood.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 9,
+      "trend": 5
+     }
+    },
+    "c05": {
+     "verdict": "ok",
+     "issues": [
+      "Continues with a judgment on Mr. Beast's motives; punchline is 'He found a thousand blind strangers...'.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 7,
+      "standalone": 6,
+      "payoff": 8,
+      "trend": 5
+     }
+    }
+   }
+  },
+  {
+   "id": "C1B8nAkYwCg",
+   "kind": "stream",
+   "lang": "en",
+   "job": "20261127-165023-0a3c96",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"earlier\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät; der Kontext 'You wanna see how a race car driver drives?' ist notwendig für den Witz.\",\n\"Das Ende ist zu lang und verliert sich in nutzlosem Geschrei; schneiden Sie nach 'He got us.' ab.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 6,\n\"payoff\": 9,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip endet zu spät; die lustige Reaktion auf den Schrei ist nach 'He got us.' abgeschlossen. Der Rest ist nur langes Nachreden.\"\n],\n\"hook\": 8,\n\"emotion\": 9,\n\"standalone\": 7,\n\"payoff\": 8,\n\"trend\": 5\n},\n{\n\"id\": 3,\n\"start_change\": \"earlier\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Ohne den vorherigen Schrei ([79]) ist die Reaktion hier nicht verständlich. Start bei [79].\",\n\"Der Clip ist viel zu lang und enthält irrelevante Abschnitte. Enden Sie nach [88] 'It hurts a lot.'.\"\n],\n\"hook\": 5,\n\"emotion\": 6,\n\"standalone\": 4,\n\"payoff\": 5,\n\"trend\": 5\n},\n{\n\"id\": 4,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip endet zu spät; der Witz ist mit 'Get punched in the mouth' und dem Mickey Mouse Vergleich vorbei. Der Rest ist unnötig.\"\n],\n\"hook\": 8,\n\"emotion\": 9,\n\"standalone\": 7,\n\"payoff\": 9,\n\"trend\": 5\n}\n]\n}",
+   "llm_s": 100.7,
+   "warnings": [],
+   "fix_asked": 4,
+   "verdicts": {
+    "ok": 4,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.418,
+   "norm_after": 0.418,
+   "hit_before": 0.25,
+   "hit_after": 0.25,
+   "norm_after_no_reject": 0.418,
+   "hit_after_no_reject": 0.25,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.351,
+     0.351
+    ],
+    [
+     0.466,
+     0.466
+    ],
+    [
+     0.544,
+     0.544
+    ],
+    [
+     0.311,
+     0.311
+    ]
+   ],
+   "before": [
+    [
+     126.37,
+     185.46
+    ],
+    [
+     381.075,
+     419.665
+    ],
+    [
+     419.605,
+     473.185
+    ],
+    [
+     888.24,
+     943.055
+    ]
+   ],
+   "after": [
+    [
+     126.37,
+     185.46
+    ],
+    [
+     381.075,
+     419.665
+    ],
+    [
+     419.605,
+     473.185
+    ],
+    [
+     888.24,
+     943.055
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt zu spät; der Kontext 'You wanna see how a race car driver drives?' ist notwendig für den Witz.",
+      "Das Ende ist zu lang und verliert sich in nutzlosem Geschrei; schneiden Sie nach 'He got us.' ab.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 9,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet zu spät; die lustige Reaktion auf den Schrei ist nach 'He got us.' abgeschlossen. Der Rest ist nur langes Nachreden.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 7,
+      "payoff": 8,
+      "trend": 5
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "Ohne den vorherigen Schrei ([79]) ist die Reaktion hier nicht verständlich. Start bei [79].",
+      "Der Clip ist viel zu lang und enthält irrelevante Abschnitte. Enden Sie nach [88] 'It hurts a lot.'.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 5,
+      "emotion": 6,
+      "standalone": 4,
+      "payoff": 5,
+      "trend": 5
+     }
+    },
+    "c04": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet zu spät; der Witz ist mit 'Get punched in the mouth' und dem Mickey Mouse Vergleich vorbei. Der Rest ist unnötig.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 7,
+      "payoff": 9,
+      "trend": 5
+     }
+    }
+   }
+  },
+  {
+   "id": "HoXYK9FMj7w",
+   "kind": "stream",
+   "lang": "en",
+   "job": "20261127-165544-4feb0d",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Clip ends with intro/outro filler; cut after 'You're a d-ranker' to keep the punchline.\"\n],\n\"hook\": 8,\n\"emotion\": 7,\n\"standalone\": 6,\n\"payoff\": 8,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Start too late; begin at 'This is the sickest meme' to establish context for the joke.\"\n],\n\"hook\": 7,\n\"emotion\": 6,\n\"standalone\": 5,\n\"payoff\": 7,\n\"trend\": 5\n},\n{\n\"id\": 3,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Ends with excessive laughter; cut after the punchline 'automatically gay?' for maximum impact.\"\n],\n\"hook\": 9,\n\"emotion\": 8,\n\"standalone\": 7,\n\"payoff\": 9,\n\"trend\": 6\n}\n]\n}",
+   "llm_s": 73.8,
+   "warnings": [],
+   "fix_asked": 3,
+   "verdicts": {
+    "ok": 3,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.715,
+   "norm_after": 0.715,
+   "hit_before": 1.0,
+   "hit_after": 1.0,
+   "norm_after_no_reject": 0.715,
+   "hit_after_no_reject": 1.0,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     1.0,
+     1.0
+    ],
+    [
+     0.346,
+     0.346
+    ],
+    [
+     0.798,
+     0.798
+    ]
+   ],
+   "before": [
+    [
+     0.0,
+     47.02
+    ],
+    [
+     146.69,
+     198.36
+    ],
+    [
+     503.455,
+     553.605
+    ]
+   ],
+   "after": [
+    [
+     0.0,
+     47.02
+    ],
+    [
+     146.69,
+     198.36
+    ],
+    [
+     503.455,
+     553.605
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Clip ends with intro/outro filler; cut after 'You're a d-ranker' to keep the punchline.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 7,
+      "standalone": 6,
+      "payoff": 8,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Start too late; begin at 'This is the sickest meme' to establish context for the joke.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 6,
+      "standalone": 5,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "Ends with excessive laughter; cut after the punchline 'automatically gay?' for maximum impact.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 9,
+      "emotion": 8,
+      "standalone": 7,
+      "payoff": 9,
+      "trend": 6
+     }
+    }
+   }
+  },
+  {
+   "id": "RjDtF-Y1Nfk",
+   "kind": "stream",
+   "lang": "de",
+   "job": "20261127-165820-e5b5f3",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"earlier\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät; die Vorbereitung auf das Tor und der Kontext 'Rewi ist doppelt geschwächt' sind wichtig für den Aufbau.\",\n\"Das Ende rammt nach dem Tor und der Jubelaktion noch lange weiter mit irrelevanten Kommentaren ('1 zu 1 enden', 'Körperkontakt'); der Clip sollte direkt nach dem Jubel (Seg 24) enden.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 6,\n\"payoff\": 9,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt mitten im Satz ('Sie könnten...'); es fehlt der Kontext zur Spielsituation und die Spannung muss vorher aufgebaut werden (ab Seg 97 oder früher).\",\n\"Das Ende ist korrekt, da es das Spiel mit dem Ergebnis und der Punkteteilung abschließt.\"\n],\n\"hook\": 5,\n\"emotion\": 6,\n\"standalone\": 4,\n\"payoff\": 7,\n\"trend\": 5\n},\n{\n\"id\": 3,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt mit einem unklaren Satz ('Wir hatten das vorhin...'); der Kontext zum Freistoß und der Aktion muss vorher beginnen (ab Seg 180 oder früher), damit die Handlung verständlich ist.\"\n],\n\"hook\": 6,\n\"emotion\": 7,\n\"standalone\": 5,\n\"payoff\": 8,\n\"trend\": 5\n},\n{\n\"id\": 4,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip endet zu spät mit wiederholten Kommentaren und Spielunterbrechungen; der Fokus liegt auf dem Tor ('Super gutes Tor', 'Direktabnahme'), daher sollte er nach Seg 212 enden.\"\n],\n\"hook\": 8,\n\"emotion\": 9,\n\"standalone\": 7,\n\"payoff\": 9,\n\"trend\": 6\n}\n]\n}",
+   "llm_s": 102.5,
+   "warnings": [],
+   "fix_asked": 4,
+   "verdicts": {
+    "ok": 4,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.333,
+   "norm_after": 0.333,
+   "hit_before": 0.5,
+   "hit_after": 0.5,
+   "norm_after_no_reject": 0.333,
+   "hit_after_no_reject": 0.5,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.625,
+     0.625
+    ],
+    [
+     0.082,
+     0.082
+    ],
+    [
+     0.459,
+     0.459
+    ],
+    [
+     0.166,
+     0.166
+    ]
+   ],
+   "before": [
+    [
+     83.35,
+     137.46
+    ],
+    [
+     453.525,
+     506.075
+    ],
+    [
+     879.325,
+     934.675
+    ],
+    [
+     961.985,
+     1016.435
+    ]
+   ],
+   "after": [
+    [
+     83.35,
+     137.46
+    ],
+    [
+     453.525,
+     506.075
+    ],
+    [
+     879.325,
+     934.675
+    ],
+    [
+     961.985,
+     1016.435
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt zu spät; die Vorbereitung auf das Tor und der Kontext 'Rewi ist doppelt geschwächt' sind wichtig für den Aufbau.",
+      "Das Ende rammt nach dem Tor und der Jubelaktion noch lange weiter mit irrelevanten Kommentaren ('1 zu 1 enden', 'Körperkontakt'); der Clip sollte direkt nach dem Jubel (Seg 24) enden.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 9,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt mitten im Satz ('Sie könnten...'); es fehlt der Kontext zur Spielsituation und die Spannung muss vorher aufgebaut werden (ab Seg 97 oder früher).",
+      "Das Ende ist korrekt, da es das Spiel mit dem Ergebnis und der Punkteteilung abschließt.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 5,
+      "emotion": 6,
+      "standalone": 4,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt mit einem unklaren Satz ('Wir hatten das vorhin...'); der Kontext zum Freistoß und der Aktion muss vorher beginnen (ab Seg 180 oder früher), damit die Handlung verständlich ist.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 6,
+      "emotion": 7,
+      "standalone": 5,
+      "payoff": 8,
+      "trend": 5
+     }
+    },
+    "c04": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet zu spät mit wiederholten Kommentaren und Spielunterbrechungen; der Fokus liegt auf dem Tor ('Super gutes Tor', 'Direktabnahme'), daher sollte er nach Seg 212 enden.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 7,
+      "payoff": 9,
+      "trend": 6
+     }
+    }
+   }
+  },
+  {
+   "id": "6qRiWo824Ao",
+   "kind": "stream",
+   "lang": "de",
+   "job": "20261127-170144-0a4ad5",
+   "heatmap_in_plan": false,
+   "raw": "{\"clips\": [{\"id\": 1, \"start_change\": \"keep\", \"end_change\": \"earlier\", \"verdict\": \"fix\", \"issues\": [\"Clip endet zu spät; nach Satz [72] ist die Pointe ('tiefes Kicken') klar und der Rest ist nur noch Filler/Reaktion.\", \"Hook ist stark, aber Länge muss gekürzt werden.\"], \"hook\": 8, \"emotion\": 6, \"standalone\": 5, \"payoff\": 7, \"trend\": 6}, {\"id\": 2, \"start_change\": \"earlier\", \"end_change\": \"keep\", \"verdict\": \"fix\", \"issues\": [\"Start bei [70] ist zu spät; der Kontext 'tiefes Kicken' wird erst durch [74]-[78] klar. Ab [76] beginnt die eigentliche Analyse.\", \"Clip ist jetzt perfekt im Rahmen.\"], \"hook\": 7, \"emotion\": 7, \"standalone\": 6, \"payoff\": 8, \"trend\": 7}, {\"id\": 3, \"start_change\": \"keep\", \"end_change\": \"earlier\", \"verdict\": \"fix\", \"issues\": [\"Clip endet zu spät; nach [115] ist die Pointe ('er tut mir leid') erreicht. Der Rest ist nur noch Nachbereitung.\", \"Länge muss gekürzt werden.\"], \"hook\": 6, \"emotion\": 5, \"standalone\": 4, \"payoff\": 6, \"trend\": 5}, {\"id\": 4, \"start_change\": \"keep\", \"end_change\": \"earlier\", \"verdict\": \"fix\", \"issues\": [\"Clip endet zu spät; nach [133] ist die Kritik ('2 Kicks sind schwach') abgeschlossen. Der Rest über den Gürtet ist irrelevant für die Hauptpointe.\", \"Länge muss gekürzt werden.\"], \"hook\": 9, \"emotion\": 8, \"standalone\": 7, \"payoff\": 9, \"trend\": 8}]}",
+   "llm_s": 97.4,
+   "warnings": [],
+   "fix_asked": 4,
+   "verdicts": {
+    "ok": 4,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.248,
+   "norm_after": 0.248,
+   "hit_before": 0.25,
+   "hit_after": 0.25,
+   "norm_after_no_reject": 0.248,
+   "hit_after_no_reject": 0.25,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.177,
+     0.177
+    ],
+    [
+     0.197,
+     0.197
+    ],
+    [
+     0.396,
+     0.396
+    ],
+    [
+     0.223,
+     0.223
+    ]
+   ],
+   "before": [
+    [
+     368.275,
+     428.605
+    ],
+    [
+     462.435,
+     518.425
+    ],
+    [
+     571.835,
+     627.41
+    ],
+    [
+     653.48,
+     712.81
+    ]
+   ],
+   "after": [
+    [
+     368.275,
+     428.605
+    ],
+    [
+     462.435,
+     518.425
+    ],
+    [
+     571.835,
+     627.41
+    ],
+    [
+     653.48,
+     712.81
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Clip endet zu spät; nach Satz [72] ist die Pointe ('tiefes Kicken') klar und der Rest ist nur noch Filler/Reaktion.",
+      "Hook ist stark, aber Länge muss gekürzt werden.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 6,
+      "standalone": 5,
+      "payoff": 7,
+      "trend": 6
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Start bei [70] ist zu spät; der Kontext 'tiefes Kicken' wird erst durch [74]-[78] klar. Ab [76] beginnt die eigentliche Analyse.",
+      "Clip ist jetzt perfekt im Rahmen.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 7,
+      "standalone": 6,
+      "payoff": 8,
+      "trend": 7
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "Clip endet zu spät; nach [115] ist die Pointe ('er tut mir leid') erreicht. Der Rest ist nur noch Nachbereitung.",
+      "Länge muss gekürzt werden.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 6,
+      "emotion": 5,
+      "standalone": 4,
+      "payoff": 6,
+      "trend": 5
+     }
+    },
+    "c04": {
+     "verdict": "ok",
+     "issues": [
+      "Clip endet zu spät; nach [133] ist die Kritik ('2 Kicks sind schwach') abgeschlossen. Der Rest über den Gürtet ist irrelevant für die Hauptpointe.",
+      "Länge muss gekürzt werden.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 9,
+      "emotion": 8,
+      "standalone": 7,
+      "payoff": 9,
+      "trend": 8
+     }
+    }
+   }
+  },
+  {
+   "id": "UrhZNySB4fE",
+   "kind": "stream",
+   "lang": "en",
+   "job": "20261127-170444-358745",
+   "heatmap_in_plan": false,
+   "raw": "{\n\"clips\": [\n{\n\"id\": 1,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät; die Erklärung 'Because alumni was losing' fehlt als Setup für den Team-Swap.\",\n\"Die Länge ist mit 56s okay, aber der Kontext ist ohne Satz 123 unklar.\"\n],\n\"hook\": 4,\n\"emotion\": 6,\n\"standalone\": 3,\n\"payoff\": 7,\n\"trend\": 5\n},\n{\n\"id\": 2,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip endet zu spät; die Reaktion auf 'Is it real?' ist der Punchline, danach folgt nur noch Unsinn.\"\n],\n\"hook\": 7,\n\"emotion\": 8,\n\"standalone\": 6,\n\"payoff\": 9,\n\"trend\": 6\n},\n{\n\"id\": 3,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip endet zu spät; die Pointe 'Look at Ludwig's eyes' ist in Satz 247, danach ist der Kontext verloren.\"\n],\n\"hook\": 5,\n\"emotion\": 7,\n\"standalone\": 4,\n\"payoff\": 8,\n\"trend\": 6\n},\n{\n\"id\": 4,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip endet zu spät; die Reaktion auf das 'Hot Take' ist in Satz 263-265, danach folgt irrelevante Spiellogik.\"\n],\n\"hook\": 8,\n\"emotion\": 9,\n\"standalone\": 7,\n\"payoff\": 9,\n\"trend\": 7\n},\n{\n\"id\": 5,\n\"start_change\": \"earlier\",\n\"end_change\": \"keep\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip beginnt zu spät; das Setup für 'Simon Says' und die Vorbereitung fehlt vor Satz 288.\"\n],\n\"hook\": 5,\n\"emotion\": 7,\n\"standalone\": 5,\n\"payoff\": 8,\n\"trend\": 6\n},\n{\n\"id\": 6,\n\"start_change\": \"keep\",\n\"end_change\": \"earlier\",\n\"verdict\": \"fix\",\n\"issues\": [\n\"Der Clip endet zu spät; die Elimination von Summich ist in Satz 425, danach folgt nur noch Chat-Interaktion.\"\n],\n\"hook\": 6,\n\"emotion\": 7,\n\"standalone\": 6,\n\"payoff\": 8,\n\"trend\": 5\n}\n]\n}",
+   "llm_s": 145.9,
+   "warnings": [],
+   "fix_asked": 6,
+   "verdicts": {
+    "ok": 6,
+    "fix": 0,
+    "reject": 0,
+    "skipped": 0
+   },
+   "scored": true,
+   "norm_before": 0.406,
+   "norm_after": 0.406,
+   "hit_before": 0.333,
+   "hit_after": 0.333,
+   "norm_after_no_reject": 0.406,
+   "hit_after_no_reject": 0.333,
+   "fixed": 0,
+   "fixed_norm_before": null,
+   "fixed_norm_after": null,
+   "clip_norms": [
+    [
+     0.446,
+     0.446
+    ],
+    [
+     0.158,
+     0.158
+    ],
+    [
+     0.422,
+     0.422
+    ],
+    [
+     0.283,
+     0.283
+    ],
+    [
+     0.727,
+     0.727
+    ],
+    [
+     0.398,
+     0.398
+    ]
+   ],
+   "before": [
+    [
+     322.595,
+     378.365
+    ],
+    [
+     386.895,
+     426.585
+    ],
+    [
+     681.51,
+     728.72
+    ],
+    [
+     794.69,
+     854.48
+    ],
+    [
+     929.775,
+     985.345
+    ],
+    [
+     1238.59,
+     1293.52
+    ]
+   ],
+   "after": [
+    [
+     322.595,
+     378.365
+    ],
+    [
+     386.895,
+     426.585
+    ],
+    [
+     681.51,
+     728.72
+    ],
+    [
+     794.69,
+     854.48
+    ],
+    [
+     929.775,
+     985.345
+    ],
+    [
+     1238.59,
+     1293.52
+    ]
+   ],
+   "length_change_s": [],
+   "critiques": {
+    "c01": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt zu spät; die Erklärung 'Because alumni was losing' fehlt als Setup für den Team-Swap.",
+      "Die Länge ist mit 56s okay, aber der Kontext ist ohne Satz 123 unklar.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 4,
+      "emotion": 6,
+      "standalone": 3,
+      "payoff": 7,
+      "trend": 5
+     }
+    },
+    "c02": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet zu spät; die Reaktion auf 'Is it real?' ist der Punchline, danach folgt nur noch Unsinn.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 7,
+      "emotion": 8,
+      "standalone": 6,
+      "payoff": 9,
+      "trend": 6
+     }
+    },
+    "c03": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet zu spät; die Pointe 'Look at Ludwig's eyes' ist in Satz 247, danach ist der Kontext verloren.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 5,
+      "emotion": 7,
+      "standalone": 4,
+      "payoff": 8,
+      "trend": 6
+     }
+    },
+    "c04": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet zu spät; die Reaktion auf das 'Hot Take' ist in Satz 263-265, danach folgt irrelevante Spiellogik.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 8,
+      "emotion": 9,
+      "standalone": 7,
+      "payoff": 9,
+      "trend": 7
+     }
+    },
+    "c05": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip beginnt zu spät; das Setup für 'Simon Says' und die Vorbereitung fehlt vor Satz 288.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 5,
+      "emotion": 7,
+      "standalone": 5,
+      "payoff": 8,
+      "trend": 6
+     }
+    },
+    "c06": {
+     "verdict": "ok",
+     "issues": [
+      "Der Clip endet zu spät; die Elimination von Summich ist in Satz 425, danach folgt nur noch Chat-Interaktion.",
+      "invalid fix ignored: no new start or end"
+     ],
+     "start": null,
+     "end": null,
+     "parts": {
+      "hook": 6,
+      "emotion": 7,
+      "standalone": 6,
+      "payoff": 8,
+      "trend": 5
+     }
+    }
+   }
+  }
+ ]
+}
