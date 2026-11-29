@@ -137,6 +137,17 @@ Prompt select_v4 (2026-11-28, 45 Videos ohne Heatmap, mit Lachen, gepaart gegen 
 
 LLM-Zeit: v3 Median 179 s, v4 198 s (+11 %). **Entscheid:** v4 wird Standard: gleich gut wie v3, liefert aber Höhepunkt (für den Zoom) und die drei Längen. Rubrik-Mischung bleibt 0, gerendert wird die mittlere Variante. Ergebnisse: `eval/results/20261128-1646_v4*.json`.
 
+### 5d. LLM-Kritiker (M8, 2026-11-29, `eval/critic_eval.py`, Videos mit Heatmap)
+Der Kritiker sieht die fertig geplanten Clips mit 6 Sätzen davor und danach und darf Start/Ende auf andere Sätze legen. Gemessen wird gleich wie in 5c (norm = mittlere Heatmap im Clip gegen das beste 40-s-Fenster).
+
+| Lauf | Videos | norm vorher → nachher | Treffer vorher → nachher | gültige Korrekturen | besser / schlechter | LLM pro Video |
+|---|---|---|---|---|---|---|
+| critic_v1 | 20 | 0.441 → 0.441 | 0.373 → 0.358 | 29 von 65 | 15 / 14 | 92 s |
+| critic_v2 (Richtung zuerst) | 10 | 0.480 → 0.479 | 0.29 → 0.31 | 21 von 37 | 7 / 11 | 102 s |
+
+Ein erster v2-Lauf (20 Videos) hatte 0 gültige Korrekturen: `start_seg`/`end_seg` waren im Schema optional, Ollama liess sie weg (behoben: Pflichtfeld, `null` erlaubt). v1 widerspricht sich oft («endet zu früh», kürzt aber das Ende).
+**Entscheid:** Der Kritiker verschiebt keine Zeiten (`[critic] move_times = false`). Er gibt Teilnoten und Hinweise, «reject» → Status «Bitte prüfen». Standard bleibt `critic_v1` (deutsche Hinweise; v2 schrieb Englisch). Technische Fehler (Stille am Rand, Wort angeschnitten) werden weiter automatisch korrigiert. Ergebnisse: `eval/results/20261129-*_critic_*.json`.
+
 ## 6. Festgelegte Standardwerte
 Siehe `config/profiles.toml` und `config/devices.toml`.
 
