@@ -94,14 +94,21 @@ def margin_for_center(center_y: float, out_h: int, font_size: int) -> int:
     return max(0, int(round(out_h * (1 - center_y) - font_size / 2)))
 
 
-def scaled_style(style: dict, out_w: int, out_h: int, center_y: float | None) -> dict:
-    """Adapt a style made for 1080x1920 to any output size and caption position."""
+def scaled_style(style: dict, out_w: int, out_h: int, center_y: float | None, zone: dict | None = None) -> dict:
+    """Adapt a style made for 1080x1920 to any output size and caption position.
+    zone: platform safe zone (covered share per side): the side margins keep text out of covered sides."""
     k = min(out_w, out_h) / 1080
+    mh = round(style["margin_h"] * k)
     s = {**style,
          "font_size": round(style["font_size"] * k), "outline": max(1, round(style["outline"] * k)),
-         "shadow": round(style["shadow"] * k), "margin_h": round(style["margin_h"] * k),
+         "shadow": round(style["shadow"] * k), "margin_h": mh,
+         "margin_l": max(mh, round((zone or {}).get("left", 0.0) * out_w) + round(16 * k) if zone else mh),
+         "margin_r": max(mh, round((zone or {}).get("right", 0.0) * out_w) + round(16 * k) if zone else mh),
          "max_line_chars": int(style["max_line_chars"] * min(max(out_w / 1080, 1.0), 2.0)),
          "alignment": 2}
+    if zone:     # fewer characters per line when the side margins grow
+        usable = (out_w - s["margin_l"] - s["margin_r"]) / max(1, out_w - 2 * mh)
+        s["max_line_chars"] = max(6, int(s["max_line_chars"] * min(1.0, usable)))
     s["margin_v"] = margin_for_center(style.get("position_y", 0.68) if center_y is None else center_y,
                                       out_h, s["font_size"])
     return s
@@ -118,7 +125,8 @@ def top_style(name: str, style: dict, cfg: dict, out_w: int, out_h: int, top_px:
         width_px = round(cfg.get("outline", 5) * k)
     return (f"Style: {name},{cfg.get('font', style['font'])},{round(cfg['font_size'] * k)},{ass_color(cfg['color'])},"
             f"{ass_color(cfg['color'])},{edge},{ass_color('#000000', 128)},0,0,0,0,100,100,{cfg.get('spacing', 0)},0,"
-            f"{border},{width_px},0,8,{style['margin_h']},{style['margin_h']},{top_px},1")
+            f"{border},{width_px},0,8,{style.get('margin_l', style['margin_h'])},"
+            f"{style.get('margin_r', style['margin_h'])},{top_px},1")
 
 
 def wrap_text(text: str, max_chars: int) -> list[str]:
@@ -212,19 +220,26 @@ def face_bands(tracks: Tracks, fp: FormatPlan, src_w: int, src_h: int, clip_star
 
 
 def top_layout(style: dict, out_w: int, out_h: int, clip_len: float, label: str | None,
-               hook: str | None) -> dict:
+               hook: str | None, zone: dict | None = None) -> dict:
     """Where the part label and the hook sit (pixels from the top) and which areas they take
-    (reserved: list of (from, to, bottom 0-1)), so caption lines can keep away from them."""
+    (reserved: list of (from, to, bottom 0-1)), so caption lines can keep away from them.
+    zone: platform safe zone, label and hook start below its covered top."""
     pl = style.get("part_label") if label else None
     hk = style.get("hook") if hook else None
     k = min(out_w, out_h) / 1080
     up = (lambda s: s.upper()) if style.get("uppercase") else (lambda s: s)
-    label_top = round(pl["position_y"] * out_h) if pl else 0
+    top_min = round(((zone or {}).get("top", 0.0) + 0.01) * out_h) if zone else 0
+    label_top = max(round(pl["position_y"] * out_h), top_min) if pl else 0
     label_bottom = label_top + round((pl["font_size"] * 1.25 + 2 * pl.get("box_pad", 14)) * k) if pl else 0
-    hook_top = round(hk["position_y"] * out_h) if hk else 0
+    hook_top = max(round(hk["position_y"] * out_h), top_min) if hk else 0
     if pl and hk:   # hook below the label
         hook_top = max(hook_top, label_bottom + round(24 * k))
-    hook_lines = wrap_text(up(shorten(hook, hk.get("max_chars", 60))), hk.get("line_chars", 22)) if hk else []
+    line_chars = hk.get("line_chars", 22) if hk else 22
+    if hk and zone:      # bigger side margins (platform safe zone): fewer characters per hook line
+        mh = style["margin_h"] * k
+        side = max(mh, zone.get("left", 0.0) * out_w + 16 * k) + max(mh, zone.get("right", 0.0) * out_w + 16 * k)
+        line_chars = max(8, int(line_chars * min(1.0, (out_w - side) / max(1.0, out_w - 2 * mh))))
+    hook_lines = wrap_text(up(shorten(hook, hk.get("max_chars", 60))), line_chars) if hk else []
     hook_end = min(hk.get("duration_s", 3.0), clip_len) if hk else 0.0
     hook_bottom = hook_top + round((hk["font_size"] * 1.25 * len(hook_lines) + 2 * hk.get("box_pad", 14)) * k) if hk else 0
     reserved = []
@@ -273,17 +288,17 @@ def caption_centres(lines: list[tuple[float, float]], bands: list[tuple[float, f
 def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: float,
               center_y: float | None = None, language: str | None = None, label: str | None = None,
               hook: str | None = None, keywords: set[int] | None = None,
-              centres: list[float] | None = None) -> str:
+              centres: list[float] | None = None, zone: dict | None = None) -> str:
     """label: e.g. "Part 1/3", shown at the top for the whole clip (style "part_label").
     hook: a title shown at the top for the first seconds (style "hook"). keywords: indexes into words.
     centres: per caption line, its centre height (0-1) when it must move away from a face."""
-    top = top_layout(style, out_w, out_h, clip_len, label, hook)
+    top = top_layout(style, out_w, out_h, clip_len, label, hook, zone)
     pl, hk = top["label"], top["hook"]
     keywords = keywords or set()
     kw = ass_color(style["keywords"]["color"]) if style.get("keywords") else None
     pop = style.get("pop_scale", 1.0)
     index = {id(w): i for i, w in enumerate(words)}
-    style = scaled_style(style, out_w, out_h, center_y)
+    style = scaled_style(style, out_w, out_h, center_y, zone)
     k = min(out_w, out_h) / 1080
     label_top, hook_top = top["label_top"], top["hook_top"]
     up = (lambda s: s.upper()) if style.get("uppercase") else (lambda s: s)
@@ -302,7 +317,7 @@ def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: 
            if style.get("box") else
            f"{ass_color(style['outline_color'])},{ass_color('#000000', 128)},0,0,0,0,100,100,0,0,1,"
            f"{style['outline']},{style['shadow']},")
-        + f"{style['alignment']},{style['margin_h']},{style['margin_h']},{style['margin_v']},1",
+        + f"{style['alignment']},{style['margin_l']},{style['margin_r']},{style['margin_v']},1",
         *([top_style("Part", style, pl, out_w, out_h, label_top)] if pl else []),
         *([top_style("Hook", style, hk, out_w, out_h, hook_top)] if hk else []),
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -371,8 +386,14 @@ def hook_text(pipeline: dict, clip: PlannedClip) -> str | None:
     return clip.title.strip() or None
 
 
+def safe_center(center: float, zone_limits: tuple[float, float], half: float) -> float:
+    """Default caption height moved inside the platform safe zone (top, bottom heights 0-1)."""
+    lo, hi = zone_limits[0] + half, zone_limits[1] - half
+    return round(min(max(center, lo), hi), 4) if hi > lo else center
+
+
 def run(job, clip: PlannedClip, pipeline: dict, rev=None) -> dict:
-    from .. import review
+    from .. import platforms, review
 
     tr = review.transcript(job, rev)     # with the person's word corrections (review UI)
     formats = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats
@@ -394,21 +415,34 @@ def run(job, clip: PlannedClip, pipeline: dict, rev=None) -> dict:
     notes: list[str] = []
     for name, fp in formats.items():
         centres = None
+        zone = platforms.safe_zone(pipeline, name)        # None: no platform chosen for this format
+        safe_top, safe_bottom = platforms.limits(pipeline, name)
+        center = fp.caption_center_y
+        if burn and zone is not None and fp.add_captions:  # the default caption height inside the safe zone
+            sc0 = scaled_style(style, fp.out_w, fp.out_h, center, zone)
+            half0 = sc0["font_size"] * cc.get("line_height", 1.3) / 2 / fp.out_h
+            moved_to = safe_center(center or style.get("position_y", 0.68), (safe_top, safe_bottom), half0)
+            if safe_bottom - safe_top < 2 * half0:
+                notes.append(f"{name}: the safe zone is smaller than one caption line")
+            if moved_to != (center or style.get("position_y", 0.68)):
+                notes.append(f"{name}: captions moved to {moved_to:.2f} of the height (safe zone of "
+                             f"{', '.join(zone['platforms'])})")
+            center = moved_to
         if tracks and burn and fp.burned_subs_action not in ("cover", "delogo"):
             bands = face_bands(tracks, fp, probe.width, probe.height, clip.start, cc.get("face_pad", 0.03))
-            sc = scaled_style(style, fp.out_w, fp.out_h, fp.caption_center_y)
+            sc = scaled_style(style, fp.out_w, fp.out_h, center, zone)
             lines = [(ln[0].start, ln[-1].end) for ln in group_lines(words, sc["words_per_line"],
                                                                       sc["max_line_chars"], sc["break_gap_s"])]
             half = sc["font_size"] * cc.get("line_height", 1.3) / 2 / fp.out_h
-            reserved = top_layout(style, fp.out_w, fp.out_h, clip_len, label, hook)["reserved"]
-            centres = caption_centres(lines, bands, fp.caption_center_y or style.get("position_y", 0.68), half,
-                                      cc.get("safe_top", 0.14), cc.get("safe_bottom", 0.80), reserved=reserved)
-            moved = sum(1 for c in centres if c != (fp.caption_center_y or style.get("position_y", 0.68)))
+            reserved = top_layout(style, fp.out_w, fp.out_h, clip_len, label, hook, zone)["reserved"]
+            centres = caption_centres(lines, bands, center or style.get("position_y", 0.68), half,
+                                      safe_top, safe_bottom, reserved=reserved)
+            moved = sum(1 for c in centres if c != (center or style.get("position_y", 0.68)))
             if moved:
                 notes.append(f"{name}: {moved} of {len(centres)} caption lines moved away from a face")
         (folder / f"captions_{name}.ass").write_text(
-            build_ass(words if burn else [], style, fp.out_w, fp.out_h, clip_len, fp.caption_center_y, tr.language, label,
-                      hook, keywords, centres),
+            build_ass(words if burn else [], style, fp.out_w, fp.out_h, clip_len, center, tr.language, label,
+                      hook, keywords, centres, zone),
             encoding="utf-8")
         outputs.append(f"clips/{clip.clip_id}/captions_{name}.ass")
     (folder / "captions.srt").write_text(build_srt(words, style), encoding="utf-8")

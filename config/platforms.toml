@@ -1,0 +1,132 @@
+# Platform presets (M11). Choose with --platform shorts,tiktok,reels (or on the review page).
+# A platform sets its output format; captions, hook and part label stay inside its safe zone
+# (share of the picture covered by buttons, captions and the user name: top/bottom of the height,
+# left/right of the width). Several platforms on one format: the strictest value per side counts.
+# Values checked 2026-11-29 (research in ROADMAP M11). "off" = official page, "sec" = secondary source.
+# When sources differ, the safer value is used.
+
+[shorts]
+label = "YouTube Shorts"
+format = "9x16"
+max_s = 180                # off: Shorts up to 3 minutes
+min_s = 1
+max_mb = 2048              # practical cap, the official limit is far higher
+fps_max = 60
+safe_top = 0.150           # 288 px, Google universal vertical template (sec, read off the official image)
+safe_bottom = 0.350        # 672 px
+safe_left = 0.044          # 48 px
+safe_right = 0.178         # 192 px (buttons)
+source = "https://support.google.com/youtube/answer/15424877"
+checked = "2026-11-29"
+
+[tiktok]
+label = "TikTok"
+format = "9x16"
+max_s = 600                # off: 10 min via the API (some accounts longer)
+min_s = 3                  # sec
+max_mb = 287               # sec: in-app upload on iOS (API: 4 GB)
+fps_max = 60
+safe_top = 0.125           # 240 px (sec, the official zip template is not readable)
+safe_bottom = 0.344        # 660 px
+safe_left = 0.111          # 120 px
+safe_right = 0.167         # 180 px button column (wider than the 120 px figure: safer)
+source = "https://developers.tiktok.com/doc/content-posting-api-media-transfer-guide"
+checked = "2026-11-29"
+
+[reels]
+label = "Instagram Reels"
+format = "9x16"
+max_s = 180                # longer is allowed (API 15 min), but only up to 3 min is shown to non-followers
+min_s = 3                  # off (API)
+max_mb = 300               # off (API)
+fps_max = 60
+safe_top = 0.14            # off: Meta ads guide "14% top, 35% bottom, 6% each side"
+safe_bottom = 0.35
+safe_left = 0.06
+safe_right = 0.06
+source = "https://www.facebook.com/business/ads-guide/update/video/instagram-reels"
+checked = "2026-11-29"
+
+[instagram_feed]
+label = "Instagram Feed"
+format = "4x5"
+max_s = 180                # feed videos are posted as Reels: same limits
+min_s = 3
+max_mb = 300
+fps_max = 60
+safe_top = 0.0             # no overlay on the feed picture
+safe_bottom = 0.0
+safe_left = 0.0
+safe_right = 0.0
+source = "https://www.facebook.com/business/ads-guide/update/video/instagram-feed"
+checked = "2026-11-29"
+
+[facebook_reels]
+label = "Facebook Reels"
+format = "9x16"
+max_s = 90                 # off: API 3-90 s
+min_s = 3
+max_mb = 300               # not stated, same as Instagram
+fps_max = 60
+safe_top = 0.14            # Meta rule (not confirmed for Facebook separately)
+safe_bottom = 0.35
+safe_left = 0.06
+safe_right = 0.06
+source = "https://developers.facebook.com/docs/video-api/guides/reels-publishing"
+checked = "2026-11-29"
+
+[x]
+label = "X"
+format = "9x16"
+max_s = 140                # sec: normal accounts in the app (API says more)
+min_s = 1
+max_mb = 512               # sec: app (API 8 GB)
+fps_max = 60
+safe_top = 0.0             # none published
+safe_bottom = 0.0
+safe_left = 0.0
+safe_right = 0.0
+source = "https://docs.x.com/x-api/media/quickstart/best-practices"
+checked = "2026-11-29"
+
+[linkedin]
+label = "LinkedIn"
+format = "9x16"
+max_s = 900                # off: 15 min
+min_s = 3
+max_mb = 5120
+fps_max = 60
+safe_top = 0.0             # none published
+safe_bottom = 0.0
+safe_left = 0.0
+safe_right = 0.0
+source = "https://www.linkedin.com/help/linkedin/answer/a548372"
+checked = "2026-11-29"
+
+[snapchat]
+label = "Snapchat Spotlight"
+format = "9x16"
+max_s = 60                 # sec
+min_s = 5                  # sec
+max_mb = 500               # sec: sources say 500 MB-1 GB
+fps_max = 60
+safe_top = 0.11            # sec: 210 px (Snap Ads)
+safe_bottom = 0.18         # sec: about 340 px
+safe_left = 0.06           # estimate, nothing published
+safe_right = 0.15          # estimate for the button column, nothing published
+source = "https://creators.snapchat.com/learn-shine-in-the-spotlight-how-to-submit-to-spotlight"
+checked = "2026-11-29"
+
+[pinterest]
+label = "Pinterest"
+format = "9x16"
+max_s = 300                # off: organic 4 s-5 min
+min_s = 4
+max_mb = 2048
+fps_max = 60
+safe_top = 0.141           # off: 270 px
+safe_bottom = 0.411        # 790 px (the largest of all platforms)
+safe_left = 0.060          # 65 px
+safe_right = 0.181         # 195 px
+source = "https://help.pinterest.com/en/article/review-pin-specs"
+checked = "2026-11-29"

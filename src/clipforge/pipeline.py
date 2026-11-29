@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from . import options as run_options
-from . import review, sources
+from . import platforms, review, sources
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
 from .models import Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
@@ -169,6 +169,8 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
               lambda: fetch_sections.run(job, settings, clips, cookies_from_browser, log))
     tkey = json_key(job.path("transcript.json"))
     tr_words = review.all_words(job.load_model("transcript.json", Transcript))
+    # platform safe zones per format (M11); without platforms the keys stay as before
+    zones = {f: z for f in p["output"]["formats"] if (z := platforms.safe_zone(p, f))}
     lang = job.load_model("transcript.json", Transcript).language
     def render_clip(clip):
         cid = clip.clip_id
@@ -198,7 +200,8 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                              hook=captions.hook_text(p, clip), title=clip.title, cap_cfg=p.get("captions"),
                              tracks=json_key(job.path(f"clips/{cid}/tracks.json")),
                              **({"words": review.edits_in(rev, clip.start, clip.end, tr_words)}
-                                if review.edits_in(rev, clip.start, clip.end, tr_words) else {})),
+                                if review.edits_in(rev, clip.start, clip.end, tr_words) else {}),
+                             **({"safe": zones, "safe_v": 2} if zones else {})),   # safe_v: zone layout code
               lambda: captions.run(job, clip, p, rev))
         for fmt in p["output"]["formats"]:
             stage(f"render:{cid}:{fmt}", render.VERSION,
@@ -242,7 +245,8 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                   make_cache_key("qc", qc.VERSION, win={"start": clip.start, "end": clip.end}, fmt=fmt0,
                                  video=file_key(job.path(f"clips/{cid}/clip_{fmt0}.mp4")),
                                  ass=json_key(job.path(f"clips/{cid}/captions_{fmt0}.ass")),
-                                 cfg=p["qc"], cap=p.get("captions"), lengths=p["clips"]),
+                                 cfg=p["qc"], cap=p.get("captions"), lengths=p["clips"],
+                                 **({"safe": platforms.limits(p, fmt0)} if zones else {})),
                   lambda: run_qc(clip))
             return job.load_model(f"clips/{cid}/qc_tech.json", QcTech)
 
@@ -292,6 +296,6 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
 
     # export always reruns (cheap) so results.json reflects all warnings of this run
     job.run_stage("export", export.VERSION, f"run:{time.time()}", lambda: export.run(job, settings.profile_name, all_warnings, p["clips"]["render_min_score"],
-                                     p["output"]["formats"], qc_on, skipped, rev), log)
+                                     p["output"]["formats"], qc_on, skipped, rev, p), log)
     log(f"Fertig in {time.perf_counter() - t_start:.0f}s -> {job.path('export')}")
     return job.dir

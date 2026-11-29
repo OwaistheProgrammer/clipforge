@@ -272,8 +272,10 @@ def run(job, clip: PlannedClip, pipeline: dict, fmt: str) -> dict:
     checks.append(check_face_in_frame(tracks, fp, probe.width, probe.height, clip.start,
                                       cfg.get("min_face_share", 0.6), clip.end))
     if ass_path.exists() and fp.add_captions:
-        checks.append(check_caption_safe_zone(ass_path.read_text(encoding="utf-8"), fp.out_h,
-                                              cc.get("safe_top", 0.14), cc.get("safe_bottom", 0.80),
+        from ..platforms import limits
+
+        safe_top, safe_bottom = limits(pipeline, fmt)     # platform safe zone when platforms are chosen
+        checks.append(check_caption_safe_zone(ass_path.read_text(encoding="utf-8"), fp.out_h, safe_top, safe_bottom,
                                               cc.get("line_height", 1.3)))
     else:
         checks.append(QcCheck(name="captions_safe_zone", passed=True, detail="no captions"))

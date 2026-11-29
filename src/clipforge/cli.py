@@ -19,7 +19,8 @@ def _cmd_run(args) -> int:
     opts = options.clean({"profile": args.profile, "clips": args.clips, "min_score": args.min_score,
                           "captions": args.captions, "style": args.style, "hook": args.hook, "series": args.series,
                           "variant": args.variant, "formats": args.format, "layout": args.layout, "zoom": args.zoom,
-                          "burned_subs": args.burned_subs, "mode": args.mode, "language": args.language})
+                          "burned_subs": args.burned_subs, "mode": args.mode, "language": args.language,
+                          "platforms": args.platform})
     settings = options.settings_for(opts, args.data_dir)
     print(f"Profil: {settings.profile_name}")
     job_dir = pipeline.run(args.source, settings, cookies_from_browser=args.cookies_from_browser, force=args.new_job,
@@ -32,6 +33,8 @@ def _cmd_run(args) -> int:
     for c in res.clips:
         print(f"  [{c.score:3d}] {c.duration_s:4.0f}s  {c.title}")
         print(f"         {job_dir / c.video}")
+        for issue in c.platform_issues:
+            print(f"         ! {issue}")
     if res.warnings:
         print(f"\n  {len(res.warnings)} Warnung(en), siehe {job_dir / 'results.json'}")
     return 0
@@ -89,6 +92,9 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--min-score", type=int, default=None, help="render moments with at least this score (0-100)")
     r.add_argument("--format", default=None,
                    help="output sizes, comma separated: 9x16,4x5,1x1,3x4,2x3,16x9,21x9 (default from config)")
+    r.add_argument("--platform", default=None,
+                   help="target platforms, comma separated: tiktok,shorts,reels,... (config/platforms.toml); "
+                        "sets the formats and keeps captions inside their safe zones")
     r.add_argument("--layout", choices=["auto", "crop", "blur", "black", "split", "facecam"], default=None,
                    help="crop: fill and follow the face; blur: whole video on a blurred copy; black: black bars; "
                         "split: two speakers stacked; facecam: webcam on top, game below")

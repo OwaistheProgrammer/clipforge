@@ -15,12 +15,18 @@ CHOICES = {"layout": ("auto", "crop", "blur", "black", "split", "facecam"), "var
            "mode": ("auto", "a", "b"), "burned_subs": ("keep", "crop", "cover", "delogo", "ignore"),
            "profile": ("fast", "balanced", "quality")}
 KEYS = ("profile", "clips", "min_score", "captions", "style", "hook", "series", "variant", "formats", "layout",
-        "zoom", "burned_subs", "mode", "language")
+        "zoom", "burned_subs", "mode", "language", "platforms")
 
 
 def clean(opts: dict | None) -> dict:
     """Only known keys with a value; formats as a list."""
     out = {k: v for k, v in (opts or {}).items() if k in KEYS and v is not None and v != ""}
+    if "platforms" in out:
+        from .platforms import names
+
+        out["platforms"] = names(out["platforms"])
+        if not out["platforms"]:
+            del out["platforms"]
     if isinstance(out.get("formats"), str):
         out["formats"] = [f.strip() for f in out["formats"].split(",") if f.strip()]
     for k in ("captions", "hook", "series"):      # "on"/"off" from the CLI, true/false from JSON
@@ -64,6 +70,15 @@ def apply(settings: Settings, opts: dict) -> Settings:
         if unknown or not o["formats"]:
             raise ValueError(f"unknown format {unknown}, choose from {list(p['format_sizes'])}")
         p["output"]["formats"] = list(o["formats"])
+    if "platforms" in o:     # the platforms' formats (first: the quality checks use the first format), then
+                             # the formats chosen with --format; the default formats of the config are replaced
+        from . import platforms
+
+        platforms.check(o["platforms"], p["format_sizes"])
+        p["output"]["platforms"] = list(o["platforms"])
+        fmts = platforms.formats_for(o["platforms"])
+        base = list(o["formats"]) if "formats" in o else []
+        p["output"]["formats"] = fmts + [f for f in base if f not in fmts]
     if "layout" in o:
         p["output"]["layout"] = o["layout"]
     if o.get("zoom"):      # like the CLI before: 0 means "not set"
@@ -96,6 +111,14 @@ def load(job) -> dict | None:
     if not p.exists():
         return None
     try:
-        return clean(json.loads(p.read_text(encoding="utf-8")))
+        o = clean(json.loads(p.read_text(encoding="utf-8")))
     except (ValueError, OSError):
         return None
+    if "platforms" in o:     # a preset removed from config/platforms.toml since: leave it out
+        from .platforms import load as presets
+
+        known = presets()
+        o["platforms"] = [n for n in o["platforms"] if n in known]
+        if not o["platforms"]:
+            del o["platforms"]
+    return o

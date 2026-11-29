@@ -608,3 +608,40 @@ kbd {
 [hidden] { display: none !important; }
 .input-wrap .input { width: 100%; }
 .job-thumb > svg { width: 28px; height: 28px; opacity: .7; }
+
+/* ---------- M11: platforms + safe zone ---------- */
+.field-wide { flex-basis: 100%; }
+.crumb-platforms { display: inline-flex; gap: 4px; flex-wrap: nowrap; margin-left: 4px; }
+.crumb-platforms .badge { height: 20px; font-size: 11.5px; }
+.safe-ctl { display: flex; gap: 6px; width: 100%; align-items: center; }
+.safe-ctl:empty { display: none; }
+.safe-btn, .safe-pick {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--bg-elev); color: var(--text-2);
+  font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.safe-btn:hover, .safe-pick:hover { background: var(--bg-hover); color: var(--text); }
+.safe-btn kbd { height: 17px; min-width: 17px; font-size: 10.5px; }
+.safe-btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
+.safe-pick { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.safe-pick svg { width: 14px; height: 14px; }
+.safezone { position: absolute; pointer-events: none; z-index: 1; }
+.safezone > i { position: absolute; display: block; }
+.sz-shade { background: rgba(8, 8, 16, .5); background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.07) 0 6px, transparent 6px 12px); }
+.sz-box { outline: 1.5px dashed rgba(255, 255, 255, .85); outline-offset: -1px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.sz-label {
+  position: absolute; max-width: 70%; padding: 3px 8px; border-radius: 999px;
+  background: rgba(0, 0, 0, .6); color: #fff; font-size: 11px; font-weight: 600; line-height: 1.3;
+  backdrop-filter: blur(4px);
+}
+.player.playing .sz-label { opacity: .55; }
+.safe-menu { width: 260px; padding: 10px; }
+.menu-item {
+  width: 100%; display: flex; align-items: center; gap: 8px; text-align: left;
+  padding: 8px 10px; border-radius: 8px; border: 0; background: transparent; cursor: pointer; font-weight: 560;
+}
+.menu-item:hover { background: var(--bg-hover); }
+.menu-item[aria-checked="true"] { color: var(--accent-text); }
+.menu-item .grow { flex: 1; }
+.safe-menu p { color: var(--text-3); }
+@media (max-width: 860px) { .crumb-platforms { display: none; } }

@@ -179,7 +179,8 @@ async function loadOptions() {
   if (S.options) return S.options;
   try { S.options = await api("GET", "/api/options"); }
   catch { S.options = { styles: ["default"], formats: ["9x16"], layouts: ["auto"], min_s: 20, max_s: 60 }; }
-  S.options.defaults = { style: "default", formats: ["9x16"], captions: true, hook: true, layout: "auto", ...(S.options.defaults || {}) };
+  S.options.defaults = { style: "default", formats: ["9x16"], captions: true, hook: true, layout: "auto", platforms: [], ...(S.options.defaults || {}) };
+  S.options.platforms = S.options.platforms || [];
   return S.options;
 }
 
@@ -408,11 +409,18 @@ async function newJobForm(taskSlot) {
   const formats = h("div", { class: "chips", role: "group", "aria-label": "Formate" },
     o.formats.map((f) => h("label", { class: "chip" },
       h("input", { type: "checkbox", value: f, checked: df.formats.includes(f) }), FORMAT_LABEL[f] || fmtFormat(f))));
+  const platforms = h("div", { class: "chips", role: "group", "aria-label": "Plattformen" },
+    (o.platforms || []).map((p) => h("label", { class: "chip", title: `${fmtFormat(p.format)} · bis ${fmtMaxLen(p.max_s)}` },
+      h("input", { type: "checkbox", value: p.name, checked: (df.platforms || []).includes(p.name) }), p.label)));
   const captions = h("input", { type: "checkbox", checked: !!df.captions });
   const hook = h("input", { type: "checkbox", checked: !!df.hook });
   const startBtn = h("button", { class: "btn primary lg", type: "submit" }, ico("sparkle"), "Clips finden");
 
   const opts = h("div", { class: "newjob-opts", id: "nj-opts", hidden: true },
+    (o.platforms || []).length ? h("div", { class: "field field-wide" },
+      h("span", { class: "field-label", text: "Plattformen" }), platforms,
+      h("p", { class: "hint", style: { marginTop: "2px" } }, ico("info"),
+        "Die Formate ergeben sich aus den gewählten Plattformen. Untertitel und Hook bleiben in deren Safe Zone (weg von Buttons und Beschriftungen).")) : null,
     h("div", { class: "field" }, h("label", { for: "nj-style", text: "Stil der Untertitel" }), style),
     h("div", { class: "field" }, h("label", { for: "nj-layout", text: "Bildaufteilung" }), layout),
     h("div", { class: "field" }, h("span", { class: "field-label", text: "Formate" }), formats),
@@ -422,6 +430,13 @@ async function newJobForm(taskSlot) {
   );
   const toggle = h("button", { class: "disclosure", type: "button", "aria-expanded": "false", "aria-controls": "nj-opts" },
     "Optionen", ico("chevron"));
+  const optSummary = h("span", { class: "muted small", style: { marginLeft: "8px" } });
+  const updateSummary = () => {
+    const names = [...platforms.querySelectorAll("input:checked")].map((i) => platformLabel(i.value));
+    optSummary.textContent = names.length ? `Für ${names.join(", ")}` : "";
+  };
+  platforms.addEventListener("change", updateSummary);
+  updateSummary();
   toggle.addEventListener("click", () => {
     const open = toggle.getAttribute("aria-expanded") !== "true";
     toggle.setAttribute("aria-expanded", String(open));
@@ -434,7 +449,7 @@ async function newJobForm(taskSlot) {
     h("div", { class: "newjob-row" },
       h("div", { class: "input-wrap" }, ico("link"), src),
       startBtn),
-    toggle, opts, taskSlot);
+    h("div", {}, toggle, optSummary), opts, taskSlot);
 
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -444,6 +459,7 @@ async function newJobForm(taskSlot) {
     const fm = [...formats.querySelectorAll("input:checked")].map((i) => i.value);
     const options = {
       style: style.value, formats: fm.length ? fm : ["9x16"], captions: captions.checked, hook: hook.checked, layout: layout.value,
+      platforms: [...platforms.querySelectorAll("input:checked")].map((i) => i.value),
     };
     startBtn.disabled = true;
     try {
@@ -516,7 +532,9 @@ function buildReview() {
     h("div", { class: "crumb" },
       h("a", { class: "icon-btn", href: "#/", "aria-label": "Zurück zu allen Videos", title: "Alle Videos" }, ico("back")),
       h("span", { class: "crumb-title", title: j.title, text: j.title }),
-      h("span", { class: "crumb-meta", text: `· ${fmtDuration(j.duration_s)} · ${j.mode === "B" ? "Modus B" : "Modus A"}` })),
+      h("span", { class: "crumb-meta", text: `· ${fmtDuration(j.duration_s)} · ${j.mode === "B" ? "Modus B" : "Modus A"}` }),
+      (j.options?.platforms || []).length ? h("span", { class: "crumb-platforms", "aria-label": "Plattformen" },
+        j.options.platforms.map((n) => h("span", { class: "badge accent", text: platformLabel(n) }))) : null),
   );
   S.el.top = h("div", { class: "review-top" });
   S.el.dirty = h("div");
@@ -890,6 +908,7 @@ function renderStage() {
     S.playerKey = null;
   }
   renderPlayer(c);
+  renderSafeZone();
   renderDetails(c);
   renderTrim();
 }
@@ -923,6 +942,8 @@ function renderPlayer(c) {
     try { localStorage.setItem("cf.autoplay", autoplay ? "1" : "0"); } catch { /* ignore */ }
   });
   const all = S.job.clips, pos = all.findIndex((x) => x.clip_id === c.clip_id);
+  S.el.playerBox = box;
+  S.el.safeCtl = h("div", { class: "safe-ctl", style: { maxWidth: "calc(var(--ph) * 9 / 16)" } });
   rc(S.el.playerCol, box,
     h("div", { class: "player-bar", style: { maxWidth: "calc(var(--ph) * 9 / 16)" } },
       h("label", { class: "switch", title: "Beim Wechseln automatisch abspielen" }, ap, "Auto-Play"),
@@ -931,8 +952,102 @@ function renderPlayer(c) {
         h("button", { class: "icon-btn sm", type: "button", "aria-label": "Vorheriger Clip (K)", title: "Vorheriger Clip (K)", onclick: () => step(-1) },
           h("span", { style: { display: "inline-grid", transform: "rotate(180deg)" } }, ico("chevron"))),
         h("span", { class: "tabular", text: `${pos + 1} / ${all.length}` }),
-        h("button", { class: "icon-btn sm", type: "button", "aria-label": "Nächster Clip (J)", title: "Nächster Clip (J)", onclick: () => step(1) }, ico("chevron")))));
+        h("button", { class: "icon-btn sm", type: "button", "aria-label": "Nächster Clip (J)", title: "Nächster Clip (J)", onclick: () => step(1) }, ico("chevron")))),
+    S.el.safeCtl);
 }
+
+// ---------------------------------------------------------------- platforms + safe zone
+
+function platformList() { return (S.job?.platforms?.length ? S.job.platforms : S.options?.platforms) || []; }
+function platformLabel(name) {
+  const p = platformList().find((x) => x.name === name) || (S.options?.platforms || []).find((x) => x.name === name);
+  return p ? p.label : name;
+}
+function fmtMaxLen(s) { return s >= 120 ? `${Math.round(s / 60)} min` : `${s} s`; }
+const hasZone = (z) => !!z && ["top", "bottom", "left", "right"].some((k) => (z[k] || 0) > 0.0001);
+
+function lsGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } }
+let safeOn = lsGet("cf.safezone") === "1";
+
+/** Format of the video in the player (key of clip.videos whose URL is clip.video). */
+function shownFormat(c) {
+  const e = Object.entries(c.videos || {}).find(([, u]) => u === c.video);
+  return e ? e[0] : Object.keys(c.videos || {})[0] || "9x16";
+}
+
+/** Safe zone for a format: the job's own (from its platforms) or a preview pick from the presets. */
+function zoneFor(fmt) {
+  const own = S.job.safe_zones?.[fmt];
+  if (own) return { safe: own, labels: own.platforms || [], fromJob: true, choices: [] };
+  const choices = platformList().filter((p) => p.format === fmt && hasZone(p.safe));
+  if (!choices.length) return null;
+  const pick = choices.find((p) => p.name === lsGet(`cf.safezone.${fmt}`)) || choices[0];
+  return { safe: pick.safe, labels: [pick.label], fromJob: false, choices, pick: pick.name };
+}
+
+function toggleSafe() {
+  if (!S.el.safeCtl?.querySelector(".safe-btn")) return;
+  safeOn = !safeOn;
+  lsSet("cf.safezone", safeOn ? "1" : "0");
+  renderSafeZone();
+}
+
+function renderSafeZone() {
+  const c = clipById(S.sel), box = S.el.playerBox, ctl = S.el.safeCtl;
+  if (!c || !box || !ctl) return;
+  box.querySelector(".safezone")?.remove();
+  const fmt = shownFormat(c);
+  const z = zoneFor(fmt);
+  if (!z) { rc(ctl); return; }
+  const btn = h("button", {
+    class: "safe-btn", type: "button", "aria-pressed": String(safeOn),
+    title: "Zeigt, welche Bereiche auf der Plattform von Buttons und Text verdeckt werden (S)", onclick: toggleSafe,
+  }, "Safe Zone", h("kbd", { text: "S" }));
+  let pickBtn = null;
+  if (!z.fromJob && z.choices.length) {
+    pickBtn = h("button", { class: "safe-pick", type: "button", "aria-haspopup": "menu", "aria-label": `Plattform für die Safe Zone: ${z.labels[0]}` },
+      z.labels[0], ico("chevron"));
+    pickBtn.addEventListener("click", (ev) => { ev.stopPropagation(); safePicker(fmt, z, pickBtn); });
+  }
+  rc(ctl, btn, pickBtn);
+  if (!safeOn) return;
+
+  const sz = z.safe, pct = (v) => `${(v || 0) * 100}%`;
+  const [fw, fh] = fmt.split("x").map(Number);
+  const bw = box.clientWidth, bh = box.clientHeight;
+  const scale = Math.min(bw / (fw || 9), bh / (fh || 16));
+  const w = (fw || 9) * scale, hgt = (fh || 16) * scale;
+  const layer = h("div", {
+    class: "safezone", "aria-hidden": "true",
+    style: { width: `${w}px`, height: `${hgt}px`, left: `${(bw - w) / 2}px`, top: `${(bh - hgt) / 2}px` },
+  },
+    h("i", { class: "sz-shade", style: { top: 0, left: 0, right: 0, height: pct(sz.top) } }),
+    h("i", { class: "sz-shade", style: { bottom: 0, left: 0, right: 0, height: pct(sz.bottom) } }),
+    h("i", { class: "sz-shade", style: { top: pct(sz.top), bottom: pct(sz.bottom), left: 0, width: pct(sz.left) } }),
+    h("i", { class: "sz-shade", style: { top: pct(sz.top), bottom: pct(sz.bottom), right: 0, width: pct(sz.right) } }),
+    h("i", { class: "sz-box", style: { top: pct(sz.top), bottom: pct(sz.bottom), left: pct(sz.left), right: pct(sz.right) } }),
+    h("span", { class: "sz-label", style: { top: `calc(${pct(sz.top)} + 6px)`, left: `calc(${pct(sz.left)} + 6px)` } },
+      hasZone(sz) ? `Sicherer Bereich · ${z.labels.join(", ")}` : `${z.labels.join(", ")}: nichts verdeckt`));
+  box.append(layer);
+}
+
+function safePicker(fmt, z, anchor) {
+  const el = h("div", { class: "popover safe-menu", role: "menu", "aria-label": "Plattform für die Safe Zone" },
+    h("div", { class: "muted small", style: { marginBottom: "6px" }, text: `Safe Zone zeigen für (${fmtFormat(fmt)}):` }),
+    z.choices.map((p) => h("button", {
+      class: "menu-item", type: "button", role: "menuitemradio", "aria-checked": String(p.name === z.pick),
+      onclick: () => {
+        lsSet(`cf.safezone.${fmt}`, p.name);
+        closePop();
+        if (!safeOn) { safeOn = true; lsSet("cf.safezone", "1"); }
+        renderSafeZone();
+      },
+    }, h("span", { class: "grow", text: p.label }), p.name === z.pick ? ico("check") : null)),
+    h("p", { class: "small", style: { marginTop: "8px" } }, "Nur zur Ansicht. Damit die Untertitel in der Safe Zone bleiben, die Plattform beim neuen Video wählen."));
+  openPop(el, anchor);
+}
+window.addEventListener("resize", () => { if (safeOn && S.page === "review") renderSafeZone(); });
 
 function currentVideo() { return S.el.playerCol?.querySelector("video") || null; }
 
@@ -1003,12 +1118,16 @@ function renderDetails(c) {
 
   // Downloads
   let downloads = null;
-  const vids = Object.entries(c.videos || {});
-  if (c.review === "accepted" && vids.length) {
+  const plats = Object.entries(c.platforms || {});
+  const platUrls = new Set(plats.map(([, u]) => u));
+  const vids = Object.entries(c.videos || {}).filter(([, u]) => !platUrls.has(u));
+  if (c.review === "accepted" && (vids.length || plats.length)) {
     const rank = S.job.clips.indexOf(c) + 1;
+    const base = `${String(rank).padStart(2, "0")}_${slug(c.title)}`;
     downloads = h("div", { class: "downloads" },
       h("span", { class: "label", text: "Herunterladen:" }),
-      vids.map(([f, url]) => h("a", { class: "btn sm", href: url, download: `${String(rank).padStart(2, "0")}_${slug(c.title)}_${f}.mp4` }, ico("download"), fmtFormat(f))),
+      plats.map(([n, url]) => h("a", { class: "btn sm", href: url, download: `${base}_${n}.mp4`, title: `Datei für ${platformLabel(n)}` }, ico("download"), platformLabel(n))),
+      vids.map(([f, url]) => h("a", { class: "btn sm", href: url, download: `${base}_${f}.mp4` }, ico("download"), fmtFormat(f))),
       !c.rendered && h("span", { class: "hint", text: "(alte Version – bitte zuerst neu rendern)" }));
   } else if (c.review === "accepted") {
     downloads = h("div", { class: "hint" }, ico("info"), "Download erscheint nach dem Rendern.");
@@ -1020,6 +1139,9 @@ function renderDetails(c) {
       scoreRing(c.score)),
     h("div", { class: "actions" }, h("div", { class: "decide" }, acc, rej), sub),
     downloads,
+    (c.platform_issues || []).length ? h("div", { class: "check-box warn" },
+      h("div", { class: "check-head" }, ico("alert"), h("span", { class: "grow", text: "Passt nicht ganz zur Plattform" })),
+      h("ul", { class: "issues" }, c.platform_issues.map((x) => h("li", { text: x })))) : null,
     c.reason && h("div", {},
       h("div", { class: "reason-label" }, ico("sparkle"), "Warum die KI diesen Moment gewählt hat"),
       h("p", { class: "reason", text: c.reason })),
@@ -1470,6 +1592,7 @@ document.addEventListener("keydown", (e) => {
     case "x": case "r": if (c) { e.preventDefault(); decide(c.clip_id, "rejected"); } break;
     case "u": if (c && !isPending(c)) { e.preventDefault(); decide(c.clip_id, "proposed"); } break;
     case "e": if (c) { e.preventDefault(); toggleTrim(); } break;
+    case "s": if (c) { e.preventDefault(); toggleSafe(); } break;
     case "t": if (c) { e.preventDefault(); S.titleEdit = true; renderDetails(c); } break;
     case " ": {
       if (onButton) return;   // let Space activate the focused button

@@ -10,7 +10,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from ..models import Candidates, ClipQc, ClipResult, Plan, ProbeInfo, Reframe, Results, SourceInfo, Transcript
-from .. import review, sources
+from .. import platforms, review, sources
 from . import overview, quality
 
 VERSION = "5"
@@ -23,7 +23,8 @@ def slug(text: str, max_len: int = 40) -> str:
 
 
 def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
-        formats: list[str] | None = None, qc_on: bool = True, skip: set[str] | None = None, rev=None) -> dict:
+        formats: list[str] | None = None, qc_on: bool = True, skip: set[str] | None = None, rev=None,
+        pipeline: dict | None = None) -> dict:
     """skip: clip ids that were not rendered in this run (mode b: video could not be downloaded).
     rev: the review snapshot the run rendered with (default: review.json now)."""
     formats = formats or ["9x16"]
@@ -47,6 +48,8 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
     series_files: dict[str, list[str]] = {}
     ranked = sorted(clips, key=lambda c: c.score, reverse=True)
     checked: dict[str, dict] = {}   # candidate id -> quality info for the overview
+    pl = platforms.load()
+    chosen = [n for n in platforms.chosen(pipeline or {}) if n in pl]
     for rank, c in enumerate(ranked, 1):
         folder = job.path(f"clips/{c.clip_id}")
         base = f"{rank:02d}_{slug(c.title)}" + (f"_p{c.part}of{c.parts}" if c.part else "")
@@ -89,7 +92,10 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
                                   parts=c.parts, status=status, qc_issues=issues, score_parts=parts,
                                   review=r.review if (r := rev.clips.get(c.clip_id)) and r.review != "rejected"
                                   else "proposed",
-                                  words_key=review.words_key(rev, c.start, c.end, tr_words)))
+                                  words_key=review.words_key(rev, c.start, c.end, tr_words),
+                                  platforms={n: videos[pl[n]["format"]] for n in chosen if pl[n]["format"] in videos},
+                                  platform_issues=[i for f in formats for i in platforms.checks_for(
+                                      pipeline or {}, f, c.end - c.start, (out_dir / Path(videos[f]).name).stat().st_size)]))
         outputs.append(f"export/{base}.srt")
 
     # overview page with every moment, rendered or not

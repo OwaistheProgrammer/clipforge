@@ -23,7 +23,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import ValidationError
 
 from .. import options as run_options
-from .. import review, sources
+from .. import platforms, review, sources
 from ..config import STYLES_DIR, Settings, load_settings
 from ..jobs import Job
 from ..models import Candidates, ClipQc, ClipReview, Plan, Transcript, PlannedClip, ProbeInfo, Results, SourceInfo
@@ -161,6 +161,8 @@ class Store:
         mine = review.apply(plan.clips, rev)
         final = quality.apply_fixes(mine, fixes) if fixes else mine
         fmt0 = p["output"]["formats"][0]
+        known = platforms.load()
+        chosen = [n for n in platforms.chosen(p) if n in known]
         out, dirty = [], False
         for c in final:
             r = rev.clips.get(c.clip_id)
@@ -195,6 +197,8 @@ class Store:
                             "parts": qc.score.parts if qc.score else {}, "issues": quality.issues_of(qc),
                             "rounds": len(qc.rounds)} if qc else None,
                 "series": {"id": c.series_id, "part": c.part, "parts": c.parts} if c.series_id else None,
+                "platforms": {n: videos[known[n]["format"]] for n in chosen if known[n]["format"] in videos},
+                "platform_issues": d.platform_issues if d and rendered else [],
                 "origin": c.origin})
         out.sort(key=lambda x: x["score"], reverse=True)
         have = {c.candidate_id for c in final if not c.series_id}
@@ -260,15 +264,20 @@ def create_app(settings: Settings) -> FastAPI:
     def limits(p: dict) -> tuple[float, float]:
         return float(p["clips"]["min_s"]), float(p["clips"]["max_s"])
 
+    def platform_list() -> list[dict]:
+        return [{"name": n, "label": v.get("label", n), "format": v["format"], "max_s": v.get("max_s"),
+                 "safe": {sd: v.get(f"safe_{sd}", 0.0) for sd in platforms.SIDES}}
+                for n, v in platforms.load().items()]
+
     @app.get("/api/options")
     def get_options():
         p = settings.pipeline
         lo, hi = limits(p)
-        return {"styles": sorted(x.stem for x in STYLES_DIR.glob("*.json")), "formats": list(p["format_sizes"]),
+        return {"platforms": platform_list(), "styles": sorted(x.stem for x in STYLES_DIR.glob("*.json")), "formats": list(p["format_sizes"]),
                 "layouts": ["auto", "crop", "blur", "black", "split", "facecam"], "min_s": lo, "max_s": hi,
                 "defaults": {"style": p["output"]["style"], "formats": p["output"]["formats"],
                              "captions": p["output"].get("captions", True), "hook": p["output"].get("hook", True),
-                             "layout": p["output"].get("layout", "auto")}}
+                             "layout": p["output"].get("layout", "auto"), "platforms": []}}
 
     @app.get("/api/jobs")
     def list_jobs():
@@ -290,7 +299,10 @@ def create_app(settings: Settings) -> FastAPI:
                 "duration_s": probe.duration_s if probe else None, "language": res.language if res else None,
                 "mode": job.manifest.mode, "heatmap": [h.model_dump() for h in probe.heatmap] if probe else [],
                 "options": {"style": o["style"], "formats": o["formats"], "captions": o.get("captions", True),
-                            "hook": o.get("hook", True), "layout": o.get("layout", "auto")},
+                            "hook": o.get("hook", True), "layout": o.get("layout", "auto"),
+                            "platforms": platforms.chosen(p)},
+                "safe_zones": {f: z for f in o["formats"] if (z := platforms.safe_zone(p, f))},
+                "platforms": platform_list(),
                 "options_known": opts is not None, "dirty": dirty, "busy": store.tasks.busy_job(job_id),
                 "clips": clips, "moments": moments, "warnings": res.warnings if res else []}
 

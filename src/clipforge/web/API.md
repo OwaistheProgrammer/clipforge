@@ -18,7 +18,12 @@ All JSON is UTF-8. Times are seconds in **source time** (float). Errors: HTTP 4x
 ```json
 {"job_id": "…", "title": "…", "source": "…", "duration_s": 1834.2, "language": "de", "mode": "A",
  "heatmap": [{"start": 0, "end": 18.3, "value": 0.42}],       // may be empty (no heatmap)
- "options": {"style": "default", "formats": ["9x16"], "captions": true, "hook": true, "layout": "auto"},
+ "options": {"style": "default", "formats": ["9x16"], "captions": true, "hook": true, "layout": "auto",
+             "platforms": ["tiktok", "shorts"]},       // M11: chosen platforms (may be empty)
+ "safe_zones": {"9x16": {"top": 0.1, "bottom": 0.2, "left": 0.0, "right": 0.12,
+                         "platforms": ["TikTok", "YouTube Shorts"]}},   // covered share per side (strictest of
+                                                                       // the chosen platforms with this format)
+ "platforms": [Platform, ...],       // all presets (see /api/options)
  "options_known": true,              // false for old jobs: rerender uses today's defaults
  "dirty": false,                     // true when review changes are not rendered yet
  "busy": false,                      // a render/run task for this job is queued or running
@@ -41,6 +46,8 @@ All JSON is UTF-8. Times are seconds in **source time** (float). Errors: HTTP 4x
  "quality": {"status": "pass" | "needs_review", "total": 75, "parts": {"hook": 80, "…": 0},
              "issues": ["…"], "rounds": 1} | null,
  "series": {"id": "story_1", "part": 1, "parts": 3} | null,
+ "platforms": {"tiktok": "/media/.../clip_9x16.mp4?v=..."},   // file per chosen platform
+ "platform_issues": ["TikTok: Datei 300 MB, erlaubt sind 287 MB"],
  "origin": "ai" | "user"}
 ```
 **Moment** (not rendered)
@@ -77,6 +84,7 @@ Corrections count for every clip of this job.
 `POST /api/jobs/{job_id}/render` → `{"task_id": "t3"}`: renders only clips whose times, title or words changed
 (everything else comes from the cache), then rebuilds the export folder.
 `POST /api/jobs` body `{"source": "https://… or C:\\path\\video.mp4", "options": {…same keys as options…}}`
+(`platforms: ["tiktok", "reels"]` adds their formats to `formats`)
 → `{"task_id": "t4", "job_id": null}` (job id appears in the task once known).
 `GET /api/tasks/{task_id}` →
 ```json
@@ -93,7 +101,10 @@ has downloaded sections, outside them 404.
 
 `GET /api/options` → choices for the new-job form:
 ```json
-{"styles": ["default", "clean", "pop", "minimal"], "formats": ["9x16", "4x5", "1x1", …],
+{"platforms": [{"name": "tiktok", "label": "TikTok", "format": "9x16", "max_s": 600,
+                "safe": {"top": 0.1, "bottom": 0.2, "left": 0.0, "right": 0.12}}],
+ "styles": ["default", "clean", "pop", "minimal"], "formats": ["9x16", "4x5", "1x1", …],
  "layouts": ["auto", "crop", "blur", "black", "split", "facecam"], "min_s": 20, "max_s": 60,
- "defaults": {"style": "default", "formats": ["9x16"], "captions": true, "hook": true, "layout": "auto"}}
+ "defaults": {"style": "default", "formats": ["9x16"], "captions": true, "hook": true, "layout": "auto",
+              "platforms": []}}
 ```

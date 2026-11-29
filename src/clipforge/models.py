@@ -526,6 +526,8 @@ class ClipResult(BaseModel):
     score_parts: dict[str, float] = {}
     review: str = "proposed"         # proposed | accepted (review UI, M10)
     words_key: str = ""              # word corrections inside the clip when it was rendered
+    platforms: dict[str, str] = {}   # platform name -> file for it (M11, only when platforms are chosen)
+    platform_issues: list[str] = []  # too long / too big for a chosen platform
 
 
 class Results(BaseModel):
