@@ -1,8 +1,8 @@
-// Tiny path router for the app under /v2/ (the server answers every /v2/... path with index.html,
-// so deep links like /v2/job/<job>/<clip> work after a reload).
+// Tiny path router (the server answers every app path with index.html,
+// so deep links like /job/<job>/<clip> work after a reload).
 import {forwardRef, useEffect, useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent} from 'react';
 
-export const BASE = '/v2';
+export const BASE = '';
 
 export type Route =
   | {page: 'videos'}
@@ -74,7 +74,9 @@ export function navigate(href: string, {replace = false} = {}) {
   emit();
 }
 
-const isInApp = (href: string | undefined) => !!href && (href === BASE || href.startsWith(`${BASE}/`));
+// API calls, media files and downloads are real requests, everything else under / is a page of the app
+const isInApp = (href: string | undefined) =>
+  !!href && href.startsWith('/') && !href.startsWith('//') && !/^\/(api|media|vendor|assets)(\/|$)/.test(href);
 
 /** Link used by every Astryx component (LinkProvider): in-app links change the page without a reload. */
 export const RouterLink = forwardRef<HTMLAnchorElement, AnchorHTMLAttributes<HTMLAnchorElement>>(

@@ -18,8 +18,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import Body, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, RedirectResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import ValidationError
 
@@ -34,8 +33,7 @@ from ..models import (Candidates, ClipEdit, ClipQc, ClipReview, Plan, Transcript
                       Results, SourceInfo)
 from ..stages import boundaries, ingest, quality
 
-STATIC = Path(__file__).parent / "static"
-STATIC_V2 = Path(__file__).parent / "static_v2"    # built from webui/ (Astryx, React)
+STATIC = Path(__file__).parent / "static"    # the review page, built from webui/ (Astryx, React)
 TEMPLATES = "templates"          # <data>/templates/<name>.json: editor looks to reuse (M13)
 TEMPLATE_KEYS = ("style", "style_overrides", "layout", "hook", "captions")   # no crop: it belongs to one clip
 # Windows can map .js to text/plain in the registry (breaks module scripts); the libass wasm needs its type
@@ -953,18 +951,23 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
             raise HTTPException(404, "Datei nicht gefunden")
         return FileResponse(p)
 
-    if STATIC_V2.joinpath("index.html").exists():
-        # new Astryx UI (webui/, built with `npm run build`): files as they are, any other path = the app
-        @app.get("/v2", include_in_schema=False)
-        @app.get("/v2/{rel:path}", include_in_schema=False)
-        def ui_v2(rel: str = ""):
-            p = (STATIC_V2 / rel).resolve()
-            if rel and STATIC_V2.resolve() in p.parents and p.is_file():
-                return FileResponse(p)
-            return FileResponse(STATIC_V2 / "index.html", headers={"Cache-Control": "no-cache"})
+    @app.get("/v2", include_in_schema=False)
+    @app.get("/v2/{rel:path}", include_in_schema=False)
+    def old_v2(rel: str = ""):        # the new page lived under /v2 until 2026-12-02: old links keep working
+        return RedirectResponse("/" + rel, status_code=301)
 
-    if STATIC.exists():
-        app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")
+    if STATIC.joinpath("index.html").exists():
+        # built app (webui/, `npm run build`): files as they are, any other path = the app (deep links)
+        @app.get("/", include_in_schema=False)
+        @app.get("/{rel:path}", include_in_schema=False)
+        def ui(rel: str = ""):
+            p = (STATIC / rel).resolve()
+            if rel and STATIC.resolve() in p.parents and p.is_file():
+                return FileResponse(p)
+            # unknown API/media paths and missing files are 404, only page paths get the app
+            if rel.split("/")[0] in ("api", "media", "assets", "vendor") or "." in rel.rsplit("/", 1)[-1]:
+                raise HTTPException(404, "Nicht gefunden")
+            return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
     return app
 
 

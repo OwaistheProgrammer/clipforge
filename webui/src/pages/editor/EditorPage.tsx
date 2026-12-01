@@ -1,5 +1,5 @@
 // Clip editor: preview with live captions on the left, controls (tabs) on the right.
-// Route /v2/job/<job>/<clip>/edit. Port of the old editor (static/app.js, "CLIP EDITOR (M13)").
+// Route /job/<job>/<clip>/edit (clip editor, M13).
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';

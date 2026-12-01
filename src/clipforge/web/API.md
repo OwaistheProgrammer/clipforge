@@ -1,7 +1,8 @@
 # ClipForge review UI – HTTP API (M10)
 
-Server: `uv run clipforge ui` → http://127.0.0.1:8765 (local only). Static files from `src/clipforge/web/static/`
-(`index.html`, `app.css`, `app.js`, no build step, no CDN, everything must work offline).
+Server: `uv run clipforge ui` → http://127.0.0.1:8765 (local only). The page is the React app in `webui/`
+(Astryx), built with `cd webui; npm run build` into `src/clipforge/web/static/` (committed, no CDN, works offline).
+Every path that is not `/api`, `/media` or a file gets `index.html` (deep links); old `/v2/...` links redirect.
 All JSON is UTF-8. Times are seconds in **source time** (float). Errors: HTTP 4xx/5xx with `{"detail": "German text"}`.
 
 ## Jobs
@@ -114,7 +115,7 @@ has downloaded sections, outside them 404.
 
 ## Editor (M13): one clip, live captions
 The editor shows a clean video of the clip (`plate`: same picture as the export, no captions, half size) and
-draws the captions on top with libass in the browser (JASSUB 1.8.8 in `static/vendor/jassub/`, works offline).
+draws the captions on top with libass in the browser (JASSUB 1.8.8 in `webui/public/vendor/jassub/`, served at `/vendor/jassub/`, works offline).
 The ASS text comes from the same Python code as the export, so the preview is the export.
 
 `GET /api/jobs/{job_id}/clips/{clip_id}/editor` →

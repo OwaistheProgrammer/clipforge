@@ -7,7 +7,6 @@ import {LinkProvider} from '@astryxdesign/core/Link';
 import {NavIcon} from '@astryxdesign/core/NavIcon';
 import {SideNav, SideNavHeading, SideNavItem, SideNavSection} from '@astryxdesign/core/SideNav';
 import {
-  ArrowUturnLeftIcon,
   Cog6ToothIcon,
   FilmIcon,
   QueueListIcon,
@@ -46,11 +45,6 @@ function Nav() {
           icon={<NavIcon icon={<Icon icon={ScissorsIcon} size="sm" />} />}
           headingHref={hrefVideos()}
         />
-      }
-      footer={
-        <SideNavSection title="Alte Ansicht" isHeaderHidden>
-          <SideNavItem label="Alte Ansicht" icon={ArrowUturnLeftIcon} href="/" />
-        </SideNavSection>
       }>
       <SideNavSection title="Menü" isHeaderHidden>
         <SideNavItem
