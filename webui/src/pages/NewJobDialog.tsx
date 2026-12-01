@@ -57,6 +57,7 @@ export function NewJobDialog({isOpen, onOpenChange}: {isOpen: boolean; onOpenCha
   const [captions, setCaptions] = useState(true);
   const [hook, setHook] = useState(true);
   const [tight, setTight] = useState(false);
+  const [collection, setCollection] = useState(false);
   const [brandOn, setBrandOn] = useState(false);
   const [brandLogo, setBrandLogo] = useState(true);
   const [brandOutro, setBrandOutro] = useState(true);
@@ -79,6 +80,7 @@ export function NewJobDialog({isOpen, onOpenChange}: {isOpen: boolean; onOpenCha
         setHook(d.hook);
         setTight(!!d.tight_cut);
         setBrandOn(!!d.brand);
+        setCollection(!!d.collection);
       }
       setO(opts);
     });
@@ -114,6 +116,7 @@ export function NewJobDialog({isOpen, onOpenChange}: {isOpen: boolean; onOpenCha
           layout,
           platforms,
           ...(tight !== !!o?.defaults.tight_cut ? {tight_cut: tight} : {}),
+          ...(collection !== !!o?.defaults.collection ? {collection} : {}),
           ...(brandOn !== !!o?.defaults.brand ? {brand: brandOn} : {}),
           ...(brandOn && hasLogo && !brandLogo ? {brand_logo: false} : {}),
           ...(brandOn && hasOutro && !brandOutro ? {brand_outro: false} : {}),
@@ -271,6 +274,12 @@ export function NewJobDialog({isOpen, onOpenChange}: {isOpen: boolean; onOpenCha
                     description="Schneidet Pausen ab 0.7 s heraus"
                     value={tight}
                     onChange={setTight}
+                  />
+                  <Switch
+                    label="Best-of-Video"
+                    description="Zusätzlich ein Video aus allen Clips mit Kapitelkarten"
+                    value={collection}
+                    onChange={setCollection}
                   />
                   <Switch
                     label="Logo und Outro (Brand)"

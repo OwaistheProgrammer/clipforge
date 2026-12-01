@@ -23,6 +23,7 @@ export interface RunOptions {
   brand?: boolean;
   brand_logo?: boolean;
   brand_outro?: boolean;
+  collection?: boolean;
   caption_lang?: string;
 }
 
@@ -112,6 +113,17 @@ export interface Moment {
   thumb: string | null;
 }
 
+export interface Collection {
+  title: string;
+  video: string;
+  videos: Record<string, string>;
+  url: string | null;
+  urls: Record<string, string | null>;
+  duration_s: number;
+  llm: boolean;
+  chapters: {clip_id: string; title: string}[];
+}
+
 export interface Job {
   job_id: string;
   title: string;
@@ -127,6 +139,7 @@ export interface Job {
   options_known: boolean;
   dirty: boolean;
   busy: boolean;
+  collection: Collection | null;
   clips: Clip[];
   moments: Moment[];
   warnings: string[];

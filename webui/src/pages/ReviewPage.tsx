@@ -36,6 +36,7 @@ import {TaskCard} from '../components/TaskCard';
 import {loadOptions} from './NewJobDialog';
 import {ClipList, visibleClips, type ClipFilter} from './review/ClipList';
 import {ClipDetails, Player, shownFormat} from './review/ClipStage';
+import {CollectionCard} from './review/CollectionCard';
 import {Timeline} from './review/Timeline';
 import {TrimPanel} from './review/TrimPanel';
 
@@ -591,6 +592,7 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
                   ))}
                   {job.options?.tight_cut && <Badge variant="info" label="Tight Cut" />}
                   {job.options?.brand && <Badge variant="info" label="Brand" />}
+                  {job.options?.collection && <Badge variant="info" label="Best-of" />}
                   {job.options?.caption_lang ? <Badge variant="info" label={`Untertitel ${job.options.caption_lang.toUpperCase()}`} /> : null}
                 </HStack>
               </VStack>
@@ -711,6 +713,8 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
                 onWordsChanged={() => load(true)}
               />
             )}
+
+            {job.collection && <CollectionCard collection={job.collection} jobTitle={job.title} />}
 
             {isNarrow && <Card padding={4}>{list}</Card>}
           </VStack>

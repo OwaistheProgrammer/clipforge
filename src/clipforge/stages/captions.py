@@ -15,7 +15,7 @@ from .. import fonts
 from ..models import FormatPlan, Plan, PlannedClip, ProbeInfo, Reframe, Tracks, Transcript, Word
 from ..text import SENT_END, join_words, script_of, width
 
-VERSION = "11"
+VERSION = "12"
 
 
 def load_style(name: str) -> dict:
@@ -29,7 +29,8 @@ def load_style(name: str) -> dict:
 
 
 def style_for(pipeline: dict) -> dict:
-    """The caption style of a run or clip: styles/<name>.json plus the editor's overrides (M13)."""
+    """The caption style of a run or clip: styles/<name>.json plus the editor's overrides (M13)
+    and the hook look ([captions] hook_style: box = the style's own, card, impact)."""
     style = load_style(pipeline["output"]["style"])
     over = pipeline["output"].get("style_overrides") or {}
     for k, v in over.items():
@@ -38,7 +39,36 @@ def style_for(pipeline: dict) -> dict:
                 style["keywords"] = {**style["keywords"], "color": v}
         else:
             style[k] = v
-    return style
+    return with_hook_style(style, pipeline.get("captions", {}))
+
+
+def with_hook_style(style: dict, cc: dict) -> dict:
+    """Hook look from [captions.hook_styles.<name>]; "highlight" as a colour means the style's highlight colour."""
+    name = cc.get("hook_style", "box")
+    preset = (cc.get("hook_styles") or {}).get(name)
+    if not preset or not style.get("hook"):
+        return style
+    preset = {k: (style["highlight"] if v == "highlight" else v) for k, v in preset.items()}
+    return {**style, "hook": {**style["hook"], **preset}}
+
+
+def progress_bar(cc: dict, out_w: int, out_h: int, clip_len: float, zone: dict | None, color: str) -> list[str]:
+    """[captions] progress_bar: a thin bar that fills from left to right over the clip (ASS drawing,
+    so the editor preview shows it too). It sits at the bottom (or top) edge of the platform safe zone."""
+    if not cc.get("progress_bar", False) or clip_len <= 0:
+        return []
+    h = max(2, round(out_h * cc.get("bar_height", 0.008)))
+    top = cc.get("bar_position", "bottom") == "top"
+    edge = (zone or {}).get("top" if top else "bottom", 0.0) if cc.get("bar_in_safe_zone", True) else 0.0
+    y = round(edge * out_h) if top else out_h - h - round(edge * out_h)
+    shape = f"m 0 0 l {out_w} 0 {out_w} {h} 0 {h}"
+    col = ass_color(color if cc.get("bar_color", "highlight") == "highlight" else cc["bar_color"])
+    ms = round(clip_len * 1000)
+    back = (f"Dialogue: 3,{ass_time(0)},{ass_time(clip_len)},Bar,,0,0,0,,"
+            f"{{\\an7\\pos(0,{y})\\1c{ass_color('#000000')}\\1a&H{cc.get('bar_back_alpha', 160):02X}&\\p1}}{shape}")
+    fill = (f"Dialogue: 4,{ass_time(0)},{ass_time(clip_len)},Bar,,0,0,0,,"
+            f"{{\\an7\\pos(0,{y})\\1c{col}\\fscx0\\t(0,{ms},\\fscx100)\\p1}}{shape}")
+    return [back, fill] if cc.get("bar_back", True) else [fill]
 
 
 def line_font(text: str, style: dict, language: str | None) -> str | None:
@@ -346,11 +376,12 @@ def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: 
               center_y: float | None = None, language: str | None = None, label: str | None = None,
               hook: str | None = None, keywords: set[int] | None = None,
               centres: list[float] | None = None, zone: dict | None = None,
-              cliff: tuple[str, str] | None = None, cliff_s: float = 2.5) -> str:
+              cliff: tuple[str, str] | None = None, cliff_s: float = 2.5, bar: dict | None = None) -> str:
     """label: e.g. "Part 1/3", shown at the top for the whole clip (style "part_label").
     cliff: (teaser line, next-part label) shown for the last cliff_s seconds (story parts, M12).
     hook: a title shown at the top for the first seconds (style "hook"). keywords: indexes into words.
-    centres: per caption line, its centre height (0-1) when it must move away from a face."""
+    centres: per caption line, its centre height (0-1) when it must move away from a face.
+    bar: [captions] settings with progress_bar on (thin bar filling over the clip)."""
     top = top_layout(style, out_w, out_h, clip_len, label, hook, zone, cliff, cliff_s)
     pl, hk, cf = top["label"], top["hook"], top["cliff"]
     keywords = keywords or set()
@@ -380,6 +411,8 @@ def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: 
         *([top_style("Part", style, pl, out_w, out_h, label_top)] if pl else []),
         *([top_style("Hook", style, hk, out_w, out_h, hook_top)] if hk else []),
         *([top_style("Cliff", style, cf, out_w, out_h, top["cliff_top"])] if cf else []),
+        *(["Style: Bar,Arial,20,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,7,0,0,0,1"]
+          if bar and bar.get("progress_bar") else []),
         "", "[Events]", "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
     events = []
@@ -391,6 +424,9 @@ def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: 
     if hk:
         fn = line_font(hook, style, language)
         tags = f"\\fad({hk.get('fade_in_ms', 150)},{hk.get('fade_out_ms', 250)})" + (f"\\fn{fn}" if fn else "")
+        if hk.get("pop_from"):     # impact: the hook jumps in from smaller (or bigger) to its size
+            p0 = round(hk["pop_from"] * 100)
+            tags += f"\\fscx{p0}\\fscy{p0}\\t(0,{hk.get('pop_ms', 220)},\\fscx100\\fscy100)"
         events.append(f"Dialogue: 2,{ass_time(0)},{ass_time(top['hook_end'])},Hook,,0,0,0,,"
                       "{" + tags + "}" + "\\N".join(ass_escape(x) for x in top["hook_lines"]))
     if cf:
@@ -428,6 +464,7 @@ def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: 
                     parts.append(txt)
             text = font_tag + join_words([x.w for x in line], parts)
             events.append(f"Dialogue: 0,{ass_time(t0)},{ass_time(t1)},Default,,0,0,{mv},,{text}")
+    events += progress_bar(bar or {}, out_w, out_h, clip_len, zone, style["highlight"])
     return "\n".join(header + events) + "\n"
 
 
@@ -569,7 +606,7 @@ def build(job, clip: PlannedClip, pipeline: dict, rev=None, formats: dict | None
             info[name] = {"center": round(center or style.get("position_y", 0.68), 4), "default": round(default, 4)}
         texts[f"captions_{name}.ass"] = build_ass(words if burn else [], style, fp.out_w, fp.out_h, clip_len, center,
                                                  tr.language, label, hook, keywords, centres, zone,
-                                                 cliff, cliff_s)
+                                                 cliff, cliff_s, cc)
         outputs.append(f"clips/{clip.clip_id}/captions_{name}.ass")
     texts["captions.srt"] = build_srt(words, style)
     warn = [] if style["font_available"] else [f"font file {style['font_file']} missing, using {style['font']}"]

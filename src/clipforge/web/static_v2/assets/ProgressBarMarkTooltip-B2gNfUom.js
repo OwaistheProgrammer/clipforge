@@ -1,1 +1,0 @@
-import{jt as e,lr as t}from"./index-BQyo2B0i.js";var n=t();function r({content:t,children:r}){return(0,n.jsx)(e,{content:t,placement:`above`,focusTrigger:`always`,children:r})}export{r as default};
