@@ -164,6 +164,7 @@ safe_top = 0.14                # captions stay between these heights (0 top, 1 b
 safe_bottom = 0.80             # ... (TikTok/Reels/Shorts put buttons and text in the bottom ~20 %)
 face_pad = 0.03                # extra room around a face (share of the source height)
 line_height = 1.3              # caption line height in font sizes
+translate_to = ""              # e.g. "en": captions translated into this language (CLI --caption-lang en)
 
 [layout]
 blur_zoom = 1.0                # blur/black: 1.0 = whole width visible, 1.3 = cut 23% off the sides (zoom in)
@@ -268,6 +269,16 @@ words_per_line = [1, 8]
 [queue]                        # task queue of the review page (M14)
 keep_finished = 100            # finished tasks kept in the list
 log_lines = 200                # log lines kept per task
+
+[packaging]                    # headline for the hook + highlight words, one LLM call for all clips (AutoClip idea)
+enabled = true
+headline_hook = true           # the hook shows the LLM headline instead of the clip title
+prompt = "package_v1"
+line_chars = 28                # headline: at most 2 lines of this length
+max_highlights = 6             # highlight words per clip (get the keyword colour first)
+timeout_s = 300
+translate_prompt = "translate_v1"
+translate_batch_chars = 4000   # caption lines per translation call
 
 [tightcut]                     # cut long pauses between words out of the clip (CLI --tight-cut on|off)
 enabled = false

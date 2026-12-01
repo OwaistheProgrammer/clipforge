@@ -16,7 +16,8 @@ CHOICES = {"layout": ("auto", "crop", "blur", "black", "split", "facecam"), "var
            "mode": ("auto", "a", "b"), "burned_subs": ("keep", "crop", "cover", "delogo", "ignore"),
            "profile": ("fast", "balanced", "quality")}
 KEYS = ("profile", "clips", "min_score", "captions", "style", "hook", "series", "variant", "formats", "layout",
-        "zoom", "burned_subs", "mode", "language", "platforms", "llm", "transcribe_cloud", "tight_cut")
+        "zoom", "burned_subs", "mode", "language", "platforms", "llm", "transcribe_cloud", "tight_cut",
+        "caption_lang")
 ENGINES = ("llm", "transcribe_cloud")       # dicts: which LLM / cloud Whisper made the job
 
 
@@ -71,6 +72,8 @@ def apply(settings: Settings, opts: dict) -> Settings:
         p["output"]["hook"] = bool(o["hook"])
     if "series" in o:
         p["series"]["enabled"] = bool(o["series"])
+    if "caption_lang" in o:
+        p.setdefault("captions", {})["translate_to"] = "" if o["caption_lang"] in ("off", "none") else str(o["caption_lang"])
     if "tight_cut" in o:
         p.setdefault("tightcut", {})["enabled"] = bool(o["tight_cut"])
     if "variant" in o:

@@ -186,18 +186,22 @@ NO_SPACES = {"zh", "ja", "th", "lo", "km", "my"}
 _NON_WORD = re.compile(r"[\W_]+", re.U)
 
 
-def pick_keywords(words: list[Word], title: str | None, cfg: dict | None, language: str | None = None) -> set[int]:
-    """Indexes of words worth a colour: numbers, words from the clip title, long words. At most max_share of
-    all words, never two in a row (so it stays a highlight)."""
+def pick_keywords(words: list[Word], title: str | None, cfg: dict | None, language: str | None = None,
+                  chosen: list[str] | None = None) -> set[int]:
+    """Indexes of words worth a colour: words the packaging LLM chose, numbers, words from the clip title, long
+    words. At most max_share of all words, never two in a row (so it stays a highlight)."""
     if not cfg or not words:
         return set()
     min_len = cfg.get("min_len", 8)
     in_title = {x for x in _NON_WORD.sub(" ", (title or "").lower()).split() if len(x) >= cfg.get("title_min_len", 4)}
     scores = []
+    llm = {x.lower() for x in (chosen or [])}
     for i, w in enumerate(words):
         n = _NON_WORD.sub("", w.w.lower())
         s = 0
-        if any(c.isdigit() for c in n):
+        if n and n in llm:
+            s = 4
+        elif any(c.isdigit() for c in n):
             s = 3
         elif n in in_title:
             s = 2
@@ -499,16 +503,26 @@ def build(job, clip: PlannedClip, pipeline: dict, rev=None, formats: dict | None
     if formats is None:
         formats = job.load_model(f"clips/{clip.clip_id}/reframe.json", Reframe).formats
     style = style_for(pipeline)
+    from . import packaging
     words = clip_words(tr, clip.start, clip.end)
+    translated = False
+    if (target := packaging.translate_to(pipeline)) and (tr.language or "").lower() != target.lower():
+        tw = packaging.translated_words(tr, packaging.load_translations(job).get(target, {}), clip.start, clip.end)
+        if tw is not None:
+            words, translated = tw, True
     burn = pipeline["output"].get("captions", True)
     clip_len = clip.end - clip.start
     texts: dict[str, str] = {}
     label = part_label(pipeline, tr.language, clip)
     hook = hook_text(pipeline, clip)
+    if hook:
+        hook = packaging.headline_text(pipeline, job, clip) or hook
+    pack = packaging.pack_for(job, clip) if packaging.cfg(pipeline).get("enabled", True) else None
     from . import cliffhanger
     cliff = cliffhanger.card(job, pipeline, clip, tr.language, rev)
     cliff_s = cliffhanger.cfg(pipeline)["duration_s"]
-    keywords = pick_keywords(words, clip.title, style.get("keywords"), tr.language)
+    keywords = pick_keywords(words, clip.title, style.get("keywords"), tr.language,
+                             None if translated or not pack else pack.highlights)
     cc = pipeline.get("captions", {})
     tracks = probe = None
     if cc.get("avoid_faces", True) and job.path(f"clips/{clip.clip_id}/tracks.json").exists():

@@ -11,7 +11,7 @@ from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
 from .models import ClipQc, Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
 from .stages import (audio, boundaries, captions, cliffhanger, cover, critic, export, fetch_sections, ingest,
-                     postcopy, probe, qc,
+                     packaging, postcopy, probe, qc,
                      quality, render, reframe, score, select, signals, subs, titles, track)
 from .stages import transcribe as transcribe_stage
 
@@ -175,6 +175,19 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                                                          "min_match", "min_peak_margin")}),
               lambda: fetch_sections.run(job, settings, clips, cookies_from_browser, log))
     tkey = json_key(job.path("transcript.json"))
+    pg = packaging.cfg(p)
+    if pg.get("enabled", True) and clips:     # headlines for the hook + highlight words (one LLM call)
+        stage("packaging", packaging.VERSION,
+              make_cache_key("packaging", packaging.VERSION, clips=[(c.clip_id, c.start, c.end, c.title) for c in clips],
+                             cfg=pg, prompt=select.prompt_hash(pg.get("prompt", "package_v1")), llm=prof["llm"],
+                             mocked=llm_fn is not None, transcript=tkey),
+              lambda: packaging.run(job, settings, clips, llm_fn, log))
+    if packaging.translate_to(p) and clips:   # translated captions
+        stage("translate", packaging.VERSION,
+              make_cache_key("translate", packaging.VERSION, target=packaging.translate_to(p),
+                             clips=[(c.start, c.end) for c in clips], llm=prof["llm"], mocked=llm_fn is not None,
+                             prompt=select.prompt_hash(pg.get("translate_prompt", "translate_v1")), transcript=tkey),
+              lambda: packaging.translate(job, settings, clips, llm_fn, log))
     render_clip = clip_runner(job, settings, rev, stage, log, all_warnings, cookies_from_browser)
     zones = {f: z for f in p["output"]["formats"] if (z := platforms.safe_zone(p, f))}   # M11, for the qc key
 
@@ -372,6 +385,11 @@ def clip_runner(job, settings: Settings, rev, stage, log, warnings: list[str], c
                              fonts=fonts_dir is not None, script_fonts=script_fonts,
                              label=captions.part_label(cp, lang, clip), burn=cp["output"].get("captions", True),
                              hook=captions.hook_text(cp, clip), title=clip.title, cap_cfg=cp.get("captions"),
+                             **({"pack": pk.model_dump()} if (pk := packaging.pack_for(job, clip))
+                                and packaging.cfg(cp).get("enabled", True) else {}),
+                             **({"tl": packaging.translate_to(cp),
+                                 "tl_key": json_key(job.path(packaging.TRANSLATIONS))}
+                                if packaging.translate_to(cp) and job.path(packaging.TRANSLATIONS).exists() else {}),
                              tracks=json_key(job.path(f"clips/{cid}/tracks.json")),
                              **({"words": edits} if edits else {}),
                              **({"over": over} if over else {}),                      # editor style settings
