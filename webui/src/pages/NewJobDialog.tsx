@@ -20,6 +20,7 @@ import {api, errorText, type Options} from '../lib/api';
 import {fmtFormat, fmtMaxLen, FORMAT_LABEL, LAYOUT_LABEL, parseSources, STYLE_LABEL} from '../lib/format';
 import {useQueue} from '../lib/queue';
 import {hrefQueue, navigate} from '../lib/router';
+const HOOK_STYLE_LABEL: Record<string, string> = {box: 'Box', card: 'Karte', impact: 'Impact'};
 
 const FALLBACK: Options = {
   platforms: [],
@@ -57,6 +58,8 @@ export function NewJobDialog({isOpen, onOpenChange}: {isOpen: boolean; onOpenCha
   const [captions, setCaptions] = useState(true);
   const [hook, setHook] = useState(true);
   const [tight, setTight] = useState(false);
+  const [hookStyle, setHookStyle] = useState('box');
+  const [progress, setProgress] = useState(false);
   const [collection, setCollection] = useState(false);
   const [brandOn, setBrandOn] = useState(false);
   const [brandLogo, setBrandLogo] = useState(true);
@@ -81,6 +84,8 @@ export function NewJobDialog({isOpen, onOpenChange}: {isOpen: boolean; onOpenCha
         setTight(!!d.tight_cut);
         setBrandOn(!!d.brand);
         setCollection(!!d.collection);
+        setHookStyle(d.hook_style || 'box');
+        setProgress(!!d.progress_bar);
       }
       setO(opts);
     });
@@ -116,6 +121,8 @@ export function NewJobDialog({isOpen, onOpenChange}: {isOpen: boolean; onOpenCha
           layout,
           platforms,
           ...(tight !== !!o?.defaults.tight_cut ? {tight_cut: tight} : {}),
+          ...(hookStyle !== (o?.defaults.hook_style || 'box') ? {hook_style: hookStyle} : {}),
+          ...(progress !== !!o?.defaults.progress_bar ? {progress_bar: progress} : {}),
           ...(collection !== !!o?.defaults.collection ? {collection} : {}),
           ...(brandOn !== !!o?.defaults.brand ? {brand: brandOn} : {}),
           ...(brandOn && hasLogo && !brandLogo ? {brand_logo: false} : {}),
@@ -268,7 +275,20 @@ export function NewJobDialog({isOpen, onOpenChange}: {isOpen: boolean; onOpenCha
                   <HStack gap={6} wrap="wrap">
                     <Switch label="Untertitel" value={captions} onChange={setCaptions} />
                     <Switch label="Hook-Text oben" value={hook} onChange={setHook} />
+                    <Switch
+                      label="Fortschrittsbalken"
+                      description="Dünner Balken, der sich über den Clip füllt"
+                      value={progress}
+                      onChange={setProgress}
+                    />
                   </HStack>
+                  <Selector
+                    label="Hook-Look"
+                    value={hookStyle}
+                    isDisabled={!hook}
+                    onChange={v => setHookStyle(v || 'box')}
+                    options={(opts.hook_styles || ['box', 'card', 'impact']).map(s => ({value: s, label: HOOK_STYLE_LABEL[s] || s}))}
+                  />
                   <Switch
                     label="Pausen herausschneiden (Tight Cut)"
                     description="Schneidet Pausen ab 0.7 s heraus"

@@ -24,6 +24,8 @@ export interface RunOptions {
   brand_logo?: boolean;
   brand_outro?: boolean;
   collection?: boolean;
+  hook_style?: string;
+  progress_bar?: boolean;
   caption_lang?: string;
 }
 
@@ -35,6 +37,7 @@ export interface Options {
   min_s: number;
   max_s: number;
   defaults: RunOptions;
+  hook_styles?: string[];
   brand?: {logo: boolean; outro: boolean};
 }
 
