@@ -243,7 +243,8 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
                              "captions": p["output"].get("captions", True), "hook": p["output"].get("hook", True),
                              "layout": p["output"].get("layout", "auto"), "platforms": [],
                              "tight_cut": p.get("tightcut", {}).get("enabled", False),
-                             "brand": p.get("brand", {}).get("enabled", False)},
+                             "brand": p.get("brand", {}).get("enabled", False),
+                             "collection": p.get("collection", {}).get("enabled", False)},
                 "brand": {"logo": brand.logo_file({**p, "brand": {**p.get("brand", {}), "enabled": True}}) is not None,
                           "outro": brand.outro_file({**p, "brand": {**p.get("brand", {}), "enabled": True}}) is not None}}
 
@@ -271,12 +272,16 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
                             "platforms": platforms.chosen(p),
                             "tight_cut": p.get("tightcut", {}).get("enabled", False),
                             "brand": p.get("brand", {}).get("enabled", False),
+                            "collection": p.get("collection", {}).get("enabled", False),
                             "caption_lang": p.get("captions", {}).get("translate_to", "")},
                 "safe_zones": {f: z for f in o["formats"] if (z := platforms.safe_zone(p, f))},
                 "platforms": platform_list(),
                 "options_known": opts is not None, "dirty": dirty, "busy": store.tasks.busy_job(job_id),
                 "clips": clips, "moments": moments, "warnings": res.warnings if res else [],
-                "kits": {n: u for n, rel in (res.kits if res else {}).items() if (u := media_url(job, rel))}}
+                "kits": {n: u for n, rel in (res.kits if res else {}).items() if (u := media_url(job, rel))},
+                "collection": ({**res.collection, "url": media_url(job, res.collection["video"]),
+                                "urls": {f: media_url(job, v) for f, v in res.collection["videos"].items()}}
+                               if res and res.collection else None)}
 
     @app.get("/api/jobs/{job_id}/words")
     def get_words(job_id: str, start: float, end: float):

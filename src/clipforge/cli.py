@@ -22,7 +22,7 @@ def _run_options(args) -> dict:
                           "burned_subs": args.burned_subs, "mode": args.mode, "language": args.language,
                           "platforms": args.platform,
                           "tight_cut": args.tight_cut, "caption_lang": args.caption_lang,
-                          "brand": args.brand, "subs": args.subs})
+                          "brand": args.brand, "subs": args.subs, "collection": args.collection})
 
 
 def _cmd_run(args) -> int:
@@ -334,6 +334,8 @@ def _add_run_options(r) -> None:
                    help="translate the captions into this language, e.g. en (off = original language)")
     r.add_argument("--tight-cut", choices=["on", "off"], default=None,
                    help="cut long pauses between words out of the clips (jump-cut feel)")
+    r.add_argument("--collection", choices=["on", "off"], default=None,
+                   help="also make one best-of video from the finished clips (chapter cards between them)")
     r.add_argument("--series", choices=["on", "off"], default=None,
                    help="also find longer stories and cut them into parts (Part 1/3 ...)")
     r.add_argument("--captions", choices=["on", "off"], default=None,

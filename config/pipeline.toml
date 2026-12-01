@@ -288,6 +288,22 @@ timeout_s = 300
 translate_prompt = "translate_v1"
 translate_batch_chars = 4000   # caption lines per translation call
 
+[collection]                   # best-of video from the finished clips (CLI --collection on|off, default off)
+enabled = false
+prompt = "collect_v1"
+timeout_s = 300
+min_clips = 3                  # the LLM must choose at least this many (fewer clips: all of them)
+max_clips = 8
+all_formats = false            # false: only the first format, true: one best-of per format
+card_s = 1.5                   # chapter card before each clip (0 = no cards)
+card_heading = true            # best-of title in small letters on each card
+card_dim = 0.45                # darken the blurred frame behind the card text
+card_font_share = 0.085        # chapter title size as share of the width
+card_title_lines = 3
+chapter_chars = 32
+title_chars = 60
+fallback_title = "Best of"     # without LLM
+
 [brand]                        # your logo on every clip and an outro at the end (CLI --brand on|off, default off)
 enabled = false
 logo = ""                      # PNG with transparency, e.g. "data/brand/logo.png" (relative to the project folder)

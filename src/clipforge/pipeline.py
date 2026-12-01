@@ -10,7 +10,7 @@ from . import brand, platforms, review, sources, tightcut
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
 from .models import ClipQc, Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
-from .stages import (audio, boundaries, captions, cliffhanger, cover, critic, export, fetch_sections, ingest,
+from .stages import (audio, boundaries, captions, cliffhanger, collection, cover, critic, export, fetch_sections, ingest,
                      packaging, postcopy, probe, qc,
                      quality, render, reframe, score, select, signals, subs, titles, track)
 from .stages import transcribe as transcribe_stage
@@ -326,6 +326,27 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                       make_cache_key("cover", cover.VERSION, video=file_key(video), title=c.title, style=style,
                                      cfg={k: v for k, v in pk.items() if k.startswith("cover")}),
                       lambda c=c, fmt=fmt: cover.run(job.path(f"clips/{c.clip_id}"), fmt, c.title, style, pk, lang))
+
+    if collection.enabled(p):      # best-of video: LLM picks clips + chapter titles, then one concat render
+        cc = collection.cfg(p)
+        final = export.final_clips(job, qc_on, skipped, rev)
+        stage("collection", collection.VERSION,
+              make_cache_key("collection", collection.VERSION,
+                             clips=[(c.clip_id, c.start, c.end, c.title, c.score) for c in final],
+                             cfg={k: v for k, v in cc.items() if not k.startswith("card")},
+                             prompt=select.prompt_hash(cc.get("prompt", "collect_v1")), llm=prof["llm"],
+                             mocked=llm_fn is not None, transcript=tkey),
+              lambda: collection.choose(job, settings, final, llm_fn, log))
+        lang = job.load_model("transcript.json", Transcript).language
+        style = p["output"].get("style", "default")
+        fmts = p["output"]["formats"] if cc.get("all_formats", False) else p["output"]["formats"][:1]
+        for fmt in fmts:
+            videos = {c.clip_id: file_key(v) for c in final if (v := job.path(f"clips/{c.clip_id}/clip_{fmt}.mp4")).exists()}
+            stage(f"collection_render:{fmt}", collection.VERSION,
+                  make_cache_key("collection_render", collection.VERSION, pick=collection.render_key(job),
+                                 videos=videos, style=style, brand=brand.key(p), render=p["render"],
+                                 cfg={k: v for k, v in cc.items() if k.startswith("card")}),
+                  lambda fmt=fmt: collection.render(job, settings, final, fmt, lang))
 
     # export always reruns (cheap) so results.json reflects all warnings of this run
     job.run_stage("export", export.VERSION, f"run:{time.time()}", lambda: export.run(job, settings.profile_name, all_warnings, p["clips"]["render_min_score"],

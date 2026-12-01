@@ -615,4 +615,5 @@ class Results(BaseModel):
     moments: int = 0            # all moments found (rendered or not)
     overview: str | None = None  # path of the overview page
     kits: dict[str, str] = {}    # platform -> ZIP with video, cover and post text of every clip
+    collection: dict | None = None   # best-of video: {"title", "video", "videos", "chapters", "duration_s"}
     warnings: list[str] = []

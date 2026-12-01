@@ -35,6 +35,10 @@ def mock_critic(prompt: str) -> str:
 
 
 def mock_llm(prompt: str) -> str:
+    if '"chapters"' in prompt:   # best-of collection: all clips, reversed
+        n = prompt.count("\n[")
+        return json.dumps({"title": "Best of test", "chapters": [{"id": i, "title": f"Chapter {i}"}
+                                                                  for i in range(n, 0, -1)]})
     if '{"clips"' in prompt:
         return mock_critic(prompt)
     if '"headline"' in prompt:   # packaging: headline + highlights
@@ -217,3 +221,21 @@ def test_own_subtitles_skip_whisper(short_video, tmp_path):
     tr = json.loads((job_dir / "transcript.json").read_text(encoding="utf-8"))
     assert tr["engine"] == "subtitle file"
     assert (job_dir / "results.json").exists()
+
+
+@pytest.mark.slow
+def test_collection_best_of(short_video, tmp_path):
+    from clipforge import options
+    settings = options.apply(load_settings("fast", tmp_path), {"collection": True})
+    job_dir = pipeline.run(str(short_video), settings, llm_fn=mock_llm, log=lambda *_: None,
+                           options={"collection": True})
+    res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
+    col = res.collection
+    assert col and col["title"] == "Best of test" and col["llm"]
+    assert [c["clip_id"] for c in col["chapters"]] == sorted((c.clip_id for c in res.clips), reverse=True)
+    info = json.loads(subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(job_dir / col["video"])],
+        capture_output=True, check=True).stdout)
+    real = float(info["format"]["duration"])
+    assert abs(real - col["duration_s"]) < 0.5, (real, col["duration_s"])
+    assert real >= sum(c.duration_s for c in res.clips)       # all clips plus the chapter cards

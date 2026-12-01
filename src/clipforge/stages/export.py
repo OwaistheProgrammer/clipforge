@@ -12,9 +12,10 @@ from pydantic import ValidationError
 
 from ..models import Candidates, ClipQc, ClipResult, Plan, ProbeInfo, Reframe, Results, SourceInfo, Transcript
 from .. import brand, platforms, review, sources, tightcut
+from . import collection as collection_stage
 from . import overview, postcopy, quality
 
-VERSION = "6"
+VERSION = "7"
 
 
 def slug(text: str, max_len: int = 40) -> str:
@@ -165,6 +166,20 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
     kits = write_kits(out_dir, kit_items, kit_names, formats, pl) if kit_names else {}
     outputs += list(kits.values())
 
+    best = None      # best-of video (stage collection), copied like the clips
+    col = collection_stage.load(job) if collection_stage.enabled(pipeline or {}) else None
+    if col:
+        have = [f for f in formats if f in col.videos and job.path(col.videos[f]).exists()]
+        if have:
+            vids = {}
+            for f in have:
+                name = "best_of.mp4" if len(have) == 1 else f"best_of_{f}.mp4"
+                shutil.copy2(job.path(col.videos[f]), out_dir / name)
+                vids[f] = f"export/{name}"
+                outputs.append(f"export/{name}")
+            best = {"title": col.title, "video": vids[have[0]], "videos": vids, "duration_s": col.duration_s,
+                    "llm": col.llm, "chapters": [{"clip_id": ch.clip_id, "title": ch.title} for ch in col.chapters]}
+
     # overview page with every moment, rendered or not
     # mode b: only moments inside a downloaded section get a picture, the page shows a placeholder for the others
     thumbs = set()
@@ -182,5 +197,5 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
     job.save_model("results.json", Results(job_id=job.manifest.job_id, source=src.original, language=tr.language,
                                            profile=profile_name, clips=results, moments=len(cands.candidates),
                                            overview="export/overview.html", warnings=warnings,
-                                           kits=kits))
+                                           kits=kits, collection=best))
     return {"outputs": outputs}
