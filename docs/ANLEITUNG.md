@@ -126,6 +126,9 @@ Nützliche Optionen (in der Prüfliste beim Hinzufügen oder im Terminal bei `cl
 | `--layout auto\|crop\|blur\|black\|split\|facecam` | Bildaufteilung. `split` für zwei Personen, `facecam` für Gaming |
 | `--style default\|clean\|pop\|minimal` | Aussehen der Untertitel |
 | `--hook on\|off` | Titel oben in den ersten Sekunden |
+| `--hook-style box\|card\|impact` | Aussehen des Titels: Box (wie der Stil), weisse Karte, oder gross und farbig mit Sprung |
+| `--progress-bar on` | dünner Balken, der sich über den Clip füllt (am Rand der Safe Zone) |
+| `--collection on` | zusätzlich ein Best-of-Video aus den Clips, mit Kapitelkarten (`export/best_of.mp4`) |
 | `--captions off` | ohne Untertitel |
 | `--brand on` | dein Logo und Outro (Dateien in `[brand]` von `config/pipeline.toml` eintragen, z. B. `data/brand/logo.png`). Einzeln abwählbar mit `logo_on`/`outro_on` |
 | `--caption-lang en` | Untertitel übersetzt in diese Sprache |
