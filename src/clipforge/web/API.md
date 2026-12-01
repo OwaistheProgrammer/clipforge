@@ -29,7 +29,8 @@ All JSON is UTF-8. Times are seconds in **source time** (float). Errors: HTTP 4x
  "busy": false,                      // a render/run task for this job is queued or running
  "clips": [Clip, …],                 // rendered/planned clips, best score first
  "moments": [Moment, …],             // moments without a clip (can be added)
- "warnings": ["…"]}
+ "warnings": ["…"],
+ "kits": {"tiktok": "/media/<job>/export/kit_tiktok.zip?v=…"}}   // posting kit ZIP per platform
 ```
 **Clip**
 ```json
@@ -49,7 +50,7 @@ All JSON is UTF-8. Times are seconds in **source time** (float). Errors: HTTP 4x
  "platforms": {"tiktok": "/media/.../clip_9x16.mp4?v=..."},   // file per chosen platform
  "platform_issues": ["TikTok: Datei 300 MB, erlaubt sind 287 MB"],
  "posts": {"tiktok": {"title": "…", "description": "…", "tags": ["…"], "source": "llm" | "fallback"}},
- "covers": {"tiktok": "export/posting/tiktok/01_x_cover.jpg"},   // posting kit (results.json; results also has "kits")
+ "covers": {"tiktok": "/media/<job>/export/posting/tiktok/01_x_cover.jpg?v=…"},   // posting kit, only when rendered
  "origin": "ai" | "user"}
 ```
 **Moment** (not rendered)

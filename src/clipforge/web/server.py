@@ -160,6 +160,8 @@ class Store:
                 "series": {"id": c.series_id, "part": c.part, "parts": c.parts} if c.series_id else None,
                 "platforms": {n: videos[known[n]["format"]] for n in chosen if known[n]["format"] in videos},
                 "platform_issues": d.platform_issues if d and rendered else [],
+                "posts": {n: x.model_dump() for n, x in d.posts.items()} if d and rendered else {},
+                "covers": {n: u for n, rel in d.covers.items() if (u := media_url(job, rel))} if d and rendered else {},
                 "origin": c.origin})
         out.sort(key=lambda x: x["score"], reverse=True)
         have = {c.candidate_id for c in final if not c.series_id}
@@ -265,7 +267,8 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
                 "safe_zones": {f: z for f in o["formats"] if (z := platforms.safe_zone(p, f))},
                 "platforms": platform_list(),
                 "options_known": opts is not None, "dirty": dirty, "busy": store.tasks.busy_job(job_id),
-                "clips": clips, "moments": moments, "warnings": res.warnings if res else []}
+                "clips": clips, "moments": moments, "warnings": res.warnings if res else [],
+                "kits": {n: u for n, rel in (res.kits if res else {}).items() if (u := media_url(job, rel))}}
 
     @app.get("/api/jobs/{job_id}/words")
     def get_words(job_id: str, start: float, end: float):
