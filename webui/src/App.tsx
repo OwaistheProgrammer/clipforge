@@ -1,0 +1,112 @@
+// App frame (from the Astryx template "shell-side-nav"): side navigation + the current page.
+import {AppShell} from '@astryxdesign/core/AppShell';
+import {Badge} from '@astryxdesign/core/Badge';
+import {Divider} from '@astryxdesign/core/Divider';
+import {Icon} from '@astryxdesign/core/Icon';
+import {LinkProvider} from '@astryxdesign/core/Link';
+import {NavIcon} from '@astryxdesign/core/NavIcon';
+import {SideNav, SideNavHeading, SideNavItem, SideNavSection} from '@astryxdesign/core/SideNav';
+import {
+  ArrowUturnLeftIcon,
+  Cog6ToothIcon,
+  FilmIcon,
+  QueueListIcon,
+  ScissorsIcon,
+} from '@heroicons/react/24/outline';
+import {
+  Cog6ToothIcon as Cog6ToothSolid,
+  FilmIcon as FilmSolid,
+  QueueListIcon as QueueListSolid,
+} from '@heroicons/react/24/solid';
+import {QueueProvider, useQueue} from './lib/queue';
+import {hrefQueue, hrefSettings, hrefVideos, RouterLink, useRoute} from './lib/router';
+import {VideosPage} from './pages/VideosPage';
+import {ReviewPage} from './pages/ReviewPage';
+import {QueuePage} from './pages/QueuePage';
+import {SettingsPage} from './pages/SettingsPage';
+
+function Nav() {
+  const route = useRoute();
+  const q = useQueue();
+  const open = q.counts.running + q.counts.waiting;
+  const paused = !!q.data?.paused;
+  return (
+    <SideNav
+      collapsible
+      resizable={{defaultWidth: 248, minWidth: 200, maxWidth: 360, autoSaveId: 'cf-nav'}}
+      header={
+        <SideNavHeading
+          heading="ClipForge"
+          subheading="Clips aus langen Videos"
+          icon={<NavIcon icon={<Icon icon={ScissorsIcon} size="sm" />} />}
+          headingHref={hrefVideos()}
+        />
+      }
+      footer={
+        <SideNavSection title="Alte Ansicht" isHeaderHidden>
+          <SideNavItem label="Alte Ansicht" icon={ArrowUturnLeftIcon} href="/" />
+        </SideNavSection>
+      }>
+      <SideNavSection title="Menü" isHeaderHidden>
+        <SideNavItem
+          label="Videos"
+          icon={FilmIcon}
+          selectedIcon={FilmSolid}
+          href={hrefVideos()}
+          isSelected={route.page === 'videos' || route.page === 'job'}
+        />
+        <SideNavItem
+          label="Warteschlange"
+          icon={QueueListIcon}
+          selectedIcon={QueueListSolid}
+          href={hrefQueue()}
+          isSelected={route.page === 'queue'}
+          endContent={
+            open || paused ? (
+              <Badge
+                variant={paused ? 'warning' : q.counts.running ? 'info' : 'neutral'}
+                label={paused ? `${open} · Pause` : String(open)}
+              />
+            ) : undefined
+          }
+        />
+      </SideNavSection>
+      <Divider />
+      <SideNavSection title="System" isHeaderHidden>
+        <SideNavItem
+          label="Einstellungen"
+          icon={Cog6ToothIcon}
+          selectedIcon={Cog6ToothSolid}
+          href={hrefSettings()}
+          isSelected={route.page === 'settings'}
+        />
+      </SideNavSection>
+    </SideNav>
+  );
+}
+
+function Page() {
+  const route = useRoute();
+  switch (route.page) {
+    case 'job':
+      return <ReviewPage key={route.jobId} jobId={route.jobId} clipId={route.clipId} />;
+    case 'queue':
+      return <QueuePage />;
+    case 'settings':
+      return <SettingsPage />;
+    default:
+      return <VideosPage />;
+  }
+}
+
+export function App() {
+  return (
+    <LinkProvider component={RouterLink}>
+      <QueueProvider>
+        <AppShell contentPadding={0} sideNav={<Nav />}>
+          <Page />
+        </AppShell>
+      </QueueProvider>
+    </LinkProvider>
+  );
+}

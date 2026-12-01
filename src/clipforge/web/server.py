@@ -33,6 +33,7 @@ from ..models import (Candidates, ClipEdit, ClipQc, ClipReview, Plan, Transcript
 from ..stages import boundaries, ingest, quality
 
 STATIC = Path(__file__).parent / "static"
+STATIC_V2 = Path(__file__).parent / "static_v2"    # built from webui/ (Astryx, React)
 TEMPLATES = "templates"          # <data>/templates/<name>.json: editor looks to reuse (M13)
 TEMPLATE_KEYS = ("style", "style_overrides", "layout", "hook", "captions")   # no crop: it belongs to one clip
 # Windows can map .js to text/plain in the registry (breaks module scripts); the libass wasm needs its type
@@ -896,6 +897,16 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
         if root not in p.parents or not p.is_file():
             raise HTTPException(404, "Datei nicht gefunden")
         return FileResponse(p)
+
+    if STATIC_V2.joinpath("index.html").exists():
+        # new Astryx UI (webui/, built with `npm run build`): files as they are, any other path = the app
+        @app.get("/v2", include_in_schema=False)
+        @app.get("/v2/{rel:path}", include_in_schema=False)
+        def ui_v2(rel: str = ""):
+            p = (STATIC_V2 / rel).resolve()
+            if rel and STATIC_V2.resolve() in p.parents and p.is_file():
+                return FileResponse(p)
+            return FileResponse(STATIC_V2 / "index.html", headers={"Cache-Control": "no-cache"})
 
     if STATIC.exists():
         app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")
