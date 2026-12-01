@@ -20,6 +20,8 @@ import {
 import {lazy, Suspense} from 'react';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {QueueProvider, useQueue} from './lib/queue';
+import {UploadProvider} from './lib/uploads';
+import {GlobalDrop} from './components/GlobalDrop';
 import {hrefQueue, hrefSettings, hrefVideos, RouterLink, useRoute} from './lib/router';
 import {VideosPage} from './pages/VideosPage';
 import {ReviewPage} from './pages/ReviewPage';
@@ -108,9 +110,12 @@ export function App() {
   return (
     <LinkProvider component={RouterLink}>
       <QueueProvider>
-        <AppShell contentPadding={0} sideNav={<Nav />}>
-          <Page />
-        </AppShell>
+        <UploadProvider>
+          <AppShell contentPadding={0} sideNav={<Nav />}>
+            <Page />
+          </AppShell>
+          <GlobalDrop />
+        </UploadProvider>
       </QueueProvider>
     </LinkProvider>
   );

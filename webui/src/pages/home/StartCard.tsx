@@ -5,10 +5,13 @@ import {Card} from '@astryxdesign/core/Card';
 import {Icon} from '@astryxdesign/core/Icon';
 import {HStack, StackItem, VStack} from '@astryxdesign/core/Stack';
 import {Heading, Text} from '@astryxdesign/core/Text';
+import {FileInput} from '@astryxdesign/core/FileInput';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {useToast} from '@astryxdesign/core/Toast';
 import {AdjustmentsHorizontalIcon, SparklesIcon} from '@heroicons/react/24/outline';
-import {api, errorText} from '../../lib/api';
+import {api, errorText, UPLOAD_ACCEPT, UPLOAD_HINT} from '../../lib/api';
+import {isAllowedFile, useUploads} from '../../lib/uploads';
+import {UploadList} from '../../components/UploadList';
 import {parseSources} from '../../lib/format';
 import {useQueue} from '../../lib/queue';
 import {hrefQueue, navigate} from '../../lib/router';
@@ -16,6 +19,7 @@ import {hrefQueue, navigate} from '../../lib/router';
 export function StartCard({onMoreOptions}: {onMoreOptions: (text: string) => void}) {
   const showToast = useToast();
   const q = useQueue();
+  const {addFiles} = useUploads();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -93,6 +97,22 @@ export function StartCard({onMoreOptions}: {onMoreOptions: (text: string) => voi
             />
           </HStack>
         </form>
+        <div data-own-drop>
+        <FileInput
+          label="Video hochladen"
+          mode="dropzone"
+          isMultiple
+          accept={UPLOAD_ACCEPT}
+          placeholder="Video hierher ziehen oder auswählen"
+          description={UPLOAD_HINT}
+          value={null}
+          onChange={f => {
+            const list = (Array.isArray(f) ? f : f ? [f] : []).filter(isAllowedFile);
+            if (list.length) addFiles(list);
+          }}
+        />
+        </div>
+        <UploadList />
         <HStack>
           <Button
             label="Mit Optionen …"

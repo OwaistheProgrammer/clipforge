@@ -590,6 +590,52 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
         if json_body and not request.headers.get("content-type", "").startswith("application/json"):
             raise HTTPException(415, "JSON erwartet")
 
+    # --- drag & drop: a browser gives no file path, so a dropped video is copied into <data>/uploads/
+    up_cfg = {"max_gb": 20.0, "extensions": [".mp4", ".mkv", ".mov", ".webm", ".avi", ".flv", ".ts", ".m4v",
+                                              ".mp3", ".wav", ".m4a"], **settings.pipeline.get("upload", {})}
+
+    def upload_name(name: str) -> str:
+        stem, ext = os.path.splitext(Path(str(name).replace("\\", "/")).name)
+        ext = ext.lower()
+        if ext not in up_cfg["extensions"]:
+            raise HTTPException(415, f"Dateityp {ext or '?'} geht nicht. Erlaubt: {', '.join(up_cfg['extensions'])}")
+        stem = re.sub(r"[^\w\- ().]+", "_", stem).strip(" ._") or "video"
+        return stem[:80] + ext
+
+    @app.post("/api/upload")
+    async def upload(request: Request, name: str, size: int | None = None):
+        """Raw file body (application/octet-stream). The same name and size already there = no second copy."""
+        from_this_computer(request, json_body=False)
+        fname = upload_name(name)
+        limit = int(up_cfg["max_gb"] * 1024 ** 3)
+        if size is not None and size > limit:
+            raise HTTPException(413, f"Datei zu gross (höchstens {up_cfg['max_gb']:g} GB)")
+        folder = Path(settings.data_dir) / "uploads"
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / fname
+        if size and target.is_file() and target.stat().st_size == size:
+            return {"path": str(target.resolve()), "name": fname, "size": size, "existing": True}
+        part = folder / f".{fname}.{os.getpid()}.part"
+        written = 0
+        try:
+            with part.open("wb") as f:
+                async for chunk in request.stream():
+                    written += len(chunk)
+                    if written > limit:
+                        raise HTTPException(413, f"Datei zu gross (höchstens {up_cfg['max_gb']:g} GB)")
+                    f.write(chunk)
+            if written == 0 or (size is not None and written != size):
+                raise HTTPException(400, "Upload unvollständig, bitte nochmals versuchen")
+            if target.exists() and target.stat().st_size != written:   # other file, same name: keep both
+                n = 2
+                while (folder / f"{target.stem} ({n}){target.suffix}").exists():
+                    n += 1
+                target = folder / f"{target.stem} ({n}){target.suffix}"
+            part.replace(target)
+        finally:
+            part.unlink(missing_ok=True)
+        return {"path": str(target.resolve()), "name": target.name, "size": written, "existing": False}
+
     def settings_view() -> dict:
         st = sw.status()
         hw = sw.hardware()

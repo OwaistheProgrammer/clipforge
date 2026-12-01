@@ -20,6 +20,10 @@
   padding: var(--spacing-3);
 }
 
+.x1gt495 {
+  padding: var(--spacing-6);
+}
+
 .x9r1u3d:not(#\#) {
   border-color: #0000;
 }
@@ -80,6 +84,10 @@
   border-width: var(--border-width);
 }
 
+.x1txdalj:not(#\#) {
+  gap: var(--spacing-2);
+}
+
 .x17y0mx6:not(#\#) {
   inset-inline: 0;
 }
@@ -130,6 +138,10 @@
 
 .x1grdemr:focus-visible:not(#\#), .x1gwtuh2:hover:not(#\#) {
   border-color: var(--color-on-dark);
+}
+
+.x6s0dn4:not(#\#):not(#\#) {
+  align-items: center;
 }
 
 .x186iv6y:not(#\#):not(#\#) {
@@ -264,6 +276,10 @@
   display: block;
 }
 
+.x78zum5:not(#\#):not(#\#) {
+  display: flex;
+}
+
 .xt0psk2:not(#\#):not(#\#) {
   display: inline;
 }
@@ -282,6 +298,10 @@
 
 .x1fom2g3:not(#\#):not(#\#) {
   fill: var(--color-text-primary);
+}
+
+.xdt5ytf:not(#\#):not(#\#) {
+  flex-direction: column;
 }
 
 .x2lah0s:not(#\#):not(#\#) {
@@ -312,8 +332,16 @@
   inset-inline-end: var(--spacing-2);
 }
 
+.x1xzgi19:not(#\#):not(#\#) {
+  inset-inline-end: var(--spacing-4);
+}
+
 .x12oia9j:not(#\#):not(#\#) {
   inset-inline-start: var(--spacing-2);
+}
+
+.xl56j7k:not(#\#):not(#\#) {
+  justify-content: center;
 }
 
 .x1u7k74:not(#\#):not(#\#) {
@@ -390,6 +418,10 @@
 
 .x10l6tqk:not(#\#):not(#\#) {
   position: absolute;
+}
+
+.xixxii4:not(#\#):not(#\#) {
+  position: fixed;
 }
 
 .x1n2onr6:not(#\#):not(#\#) {
@@ -481,6 +513,10 @@
   z-index: 1;
 }
 
+.xfo81ep:not(#\#):not(#\#) {
+  z-index: 1000;
+}
+
 .xzkaem6:not(#\#):not(#\#) {
   z-index: 3;
 }
@@ -491,6 +527,10 @@
 
 .x1u8a7rm:not(#\#):not(#\#) {
   z-index: 5;
+}
+
+.xoz0ns6:not(#\#):not(#\#) {
+  z-index: 900;
 }
 
 @media (hover: hover) {
@@ -517,6 +557,10 @@
 
 .x112dmjn:not(#\#):not(#\#):not(#\#) {
   bottom: var(--spacing-1);
+}
+
+.x1iyc8f4:not(#\#):not(#\#):not(#\#) {
+  bottom: var(--spacing-4);
 }
 
 .xqtp20y:not(#\#):not(#\#):not(#\#) {
@@ -613,6 +657,10 @@
 
 .x4q5fge:not(#\#):not(#\#):not(#\#) {
   width: calc(var(--size-element-lg) * 1.5);
+}
+
+.x1u30uxa:not(#\#):not(#\#):not(#\#) {
+  width: min(24rem,calc(100vw - var(--spacing-8)));
 }
 
 .x805d0l:not(#\#):not(#\#):not(#\#) {

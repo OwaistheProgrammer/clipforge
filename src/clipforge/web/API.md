@@ -97,6 +97,12 @@ Corrections count for every clip of this job.
 ```
 `GET /api/tasks` → the same for all tasks of this server run (newest first).
 
+## Upload (drag & drop)
+`POST /api/upload?name=<file name>&size=<bytes>`, raw file as body (`application/octet-stream`), only from this computer
+and this page → `{"path", "name", "size", "existing"}`. The file lands in `<data>/uploads/` (same name + size = no second
+copy, `existing: true`; same name, other file = "name (2).mp4"). Then start it with `POST /api/jobs` and `source = path`.
+415 wrong type, 413 too big (`[upload] max_gb`, default 20), 400 cut off. Types: video and audio files.
+
 ## Files
 `GET /media/{job_id}/{path}` → a file inside the job folder (video with HTTP range support, images).
 `GET /api/jobs/{job_id}/preview?start=…&end=…` → `{"url": "/api/jobs/<job>/preview/file?start=…&end=…", "offset": 0.0}` or 404:

@@ -351,3 +351,56 @@ export interface Template {
   name: string;
   edit: Partial<ClipEdit>;
 }
+
+// ---------------------------------------------------------------- upload
+
+export interface UploadAnswer {
+  path: string;
+  name: string;
+  size: number;
+  existing: boolean;
+}
+
+export const UPLOAD_ACCEPT = '.mp4,.mkv,.mov,.webm,.avi,.flv,.ts,.m4v,.mp3,.wav,.m4a';
+export const UPLOAD_HINT = 'MP4, MKV, MOV, WEBM, AVI, FLV, TS, M4V, MP3, WAV, M4A';
+
+// Upload with progress (fetch cannot report upload progress). Abort with the signal.
+export function uploadFile(
+  file: File,
+  onProgress: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<UploadAnswer> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/upload?name=${enc(file.name)}&size=${file.size}`);
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+    xhr.upload.onprogress = e => {
+      if (e.lengthComputable) onProgress(e.loaded / e.total);
+    };
+    xhr.onload = () => {
+      let data: {detail?: unknown} | null = null;
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        data = null;
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && data) {
+        resolve(data as unknown as UploadAnswer);
+        return;
+      }
+      const d = data?.detail;
+      const msg = typeof d === 'string' && d ? d : `Hochladen fehlgeschlagen (${xhr.status}).`;
+      reject(new ApiError(msg, xhr.status));
+    };
+    xhr.onerror = () => reject(new ApiError('Keine Verbindung zum ClipForge-Server.', 0));
+    xhr.onabort = () => reject(new ApiError('Abgebrochen.', -1));
+    if (signal) {
+      if (signal.aborted) {
+        reject(new ApiError('Abgebrochen.', -1));
+        return;
+      }
+      signal.addEventListener('abort', () => xhr.abort(), {once: true});
+    }
+    xhr.send(file);
+  });
+}

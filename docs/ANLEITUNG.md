@@ -140,6 +140,9 @@ Nützliche Optionen (in der Prüfliste beim Hinzufügen oder im Terminal bei `cl
 | `--cookies-from-browser chrome` | für Videos, die eine Anmeldung brauchen |
 | `--subs datei.srt` | eigene Untertitel (.srt/.vtt) statt Whisper verwenden, am besten mit `--language de` |
 
+**Drag & Drop:** Zieh ein Video (oder mehrere) einfach in die Prüfliste im Browser. Es wird nach `data/uploads/` kopiert
+und kommt sofort in die Warteschlange. Die Kopie kannst du später mit dem Ordner löschen, wenn die Clips fertig sind.
+
 **Ordner beobachten** (z. B. für OBS-Aufnahmen): `uv run python -m clipforge watch add "C:\Pfad\zu\OBS"`.
 Solange die Prüfliste läuft, kommen neue Aufnahmen dort automatisch in die Warteschlange, sobald die Datei
 fertig geschrieben ist. `watch list` zeigt die Ordner, `watch off` pausiert.

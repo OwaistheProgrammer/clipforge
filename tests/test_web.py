@@ -1,5 +1,6 @@
 """M10 review UI server: API on a small synthetic job (no video rendering)."""
 
+from pathlib import Path
 import json
 
 import pytest
@@ -173,3 +174,30 @@ def test_foreign_host_refused(env):
     c, _, _ = env
     assert c.get("/api/jobs", headers={"host": "evil.example"}).status_code == 400
     assert c.get(f"/api/jobs/..").status_code in (404, 400)
+
+
+def test_upload_dropped_file(env):
+    c, _, tmp = env
+    body = b"x" * 3000
+    r = c.post("/api/upload?name=My%20Clip!.MP4&size=3000", content=body,
+               headers={"content-type": "application/octet-stream"})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["name"] == "My Clip.mp4" and not d["existing"]
+    assert Path(d["path"]).read_bytes() == body and Path(d["path"]).parent.name == "uploads"
+    again = c.post("/api/upload?name=My%20Clip!.MP4&size=3000", content=body).json()
+    assert again["existing"] and again["path"] == d["path"]              # same file: no second copy
+    other = c.post("/api/upload?name=My%20Clip!.MP4&size=10", content=b"y" * 10).json()
+    assert other["name"] == "My Clip (2).mp4"                          # same name, other file: both kept
+    r = c.post("/api/jobs", json={"source": d["path"]})
+    assert r.status_code == 200 and r.json()["task_ids"]
+    assert not list((Path(d["path"]).parent).glob("*.part"))
+
+
+def test_upload_refused(env):
+    c, _, _ = env
+    assert c.post("/api/upload?name=evil.exe", content=b"x").status_code == 415
+    assert c.post("/api/upload?name=a.mp4&size=5", content=b"abc").status_code == 400      # cut off
+    assert c.post("/api/upload?name=a.mp4", content=b"x",
+                  headers={"origin": "https://evil.example"}).status_code == 403
+    assert c.post("/api/upload?name=..%2F..%2Fa.mp4", content=b"x").json()["name"] == "a.mp4"
