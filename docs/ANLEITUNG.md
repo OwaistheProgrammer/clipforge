@@ -156,6 +156,7 @@ z. B.: «Mach Clips aus diesem Link für TikTok und sag mir, welche gut sind.» 
 | YouTube-Link scheitert | yt-dlp aktualisieren: `uv lock --upgrade-package yt-dlp` und dann `uv sync`. Deno muss installiert sein |
 | Video braucht Anmeldung | `--cookies-from-browser chrome` (oder edge, firefox) |
 | PC wird sehr langsam | Die lokale KI braucht viel RAM. Andere Programme schliessen oder eine Cloud-KI wählen |
+| `Failed to spawn: clipforge` / «Anwendungssteuerungsrichtlinie hat diese Datei blockiert» | Windows blockiert die Startdatei `clipforge.exe`. Stattdessen über Python starten: `uv run python -m clipforge ui` (geht mit jedem Befehl, z. B. `uv run python -m clipforge run <link>`) |
 | Port 8765 belegt | `uv run clipforge ui --port 8766` |
 | Was ist eingestellt? | `uv run clipforge setup --check` (mit `--test` ein kurzer Testaufruf an die KI) |
 
