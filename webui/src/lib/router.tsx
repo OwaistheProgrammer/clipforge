@@ -7,6 +7,7 @@ export const BASE = '/v2';
 export type Route =
   | {page: 'videos'}
   | {page: 'job'; jobId: string; clipId: string | null}
+  | {page: 'editor'; jobId: string; clipId: string}
   | {page: 'queue'}
   | {page: 'settings'};
 
@@ -14,7 +15,24 @@ const listeners = new Set<() => void>();
 function emit() {
   for (const l of listeners) l();
 }
-window.addEventListener('popstate', emit);
+
+// A page can hold back leaving (unsaved changes): the guard returns false to stay.
+let guard: (() => boolean) | null = null;
+export function setNavGuard(g: () => boolean): () => void {
+  guard = g;
+  return () => {
+    if (guard === g) guard = null;
+  };
+}
+let current = location.pathname + location.search;
+window.addEventListener('popstate', () => {
+  if (guard && !guard()) {
+    history.pushState(null, '', current); // back button: stay
+    return;
+  }
+  current = location.pathname + location.search;
+  emit();
+});
 
 function subscribe(cb: () => void) {
   listeners.add(cb);
@@ -29,6 +47,7 @@ export function usePath(): string {
 export function parseRoute(path: string): Route {
   const rest = path.startsWith(BASE) ? path.slice(BASE.length) : path;
   const p = rest.replace(/^\/+/, '').split('/').filter(Boolean).map(decodeURIComponent);
+  if (p[0] === 'job' && p[1] && p[2] && p[3] === 'edit') return {page: 'editor', jobId: p[1], clipId: p[2]};
   if (p[0] === 'job' && p[1]) return {page: 'job', jobId: p[1], clipId: p[2] || null};
   if (p[0] === 'queue') return {page: 'queue'};
   if (p[0] === 'settings') return {page: 'settings'};
@@ -44,12 +63,12 @@ export const hrefQueue = () => `${BASE}/queue`;
 export const hrefSettings = () => `${BASE}/settings`;
 export const hrefJob = (jobId: string, clipId?: string | null) =>
   `${BASE}/job/${encodeURIComponent(jobId)}${clipId ? `/${encodeURIComponent(clipId)}` : ''}`;
-/** The editor of the old page (the new one comes in a later phase). */
-export const hrefOldEditor = (jobId: string, clipId: string) =>
-  `/#/job/${encodeURIComponent(jobId)}/${encodeURIComponent(clipId)}/edit`;
+export const hrefEditor = (jobId: string, clipId: string) => `${hrefJob(jobId, clipId)}/edit`;
 
 export function navigate(href: string, {replace = false} = {}) {
   if (href === location.pathname + location.search) return;
+  if (guard && !guard()) return;
+  current = href;
   if (replace) history.replaceState(null, '', href);
   else history.pushState(null, '', href);
   emit();

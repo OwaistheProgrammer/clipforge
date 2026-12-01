@@ -19,6 +19,11 @@ export interface RunOptions {
   hook: boolean;
   layout: string;
   platforms: string[];
+  tight_cut?: boolean;
+  brand?: boolean;
+  brand_logo?: boolean;
+  brand_outro?: boolean;
+  caption_lang?: string;
 }
 
 export interface Options {
@@ -29,6 +34,7 @@ export interface Options {
   min_s: number;
   max_s: number;
   defaults: RunOptions;
+  brand?: {logo: boolean; outro: boolean};
 }
 
 export interface JobSummary {
@@ -75,7 +81,25 @@ export interface Clip {
   series: {id: string; part: number; parts: number} | null;
   platforms: Record<string, string>;
   platform_issues: string[];
+  posts: Record<string, Post>;
+  covers: Record<string, string>;
   origin: 'ai' | 'user';
+}
+
+export interface Post {
+  title: string;
+  description: string;
+  tags: string[];
+  source: 'llm' | 'fallback' | string;
+}
+
+/** Share (0-1) of each side covered by the app's buttons and texts. */
+export interface SafeZone {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+  platforms?: string[];
 }
 
 export interface Moment {
@@ -97,7 +121,8 @@ export interface Job {
   mode: string;
   heatmap: {start: number; end: number; value: number}[];
   options: Partial<RunOptions>;
-  safe_zones: Record<string, unknown>;
+  safe_zones: Record<string, SafeZone>;
+  kits: Record<string, string>;
   platforms: Platform[];
   options_known: boolean;
   dirty: boolean;
@@ -227,4 +252,78 @@ export const enc = encodeURIComponent;
 
 export function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
+}
+
+// ---------------------------------------------------------------- editor (M13)
+
+export interface StyleOverrides {
+  font_size?: number;
+  position_y?: number;
+  outline?: number;
+  words_per_line?: number;
+  primary?: string;
+  highlight?: string;
+  outline_color?: string;
+  keywords_color?: string;
+  uppercase?: boolean;
+}
+
+/** What the person set for one clip (null / missing = as the run options say). Sent as is by PUT. */
+export interface ClipEdit {
+  style: string | null;
+  style_overrides: StyleOverrides;
+  layout: string | null;
+  crop_x: number | null;
+  hook: boolean | null;
+  captions: boolean | null;
+  cliff_text: string | null;
+}
+
+export interface EffectiveStyle extends StyleOverrides {
+  name: string;
+  font: string;
+}
+
+export interface EditorState {
+  clip: Clip;
+  edit: Partial<ClipEdit> | null;
+  base?: unknown;
+  style: EffectiveStyle;
+  styles: string[];
+  layouts: string[];
+  run: {style: string; layout: string; hook: boolean; captions: boolean};
+  format: string;
+  width: number;
+  height: number;
+  safe_zone: SafeZone | null;
+  limits: [number, number];
+  plate: string | null;
+  plate_fresh: boolean;
+  ass: string;
+  notes: string[];
+  fonts: Record<string, string>;
+  fallback_font: string | null;
+  caption_y: number | null;
+  caption_y_default: number | null;
+  resolved_layout: string | null;
+  layout_note: string | null;
+  cliff: {auto: string; next: string; mode: string; seconds: number} | null;
+  busy: boolean;
+}
+
+export interface AssResponse {
+  ass: string;
+  notes: string[];
+  style: EffectiveStyle;
+  fonts: Record<string, string>;
+  fallback_font: string | null;
+  safe_zone: SafeZone | null;
+  caption_y: number | null;
+  caption_y_default: number | null;
+}
+
+export interface Template {
+  id: string;
+  name: string;
+  edit: Partial<ClipEdit>;
 }

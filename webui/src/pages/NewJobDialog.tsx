@@ -12,6 +12,7 @@ import {Selector} from '@astryxdesign/core/Selector';
 import {HStack, StackItem, VStack} from '@astryxdesign/core/Stack';
 import {Switch} from '@astryxdesign/core/Switch';
 import {Text} from '@astryxdesign/core/Text';
+import {TextInput} from '@astryxdesign/core/TextInput';
 import {TextArea} from '@astryxdesign/core/TextArea';
 import {useToast} from '@astryxdesign/core/Toast';
 import {InformationCircleIcon, SparklesIcon} from '@heroicons/react/24/outline';
@@ -55,6 +56,11 @@ export function NewJobDialog({isOpen, onOpenChange}: {isOpen: boolean; onOpenCha
   const [platforms, setPlatforms] = useState<string[]>([]);
   const [captions, setCaptions] = useState(true);
   const [hook, setHook] = useState(true);
+  const [tight, setTight] = useState(false);
+  const [brandOn, setBrandOn] = useState(false);
+  const [brandLogo, setBrandLogo] = useState(true);
+  const [brandOutro, setBrandOutro] = useState(true);
+  const [capLang, setCapLang] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const filled = useRef(false);
@@ -71,6 +77,8 @@ export function NewJobDialog({isOpen, onOpenChange}: {isOpen: boolean; onOpenCha
         setPlatforms(d.platforms || []);
         setCaptions(d.captions);
         setHook(d.hook);
+        setTight(!!d.tight_cut);
+        setBrandOn(!!d.brand);
       }
       setO(opts);
     });
@@ -79,6 +87,8 @@ export function NewJobDialog({isOpen, onOpenChange}: {isOpen: boolean; onOpenCha
   const sources = parseSources(src);
   const n = sources.length;
   const tooMany = n > 50;
+  const hasLogo = !!o?.brand?.logo;
+  const hasOutro = !!o?.brand?.outro;
   const platformNames = (o?.platforms || []).filter(p => platforms.includes(p.name)).map(p => p.label);
 
   const submit = async () => {
@@ -96,7 +106,19 @@ export function NewJobDialog({isOpen, onOpenChange}: {isOpen: boolean; onOpenCha
       const busyBefore = q.counts.running + q.counts.waiting > 0;
       const r = await api<{task_id?: string; task_ids?: string[]; already_queued?: string[]}>('POST', '/api/jobs', {
         sources,
-        options: {style, formats: formats.length ? formats : ['9x16'], captions, hook, layout, platforms},
+        options: {
+          style,
+          formats: formats.length ? formats : ['9x16'],
+          captions,
+          hook,
+          layout,
+          platforms,
+          ...(tight !== !!o?.defaults.tight_cut ? {tight_cut: tight} : {}),
+          ...(brandOn !== !!o?.defaults.brand ? {brand: brandOn} : {}),
+          ...(brandOn && hasLogo && !brandLogo ? {brand_logo: false} : {}),
+          ...(brandOn && hasOutro && !brandOutro ? {brand_outro: false} : {}),
+          ...(capLang.trim() ? {caption_lang: capLang.trim().toLowerCase()} : {}),
+        },
       });
       const added = (r.task_ids || (r.task_id ? [r.task_id] : [])).length;
       const again = (r.already_queued || []).length;
@@ -244,6 +266,36 @@ export function NewJobDialog({isOpen, onOpenChange}: {isOpen: boolean; onOpenCha
                     <Switch label="Untertitel" value={captions} onChange={setCaptions} />
                     <Switch label="Hook-Text oben" value={hook} onChange={setHook} />
                   </HStack>
+                  <Switch
+                    label="Pausen herausschneiden (Tight Cut)"
+                    description="Schneidet Pausen ab 0.7 s heraus"
+                    value={tight}
+                    onChange={setTight}
+                  />
+                  <Switch
+                    label="Logo und Outro (Brand)"
+                    description={
+                      hasLogo || hasOutro
+                        ? 'Setzt dein Logo ins Bild und hängt das Outro an'
+                        : 'In config/pipeline.toml unter [brand] Logo/Outro eintragen'
+                    }
+                    value={brandOn && (hasLogo || hasOutro)}
+                    isDisabled={!hasLogo && !hasOutro}
+                    onChange={setBrandOn}
+                  />
+                  {brandOn && (hasLogo || hasOutro) && (
+                    <HStack gap={6} wrap="wrap" paddingInlineStart={6}>
+                      {hasLogo && <Switch label="Logo" value={brandLogo} onChange={setBrandLogo} />}
+                      {hasOutro && <Switch label="Outro" value={brandOutro} onChange={setBrandOutro} />}
+                    </HStack>
+                  )}
+                  <TextInput
+                    label="Untertitel übersetzen"
+                    description="Sprachcode wie en oder fr. Leer lassen für die Originalsprache."
+                    placeholder="z. B. en"
+                    value={capLang}
+                    onChange={v => setCapLang(v.slice(0, 8))}
+                  />
                 </VStack>
               </Collapsible>
             </VStack>

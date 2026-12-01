@@ -18,12 +18,17 @@ import {
   FilmIcon as FilmSolid,
   QueueListIcon as QueueListSolid,
 } from '@heroicons/react/24/solid';
+import {lazy, Suspense} from 'react';
+import {Spinner} from '@astryxdesign/core/Spinner';
 import {QueueProvider, useQueue} from './lib/queue';
 import {hrefQueue, hrefSettings, hrefVideos, RouterLink, useRoute} from './lib/router';
 import {VideosPage} from './pages/VideosPage';
 import {ReviewPage} from './pages/ReviewPage';
 import {QueuePage} from './pages/QueuePage';
 import {SettingsPage} from './pages/SettingsPage';
+
+// The editor (with JASSUB glue, sliders, templates) is only loaded when someone opens it.
+const EditorPage = lazy(() => import('./pages/editor/EditorPage').then(m => ({default: m.EditorPage})));
 
 function Nav() {
   const route = useRoute();
@@ -53,7 +58,7 @@ function Nav() {
           icon={FilmIcon}
           selectedIcon={FilmSolid}
           href={hrefVideos()}
-          isSelected={route.page === 'videos' || route.page === 'job'}
+          isSelected={route.page === 'videos' || route.page === 'job' || route.page === 'editor'}
         />
         <SideNavItem
           label="Warteschlange"
@@ -90,6 +95,12 @@ function Page() {
   switch (route.page) {
     case 'job':
       return <ReviewPage key={route.jobId} jobId={route.jobId} clipId={route.clipId} />;
+    case 'editor':
+      return (
+        <Suspense fallback={<Spinner size="lg" aria-label="Editor wird geladen" />}>
+          <EditorPage key={`${route.jobId}/${route.clipId}`} jobId={route.jobId} clipId={route.clipId} />
+        </Suspense>
+      );
     case 'queue':
       return <QueuePage />;
     case 'settings':

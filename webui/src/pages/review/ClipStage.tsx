@@ -13,6 +13,7 @@ import {Kbd} from '@astryxdesign/core/Kbd';
 import {ProgressBar} from '@astryxdesign/core/ProgressBar';
 import {HStack, Stack, StackItem, VStack} from '@astryxdesign/core/Stack';
 import {Switch} from '@astryxdesign/core/Switch';
+import {ToggleButton} from '@astryxdesign/core/ToggleButton';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {
@@ -26,10 +27,11 @@ import {
   InformationCircleIcon,
   PencilSquareIcon,
   ScissorsIcon,
+  Square2StackIcon,
   SparklesIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
-import type {Clip, Job} from '../../lib/api';
+import type {Clip, Job, SafeZone} from '../../lib/api';
 import {
   clamp,
   fmtFormat,
@@ -42,8 +44,10 @@ import {
   REVIEW_LABEL,
   slug,
 } from '../../lib/format';
-import {hrefOldEditor} from '../../lib/router';
+import {hrefEditor} from '../../lib/router';
+import {SafeZoneLayer} from '../../components/SafeZoneLayer';
 import {ScoreRing} from '../../components/ScoreRing';
+import {PostingPanel} from './PostingPanel';
 
 const styles = stylex.create({
   player: {
@@ -81,7 +85,7 @@ function ratioOf(fmt: string): number {
   return w && h ? w / h : 9 / 16;
 }
 
-function shownFormat(c: Clip): string {
+export function shownFormat(c: Clip): string {
   const e = Object.entries(c.videos || {}).find(([, u]) => u === c.video);
   return e ? e[0] : Object.keys(c.videos || {})[0] || '9x16';
 }
@@ -95,6 +99,9 @@ export function Player({
   onAutoplay,
   videoRef,
   wantPlay,
+  zone,
+  isZoneOn,
+  onZone,
 }: {
   clip: Clip;
   index: number;
@@ -104,6 +111,10 @@ export function Player({
   onAutoplay: (on: boolean) => void;
   videoRef: RefObject<HTMLVideoElement | null>;
   wantPlay: boolean;
+  /** Safe zone of the shown format (null: none chosen). */
+  zone: SafeZone | null;
+  isZoneOn: boolean;
+  onZone: (on: boolean) => void;
 }) {
   const [failed, setFailed] = useState(false);
   const ratio = ratioOf(shownFormat(clip));
@@ -132,6 +143,7 @@ export function Player({
         ) : clip.thumb ? (
           <img src={clip.thumb} alt="" {...stylex.props(styles.media, styles.dim)} />
         ) : null}
+        {zone && isZoneOn && <SafeZoneLayer zone={zone} />}
         {(!clip.video || failed) && (
           <Center xstyle={styles.overlay} padding={4}>
             <HStack gap={2} vAlign="center" xstyle={styles.pill}>
@@ -142,7 +154,19 @@ export function Player({
         )}
       </Stack>
       <HStack gap={2} vAlign="center" hAlign="between" wrap="wrap">
-        <Switch label="Auto-Play" size="sm" value={autoplay} onChange={onAutoplay} />
+        <HStack gap={3} vAlign="center" wrap="wrap">
+          <Switch label="Auto-Play" size="sm" value={autoplay} onChange={onAutoplay} />
+          <ToggleButton
+            label="Safe Zone"
+            size="sm"
+            isPressed={!!zone && isZoneOn}
+            onPressedChange={onZone}
+            isDisabled={!zone}
+            tooltip={zone ? 'Zeigt, was Buttons und Text der Plattform verdecken (S)' : 'Keine Plattform mit Safe Zone gewählt'}
+            icon={<Icon icon={Square2StackIcon} size="sm" />}>
+            Safe Zone <Kbd keys="S" />
+          </ToggleButton>
+        </HStack>
         <HStack gap={1} vAlign="center">
           <IconButton label="Vorheriger Clip (K)" tooltip="Vorheriger Clip (K)" size="sm" variant="ghost" icon={<Icon icon={ChevronLeftIcon} size="sm" />} onClick={() => onStep(-1)} />
           <Text type="supporting" color="secondary" hasTabularNumbers>{`${index + 1} / ${total}`}</Text>
@@ -300,8 +324,8 @@ export function ClipDetails({
             label="Im Editor öffnen"
             size="sm"
             icon={<Icon icon={PencilSquareIcon} size="sm" />}
-            href={hrefOldEditor(job.job_id, c.clip_id)}
-            tooltip="Untertitel, Bild und Zeiten mit Live-Vorschau (alte Ansicht, Taste B)"
+            href={hrefEditor(job.job_id, c.clip_id)}
+            tooltip="Untertitel, Bild und Zeiten mit Live-Vorschau (Taste B)"
           />
           <Button
             label={trimOpen ? 'Zeiten & Text schliessen' : 'Zeiten & Text'}
@@ -377,6 +401,8 @@ export function ClipDetails({
             </Text>
           </HStack>
         ))}
+
+      <PostingPanel job={job} clip={c} platformLabel={platformLabel} />
 
       {c.platform_issues?.length > 0 && (
         <Banner status="warning" title="Passt nicht ganz zur Plattform" description={c.platform_issues.join(' · ')} />

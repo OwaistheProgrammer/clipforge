@@ -20,6 +20,7 @@ import {HStack, StackItem, VStack} from '@astryxdesign/core/Stack';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {useToast} from '@astryxdesign/core/Toast';
 import {
+  ArchiveBoxArrowDownIcon,
   ArrowLeftIcon,
   ArrowPathIcon,
   FilmIcon,
@@ -28,13 +29,13 @@ import {
   QueueListIcon,
 } from '@heroicons/react/24/outline';
 import {api, enc, errorText, type Clip, type Job, type Options, type Task} from '../lib/api';
-import {fmtDuration, isEndState, isOpenState, isPending, lsGet, lsSet, KIND_LABEL} from '../lib/format';
+import {fmtDuration, slug, isEndState, isOpenState, isPending, lsGet, lsSet, KIND_LABEL} from '../lib/format';
 import {useQueue} from '../lib/queue';
-import {hrefJob, hrefOldEditor, hrefQueue, hrefVideos, navigate, useDocumentTitle} from '../lib/router';
+import {hrefEditor, hrefJob, hrefQueue, hrefVideos, navigate, useDocumentTitle} from '../lib/router';
 import {TaskCard} from '../components/TaskCard';
 import {loadOptions} from './NewJobDialog';
 import {ClipList, visibleClips, type ClipFilter} from './review/ClipList';
-import {ClipDetails, Player} from './review/ClipStage';
+import {ClipDetails, Player, shownFormat} from './review/ClipStage';
 import {Timeline} from './review/Timeline';
 import {TrimPanel} from './review/TrimPanel';
 
@@ -52,7 +53,8 @@ const KEYS: [string, string][] = [
   ['Space', 'Abspielen / Pause'],
   ['E', 'Zeiten und Text bearbeiten'],
   ['T', 'Titel bearbeiten'],
-  ['B', 'Clip im Editor bearbeiten (alte Ansicht)'],
+  ['B', 'Clip im Editor bearbeiten'],
+  ['S', 'Safe Zone der Plattform zeigen'],
   ['Esc', 'Schliessen / Abbrechen'],
   ['?', 'Diese Hilfe'],
 ];
@@ -98,13 +100,21 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
   const [autoplay, setAutoplay] = useState(() => lsGet('cf.autoplay') !== '0');
   const [interacted, setInteracted] = useState(false);
   const [help, setHelp] = useState(false);
+  const [zoneOn, setZoneOn] = useState(() => lsGet('cf.safezone') === '1');
   const [shownTaskId, setShownTaskId] = useState<string | null>(null);
   const [rendering, setRendering] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const jobRef = useRef<Job | null>(null);
+  const trimDirtyRef = useRef(false);
+  trimDirtyRef.current = trimDirty;
   jobRef.current = job;
 
   useDocumentTitle(job ? `${job.title} – ClipForge` : 'Prüfliste – ClipForge');
+
+  const setZone = useCallback((on: boolean) => {
+    setZoneOn(on);
+    lsSet('cf.safezone', on ? '1' : '0');
+  }, []);
 
   const sel = job ? (clipId && job.clips.find(c => c.clip_id === clipId)?.clip_id) || null : null;
   const clip = job && sel ? job.clips.find(c => c.clip_id === sel) || null : null;
@@ -354,8 +364,13 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
   };
 
   // ---------------------------------------------------------------- keyboard
-  const keyState = useRef({clip, decide, step, busy, trimOpen, titleEdit, help});
-  keyState.current = {clip, decide, step, busy, trimOpen, titleEdit, help};
+  const zoneOf = (c: Clip | null) => (job && c ? job.safe_zones?.[shownFormat(c)] || null : null);
+  const toggleZone = () => {
+    if (zoneOf(clip)) setZone(!zoneOn);
+    else showToast({body: 'Keine Plattform mit Safe Zone gewählt.', uniqueID: 'nozone'});
+  };
+  const keyState = useRef({clip, decide, step, busy, trimOpen, titleEdit, help, toggleZone});
+  keyState.current = {clip, decide, step, busy, trimOpen, titleEdit, help, toggleZone};
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = keyState.current;
@@ -419,10 +434,17 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
             setTitleEdit(true);
           }
           break;
+        case 's':
+          if (c) {
+            e.preventDefault();
+            s.toggleZone();
+          }
+          break;
         case 'b':
           if (c) {
             e.preventDefault();
-            location.href = hrefOldEditor(jobId, c.clip_id);
+            if (s.trimOpen && trimDirtyRef.current && !window.confirm('Die geänderten Zeiten sind noch nicht gespeichert. Verwerfen?')) break;
+            navigate(hrefEditor(jobId, c.clip_id));
           }
           break;
         case ' ': {
@@ -567,9 +589,23 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
                   {(job.options?.platforms || []).map(n => (
                     <Badge key={n} variant="info" label={platformLabel(n)} />
                   ))}
+                  {job.options?.tight_cut && <Badge variant="info" label="Tight Cut" />}
+                  {job.options?.brand && <Badge variant="info" label="Brand" />}
+                  {job.options?.caption_lang ? <Badge variant="info" label={`Untertitel ${job.options.caption_lang.toUpperCase()}`} /> : null}
                 </HStack>
               </VStack>
             </StackItem>
+            {Object.entries(job.kits || {}).map(([n, url]) => (
+              <Button
+                key={n}
+                label={`Paket ${platformLabel(n)} (ZIP)`}
+                size="sm"
+                icon={<Icon icon={ArchiveBoxArrowDownIcon} size="sm" />}
+                href={url}
+                tooltip="Alle angenommenen Clips mit Titelbild und Text als ZIP"
+                {...({download: `${slug(job.title)}_${n}.zip`} as object)}
+              />
+            ))}
             <IconButton
               label="Tastenkürzel (?)"
               tooltip="Tastenkürzel (?)"
@@ -626,6 +662,9 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
                   }}
                   videoRef={videoRef}
                   wantPlay={interacted}
+                  zone={zoneOf(clip)}
+                  isZoneOn={zoneOn}
+                  onZone={setZone}
                 />
                 <ClipDetails
                   job={job}
