@@ -21,7 +21,8 @@ def _run_options(args) -> dict:
                           "variant": args.variant, "formats": args.format, "layout": args.layout, "zoom": args.zoom,
                           "burned_subs": args.burned_subs, "mode": args.mode, "language": args.language,
                           "platforms": args.platform,
-                          "tight_cut": args.tight_cut, "caption_lang": args.caption_lang})
+                          "tight_cut": args.tight_cut, "caption_lang": args.caption_lang,
+                          "brand": args.brand})
 
 
 def _cmd_run(args) -> int:
@@ -295,6 +296,8 @@ def _add_run_options(r) -> None:
                    help="caption style from styles/ (default from config/pipeline.toml)")
     r.add_argument("--hook", choices=["on", "off"], default=None,
                    help="show the clip title at the top for the first seconds")
+    r.add_argument("--brand", choices=["on", "off"], default=None,
+                   help="your logo and outro from [brand] in config/pipeline.toml (default off)")
     r.add_argument("--caption-lang", default=None,
                    help="translate the captions into this language, e.g. en (off = original language)")
     r.add_argument("--tight-cut", choices=["on", "off"], default=None,

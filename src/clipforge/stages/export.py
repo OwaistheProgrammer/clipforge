@@ -11,7 +11,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from ..models import Candidates, ClipQc, ClipResult, Plan, ProbeInfo, Reframe, Results, SourceInfo, Transcript
-from .. import platforms, review, sources, tightcut
+from .. import brand, platforms, review, sources, tightcut
 from . import overview, postcopy, quality
 
 VERSION = "6"
@@ -101,6 +101,7 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
     chosen = [n for n in platforms.chosen(pipeline or {}) if n in pl]
     kit_names = postcopy.targets(pipeline or {}) if (pipeline or {}).get("package", {}).get("enabled", True) else []
     kit_items: list[dict] = []
+    outro_s = brand.outro_seconds(pipeline or {})    # the brand outro makes every clip longer
     for rank, c in enumerate(ranked, 1):
         folder = job.path(f"clips/{c.clip_id}")
         base = f"{rank:02d}_{slug(c.title)}" + (f"_p{c.part}of{c.parts}" if c.part else "")
@@ -111,7 +112,7 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
             videos[fmt] = f"export/{name}"
             outputs.append(f"export/{name}")
         cut_list = tightcut.load(folder)
-        length = c.end - c.start - tightcut.removed(cut_list)
+        length = c.end - c.start - tightcut.removed(cut_list) + outro_s
         (out_dir / f"{base}.srt").write_text(tightcut.remap_srt((folder / "captions.srt").read_text(encoding="utf-8"),
                                                                  cut_list), encoding="utf-8")
         if c.series_id:

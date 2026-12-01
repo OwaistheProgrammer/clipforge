@@ -166,9 +166,12 @@ def test_review_rerender_only_changed(short_video, tmp_path):
 
 @pytest.mark.slow
 def test_tight_cut_shortens_clips(short_video, tmp_path):
-    settings = load_settings("fast", tmp_path)
+    from clipforge import options
+    settings = options.apply(load_settings("fast", tmp_path), {"tight_cut": "on"})
     job_dir = pipeline.run(str(short_video), settings, llm_fn=mock_llm, log=lambda *_: None,
                            options={"tight_cut": "on"})
+    assert any((job_dir / "clips" / c / "cuts.json").read_text() != "[]"
+               for c in [d.name for d in (job_dir / "clips").iterdir()])      # something was really cut
     res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
     for c in res.clips:
         info = json.loads(subprocess.run(
@@ -177,3 +180,24 @@ def test_tight_cut_shortens_clips(short_video, tmp_path):
         real = float(info["format"]["duration"])
         assert abs(real - c.duration_s) < 0.3, (real, c.duration_s)
         assert c.duration_s <= c.end - c.start
+
+
+@pytest.mark.slow
+def test_brand_logo_and_outro(short_video, tmp_path):
+    from PIL import Image
+    logo, outro = tmp_path / "logo.png", tmp_path / "outro.mp4"
+    Image.new("RGBA", (200, 80), (255, 0, 0, 220)).save(logo)
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=white:size=1080x1080:rate=30",
+                    "-t", "1.5", "-c:v", "libx264", "-pix_fmt", "yuv420p", str(outro)], check=True)
+    settings = load_settings("fast", tmp_path)
+    settings.pipeline["brand"].update(logo=str(logo), outro=str(outro))
+    from clipforge import options
+    options.apply(settings, {"brand": "on"})
+    job_dir = pipeline.run(str(short_video), settings, llm_fn=mock_llm, log=lambda *_: None, options={"brand": "on"})
+    res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
+    for c in res.clips:
+        info = json.loads(subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(job_dir / c.video)],
+            capture_output=True, check=True).stdout)
+        assert abs(float(info["format"]["duration"]) - c.duration_s) < 0.3
+        assert c.duration_s >= c.end - c.start + 1.3

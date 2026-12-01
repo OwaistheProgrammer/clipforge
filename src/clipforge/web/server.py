@@ -24,7 +24,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import ValidationError
 
 from .. import options as run_options
-from .. import platforms, review, sources
+from .. import brand, platforms, review, sources
 from .queue import Queue, QueueLocked
 from ..config import STYLES_DIR, Settings, load_settings, shared_profile
 from ..jobs import Job
@@ -241,7 +241,10 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
                 "defaults": {"style": p["output"]["style"], "formats": p["output"]["formats"],
                              "captions": p["output"].get("captions", True), "hook": p["output"].get("hook", True),
                              "layout": p["output"].get("layout", "auto"), "platforms": [],
-                             "tight_cut": p.get("tightcut", {}).get("enabled", False)}}
+                             "tight_cut": p.get("tightcut", {}).get("enabled", False),
+                             "brand": p.get("brand", {}).get("enabled", False)},
+                "brand": {"logo": brand.logo_file({**p, "brand": {**p.get("brand", {}), "enabled": True}}) is not None,
+                          "outro": brand.outro_file({**p, "brand": {**p.get("brand", {}), "enabled": True}}) is not None}}
 
     @app.get("/api/jobs")
     def list_jobs():

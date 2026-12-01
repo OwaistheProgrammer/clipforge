@@ -17,7 +17,7 @@ CHOICES = {"layout": ("auto", "crop", "blur", "black", "split", "facecam"), "var
            "profile": ("fast", "balanced", "quality")}
 KEYS = ("profile", "clips", "min_score", "captions", "style", "hook", "series", "variant", "formats", "layout",
         "zoom", "burned_subs", "mode", "language", "platforms", "llm", "transcribe_cloud", "tight_cut",
-        "caption_lang")
+        "caption_lang", "brand", "brand_logo", "brand_outro")
 ENGINES = ("llm", "transcribe_cloud")       # dicts: which LLM / cloud Whisper made the job
 
 
@@ -38,7 +38,7 @@ def clean(opts: dict | None) -> dict:
             del out["platforms"]
     if isinstance(out.get("formats"), str):
         out["formats"] = [f.strip() for f in out["formats"].split(",") if f.strip()]
-    for k in ("captions", "hook", "series", "tight_cut"):      # "on"/"off" from the CLI, true/false from JSON
+    for k in ("captions", "hook", "series", "tight_cut", "brand", "brand_logo", "brand_outro"):      # "on"/"off" from the CLI, true/false from JSON
         if isinstance(out.get(k), str):
             out[k] = out[k] == "on"
     return out
@@ -74,6 +74,12 @@ def apply(settings: Settings, opts: dict) -> Settings:
         p["series"]["enabled"] = bool(o["series"])
     if "caption_lang" in o:
         p.setdefault("captions", {})["translate_to"] = "" if o["caption_lang"] in ("off", "none") else str(o["caption_lang"])
+    if "brand" in o:
+        p.setdefault("brand", {})["enabled"] = bool(o["brand"])
+    if "brand_logo" in o:
+        p.setdefault("brand", {})["logo_on"] = bool(o["brand_logo"])
+    if "brand_outro" in o:
+        p.setdefault("brand", {})["outro_on"] = bool(o["brand_outro"])
     if "tight_cut" in o:
         p.setdefault("tightcut", {})["enabled"] = bool(o["tight_cut"])
     if "variant" in o:

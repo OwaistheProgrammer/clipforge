@@ -127,6 +127,8 @@ Nützliche Optionen (in der Prüfliste beim Hinzufügen oder im Terminal bei `cl
 | `--style default\|clean\|pop\|minimal` | Aussehen der Untertitel |
 | `--hook on\|off` | Titel oben in den ersten Sekunden |
 | `--captions off` | ohne Untertitel |
+| `--brand on` | dein Logo und Outro (Dateien in `[brand]` von `config/pipeline.toml` eintragen, z. B. `data/brand/logo.png`). Einzeln abwählbar mit `logo_on`/`outro_on` |
+| `--caption-lang en` | Untertitel übersetzt in diese Sprache |
 | `--tight-cut on` | lange Pausen zwischen den Wörtern herausschneiden (schneller Schnitt) |
 | `--language de` | Sprache fest vorgeben (sonst automatisch) |
 | `--burned-subs crop\|cover\|keep` | was mit Untertiteln geschieht, die schon im Video sind |

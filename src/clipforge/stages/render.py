@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .. import tightcut
+from .. import brand, tightcut
 from .. import sources, tools
 from ..models import BurnedSubs, FormatPlan, PlannedClip, ProbeInfo, Reframe
 from .reframe import crop_x_expr, crop_xy, fitted_box
@@ -97,22 +97,41 @@ def picture_filter(fp: FormatPlan, src_w: int, src_h: int, layout_cfg: dict) -> 
             f"[mix_av][mix_sv]overlay=0:0:enable='{on}',setsar=1")
 
 
+def video_encoder(encoder: str, profile_render: dict, render_cfg: dict) -> list[str]:
+    if encoder == "h264_qsv":
+        return ["-c:v", "h264_qsv", "-global_quality", str(profile_render.get("global_quality", 23)), "-look_ahead", "0"]
+    return ["-c:v", "libx264", "-preset", render_cfg["libx264_preset"], "-crf", str(render_cfg["libx264_crf"]),
+            "-pix_fmt", "yuv420p"]
+
+
+def add_outro(folder: Path, out_name: str, fp, p: dict, encoder: str, profile_render: dict, fps: float) -> None:
+    """Put the brand outro after the finished clip (re-encode into a temp file, then replace)."""
+    outro = brand.outro_file(p)
+    if outro is None:
+        return
+    info = tools.ffprobe_json(outro)
+    has_audio = any(s.get("codec_type") == "audio" for s in info.get("streams", []))
+    dur = float(info.get("format", {}).get("duration", 0) or 0)
+    tmp = f"outro_tmp_{out_name}"
+    tools.ffmpeg(["-y", *brand.outro_args(out_name, outro, tmp, fp.out_w, fp.out_h, fps, p["render"]["audio_rate"],
+                                          video_encoder(encoder, profile_render, p["render"]),
+                                          p["render"]["audio_bitrate"], has_audio, dur)], cwd=folder)
+    (folder / tmp).replace(folder / out_name)
+
+
 def build_args(src: Path, clip: PlannedClip, vf_core: str, ass_name: str, out_name: str,
                encoder: str, profile_render: dict, render_cfg: dict, fonts_rel: str | None,
                pre: str = "", add_captions: bool = True, offset: float = 0.0,
-               cuts: list[tuple[float, float]] | None = None) -> list[str]:
+               cuts: list[tuple[float, float]] | None = None, logo: str = "") -> list[str]:
     """offset: source time of the file start (mode b section). Clip times are source time, the seek is
     file time; after the input seek FFmpeg starts at t=0, so ASS and crop expressions stay clip-relative."""
     sub = (f",subtitles={ass_name}" + (f":fontsdir={fonts_rel}" if fonts_rel else "")) if add_captions else ""
-    vf = f"{pre}{vf_core}{sub}{tightcut.video_filter(cuts or [])}"   # cut after the captions: they keep their times
-    if encoder == "h264_qsv":
-        venc = ["-c:v", "h264_qsv", "-global_quality", str(profile_render.get("global_quality", 23)),
-                "-look_ahead", "0"]
-    else:
-        venc = ["-c:v", "libx264", "-preset", render_cfg["libx264_preset"], "-crf", str(render_cfg["libx264_crf"]),
-                "-pix_fmt", "yuv420p"]
+    vf = f"{pre}{vf_core}{sub}{logo}{tightcut.video_filter(cuts or [])}"   # cut after the captions: they keep their times
+    venc = video_encoder(encoder, profile_render, render_cfg)
     return [
-        "-ss", f"{max(0.0, clip.start - offset):.3f}", "-i", str(src), "-t", f"{clip.end - clip.start:.3f}",
+        # with cuts the input must stop at the clip end (as an output limit FFmpeg would read on past it)
+        *(["-ss", f"{max(0.0, clip.start - offset):.3f}", "-t", f"{clip.end - clip.start:.3f}", "-i", str(src)] if cuts
+          else ["-ss", f"{max(0.0, clip.start - offset):.3f}", "-i", str(src), "-t", f"{clip.end - clip.start:.3f}"]),
         "-vf", vf,
         "-af", ",".join(f for f in (tightcut.audio_filter(cuts or []), f"loudnorm={render_cfg['loudnorm']}",
                                     render_cfg.get("limiter")) if f), "-ar", str(render_cfg["audio_rate"]),
@@ -143,6 +162,7 @@ def run(job, clip: PlannedClip, settings, fonts_dir: Path | None, fmt: str, plat
     warnings, used = [], None
     out_name = f"plate_{fmt}.mp4" if plate else f"clip_{fmt}.mp4"
     core = picture_filter(fp, probe.width, probe.height, p["layout"])
+    logo = "" if plate else brand.logo_filter(brand.job_logo(job, p), fp.out_w, p)
     if plate:
         core += f",scale={fp.out_w // 4 * 2}:{fp.out_h // 4 * 2}"
     for enc in order:
@@ -152,7 +172,9 @@ def run(job, clip: PlannedClip, settings, fonts_dir: Path | None, fmt: str, plat
             tools.ffmpeg(build_args(video, clip, core, f"captions_{fmt}.ass", out_name, enc,
                                     settings.profile["render"], p["render"], fonts_rel,
                                     pre, fp.add_captions and not plate, offset,
-                                    None if plate else tightcut.load(folder)), cwd=folder)
+                                    None if plate else tightcut.load(folder), logo), cwd=folder)
+            if not plate:
+                add_outro(folder, out_name, fp, p, enc, settings.profile["render"], probe.fps or 30.0)
             used = enc
             break
         except tools.ToolError as e:

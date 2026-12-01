@@ -280,6 +280,17 @@ timeout_s = 300
 translate_prompt = "translate_v1"
 translate_batch_chars = 4000   # caption lines per translation call
 
+[brand]                        # your logo on every clip and an outro at the end (CLI --brand on|off, default off)
+enabled = false
+logo = ""                      # PNG with transparency, e.g. "data/brand/logo.png" (relative to the project folder)
+outro = ""                     # short video, e.g. "data/brand/outro.mp4" (fitted onto black, silence if it has no sound)
+logo_on = true                 # with brand on: show the logo (false = only the outro)
+outro_on = true                # with brand on: add the outro (false = only the logo)
+logo_pos = "top_right"         # top_left | top_right | bottom_left | bottom_right
+logo_width = 0.16              # logo width as share of the video width
+logo_margin = 0.04             # distance from the edges (share of the width)
+logo_opacity = 0.9
+
 [tightcut]                     # cut long pauses between words out of the clip (CLI --tight-cut on|off)
 enabled = false
 min_gap_s = 0.7                # pauses at least this long are shortened ...

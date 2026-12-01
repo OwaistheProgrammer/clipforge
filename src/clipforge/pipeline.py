@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from . import options as run_options
-from . import platforms, review, sources, tightcut
+from . import brand, platforms, review, sources, tightcut
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
 from .models import ClipQc, Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
@@ -175,6 +175,7 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                                                          "min_match", "min_peak_margin")}),
               lambda: fetch_sections.run(job, settings, clips, cookies_from_browser, log))
     tkey = json_key(job.path("transcript.json"))
+    all_warnings.extend(brand.missing(p))
     pg = packaging.cfg(p)
     if pg.get("enabled", True) and clips:     # headlines for the hook + highlight words (one LLM call)
         stage("packaging", packaging.VERSION,
@@ -407,7 +408,8 @@ def clip_runner(job, settings: Settings, rev, stage, log, warnings: list[str], c
                                  subs=json_key(job.path(f"clips/{cid}/burned_subs.json")),
                                  blur=cp["burned_subs"]["blur"], layout=cp["layout"],
                                  prof=prof["render"], cfg=cp["render"], enc=settings.devices["render"],
-                                 **({"cuts": cut_list} if cut_list else {})),
+                                 **({"cuts": cut_list} if cut_list else {}),
+                                 **({"brand": bk} if (bk := brand.key(cp)) else {})),
                   lambda: render.run(job, clip, settings, fonts_dir, fmt, pipeline=cp))
 
     return render_clip
