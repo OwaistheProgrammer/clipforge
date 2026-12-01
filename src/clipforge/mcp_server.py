@@ -95,19 +95,21 @@ def build(port: int = 8765, start_ui: bool = True, data_dir: str | None = None) 
                    language: str | None = None, tight_cut: bool | None = None,
                    brand: bool | None = None, subs: str | None = None, collection: bool | None = None,
                    hook_style: Literal["box", "card", "impact"] | None = None,
-                   progress_bar: bool | None = None) -> dict:
+                   progress_bar: bool | None = None,
+                   depth: Literal["off", "blur", "title", "both"] | None = None) -> dict:
         """Queue one or more videos (links or full file paths on this computer) to be clipped.
 
         Options are optional: profile (fast/balanced/quality), clips (max finished clips), platforms
         (e.g. ["tiktok", "shorts", "reels"]: formats and safe zones), variant (clip length short/medium/long),
         series (multi-part stories), captions, hook (title text at the start), style (default/clean/pop/minimal),
         language (e.g. "de"; default: detected), tight_cut (cut long pauses out), brand (logo + outro on/off), collection (also one best-of video),
-        hook_style (box/card/impact), progress_bar (thin bar over the clip), subs (full path of
+        hook_style (box/card/impact), progress_bar (thin bar over the clip),
+        depth (off/blur: soft background/title: hook behind the person/both), subs (full path of
         an own .srt/.vtt file used instead of Whisper; only for a single video). Returns the task ids; poll queue_status for progress."""
         opts = {k: v for k, v in dict(profile=profile, clips=clips, platforms=platforms, variant=variant,
                                        series=series, captions=captions, hook=hook, style=style,
                                        language=language, tight_cut=tight_cut, brand=brand, subs=subs, collection=collection,
-                                       hook_style=hook_style, progress_bar=progress_bar).items() if v is not None}
+                                       hook_style=hook_style, progress_bar=progress_bar, depth=depth).items() if v is not None}
         r = ui.call("POST", "/api/jobs", json={"sources": sources, "options": opts})
         return {"queued": r["task_ids"], "already_waiting": r["already_queued"],
                 "review_page": ui.url("/")}

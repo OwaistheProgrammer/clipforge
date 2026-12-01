@@ -25,6 +25,7 @@ from pydantic import ValidationError
 
 from .. import options as run_options
 from .. import brand, platforms, review, sources
+from ..stages import matte
 from .watch import Watcher
 from .queue import Queue, QueueLocked
 from ..config import STYLES_DIR, Settings, load_settings, shared_profile
@@ -246,8 +247,11 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
                              "brand": p.get("brand", {}).get("enabled", False),
                              "collection": p.get("collection", {}).get("enabled", False),
                              "hook_style": p.get("captions", {}).get("hook_style", "box"),
-                             "progress_bar": p.get("captions", {}).get("progress_bar", False)},
+                             "progress_bar": p.get("captions", {}).get("progress_bar", False),
+                             "depth": matte.mode(p)},
                 "hook_styles": ["box", "card", "impact"],
+                "depth_modes": ["off", "blur", "title", "both"],
+                "depth_ready": matte.available(p),
                 "brand": {"logo": brand.logo_file({**p, "brand": {**p.get("brand", {}), "enabled": True}}) is not None,
                           "outro": brand.outro_file({**p, "brand": {**p.get("brand", {}), "enabled": True}}) is not None}}
 
@@ -278,6 +282,7 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
                             "collection": p.get("collection", {}).get("enabled", False),
                             "hook_style": p.get("captions", {}).get("hook_style", "box"),
                             "progress_bar": p.get("captions", {}).get("progress_bar", False),
+                            "depth": matte.mode(p),
                             "caption_lang": p.get("captions", {}).get("translate_to", "")},
                 "safe_zones": {f: z for f in o["formats"] if (z := platforms.safe_zone(p, f))},
                 "platforms": platform_list(),

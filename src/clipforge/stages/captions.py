@@ -15,7 +15,7 @@ from .. import fonts
 from ..models import FormatPlan, Plan, PlannedClip, ProbeInfo, Reframe, Tracks, Transcript, Word
 from ..text import SENT_END, join_words, script_of, width
 
-VERSION = "12"
+VERSION = "13"
 
 
 def load_style(name: str) -> dict:
@@ -39,7 +39,12 @@ def style_for(pipeline: dict) -> dict:
                 style["keywords"] = {**style["keywords"], "color": v}
         else:
             style[k] = v
-    return with_hook_style(style, pipeline.get("captions", {}))
+    style = with_hook_style(style, pipeline.get("captions", {}))
+    d = pipeline.get("depth", {})
+    if d.get("mode", "off") in ("title", "both") and style.get("hook") and d.get("title_hook"):
+        th = {k: (style["highlight"] if v == "highlight" else v) for k, v in d["title_hook"].items()}
+        style = {**style, "hook": {**style["hook"], **th}}     # big title behind the person
+    return style
 
 
 def with_hook_style(style: dict, cc: dict) -> dict:
@@ -607,6 +612,11 @@ def build(job, clip: PlannedClip, pipeline: dict, rev=None, formats: dict | None
         texts[f"captions_{name}.ass"] = build_ass(words if burn else [], style, fp.out_w, fp.out_h, clip_len, center,
                                                  tr.language, label, hook, keywords, centres, zone,
                                                  cliff, cliff_s, cc)
+        if pipeline.get("depth", {}).get("mode", "off") in ("title", "both") and hook:
+            from .matte import back_ass, split_ass
+            front, back = split_ass(texts[f"captions_{name}.ass"])
+            texts[f"captions_{name}.ass"], texts[back_ass(name)] = front, back
+            outputs.append(f"clips/{clip.clip_id}/{back_ass(name)}")
         outputs.append(f"clips/{clip.clip_id}/captions_{name}.ass")
     texts["captions.srt"] = build_srt(words, style)
     warn = [] if style["font_available"] else [f"font file {style['font_file']} missing, using {style['font']}"]

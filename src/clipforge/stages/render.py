@@ -122,11 +122,11 @@ def add_outro(folder: Path, out_name: str, fp, p: dict, encoder: str, profile_re
 def build_args(src: Path, clip: PlannedClip, vf_core: str, ass_name: str, out_name: str,
                encoder: str, profile_render: dict, render_cfg: dict, fonts_rel: str | None,
                pre: str = "", add_captions: bool = True, offset: float = 0.0,
-               cuts: list[tuple[float, float]] | None = None, logo: str = "") -> list[str]:
+               cuts: list[tuple[float, float]] | None = None, logo: str = "", depth: str = "") -> list[str]:
     """offset: source time of the file start (mode b section). Clip times are source time, the seek is
     file time; after the input seek FFmpeg starts at t=0, so ASS and crop expressions stay clip-relative."""
     sub = (f",subtitles={ass_name}" + (f":fontsdir={fonts_rel}" if fonts_rel else "")) if add_captions else ""
-    vf = f"{pre}{vf_core}{sub}{logo}{tightcut.video_filter(cuts or [])}"   # cut after the captions: they keep their times
+    vf = f"{pre}{vf_core}{depth}{sub}{logo}{tightcut.video_filter(cuts or [])}"   # cut after the captions: they keep their times
     venc = video_encoder(encoder, profile_render, render_cfg)
     return [
         # with cuts the input must stop at the clip end (as an output limit FFmpeg would read on past it)
@@ -163,6 +163,8 @@ def run(job, clip: PlannedClip, settings, fonts_dir: Path | None, fmt: str, plat
     out_name = f"plate_{fmt}.mp4" if plate else f"clip_{fmt}.mp4"
     core = picture_filter(fp, probe.width, probe.height, p["layout"])
     logo = "" if plate else brand.logo_filter(brand.job_logo(job, p), fp.out_w, p)
+    from .matte import render_filter
+    depth = "" if plate else render_filter(p, folder, fmt, fp.out_w, fp.out_h, fonts_rel)
     if plate:
         core += f",scale={fp.out_w // 4 * 2}:{fp.out_h // 4 * 2}"
     for enc in order:
@@ -172,7 +174,7 @@ def run(job, clip: PlannedClip, settings, fonts_dir: Path | None, fmt: str, plat
             tools.ffmpeg(build_args(video, clip, core, f"captions_{fmt}.ass", out_name, enc,
                                     settings.profile["render"], p["render"], fonts_rel,
                                     pre, fp.add_captions and not plate, offset,
-                                    None if plate else tightcut.load(folder), logo), cwd=folder)
+                                    None if plate else tightcut.load(folder), logo, depth), cwd=folder)
             if not plate:
                 add_outro(folder, out_name, fp, p, enc, settings.profile["render"], probe.fps or 30.0)
             used = enc

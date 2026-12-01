@@ -8,6 +8,13 @@ url = "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/f
 mb = 0.3
 needed = true
 
+[files.matte]
+label = "Person cut-out (PP-HumanSeg), for the depth look"
+path = "models/matte/human_segmentation_pphumanseg_2023mar.onnx"
+url = "https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/human_segmentation_pphumanseg/human_segmentation_pphumanseg_2023mar.onnx"
+mb = 5.9
+needed = false
+
 [files.sound]
 label = "Laughter and applause (YAMNet), recommended"
 path = "models/audio/yamnet.tflite"

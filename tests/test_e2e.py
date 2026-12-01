@@ -239,3 +239,21 @@ def test_collection_best_of(short_video, tmp_path):
     real = float(info["format"]["duration"])
     assert abs(real - col["duration_s"]) < 0.5, (real, col["duration_s"])
     assert real >= sum(c.duration_s for c in res.clips)       # all clips plus the chapter cards
+
+
+@pytest.mark.slow
+def test_depth_look(short_video, tmp_path):
+    from clipforge import options
+    from clipforge.stages import matte
+    settings = options.apply(load_settings("fast", tmp_path), {"depth": "both"})
+    if not matte.available(settings.pipeline):
+        pytest.skip("matte model missing")
+    job_dir = pipeline.run(str(short_video), settings, llm_fn=mock_llm, log=lambda *_: None,
+                           options={"depth": "both"})
+    res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
+    for c in res.clips:
+        folder = job_dir / "clips" / c.clip_id
+        assert (folder / "matte_9x16.mkv").stat().st_size > 1000
+        assert "Hook" in (folder / "captions_back_9x16.ass").read_text(encoding="utf-8")
+        assert ",Hook," not in (folder / "captions_9x16.ass").read_text(encoding="utf-8")
+        assert (job_dir / c.video).stat().st_size > 100_000

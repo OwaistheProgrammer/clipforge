@@ -127,7 +127,8 @@ Nützliche Optionen (in der Prüfliste beim Hinzufügen oder im Terminal bei `cl
 | `--style default\|clean\|pop\|minimal` | Aussehen der Untertitel |
 | `--hook on\|off` | Titel oben in den ersten Sekunden |
 | `--hook-style box\|card\|impact` | Aussehen des Titels: Box (wie der Stil), weisse Karte, oder gross und farbig mit Sprung |
-| `--progress-bar on` | dünner Balken, der sich über den Clip füllt (am Rand der Safe Zone) |
+| `--depth blur\|title\|both` | Tiefen-Look: Hintergrund hinter der Person weich (`blur`) oder grosser Titel hinter der Person (`title`, am besten mit Layout crop). Braucht einmal `clipforge models` (6 MB) |
+\| `--progress-bar on` \| dünner Balken, der sich über den Clip füllt (am Rand der Safe Zone) |
 | `--collection on` | zusätzlich ein Best-of-Video aus den Clips, mit Kapitelkarten (`export/best_of.mp4`) |
 | `--captions off` | ohne Untertitel |
 | `--brand on` | dein Logo und Outro (Dateien in `[brand]` von `config/pipeline.toml` eintragen, z. B. `data/brand/logo.png`). Einzeln abwählbar mit `logo_on`/`outro_on` |

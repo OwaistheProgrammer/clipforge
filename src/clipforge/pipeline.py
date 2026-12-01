@@ -10,7 +10,7 @@ from . import brand, platforms, review, sources, tightcut
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
 from .models import ClipQc, Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
-from .stages import (audio, boundaries, captions, cliffhanger, collection, cover, critic, export, fetch_sections, ingest,
+from .stages import (audio, boundaries, captions, cliffhanger, collection, cover, matte, critic, export, fetch_sections, ingest,
                      packaging, postcopy, probe, qc,
                      quality, render, reframe, score, select, signals, subs, titles, track)
 from .stages import transcribe as transcribe_stage
@@ -414,6 +414,8 @@ def clip_runner(job, settings: Settings, rev, stage, log, warnings: list[str], c
                              fonts=fonts_dir is not None, script_fonts=script_fonts,
                              label=captions.part_label(cp, lang, clip), burn=cp["output"].get("captions", True),
                              hook=captions.hook_text(cp, clip), title=clip.title, cap_cfg=cp.get("captions"),
+                             **({"depth": {"mode": matte.mode(cp), "th": matte.cfg(cp).get("title_hook")}}
+                                if matte.mode(cp) in ("title", "both") else {}),
                              **({"pack": pk.model_dump()} if (pk := packaging.pack_for(job, clip))
                                 and packaging.cfg(cp).get("enabled", True) else {}),
                              **({"tl": packaging.translate_to(cp),
@@ -428,7 +430,23 @@ def clip_runner(job, settings: Settings, rev, stage, log, warnings: list[str], c
               lambda: captions.run(job, clip, cp, rev))
         cut_list = tightcut.cuts(tr_words, clip.start, clip.end, tightcut.cfg(cp))   # pauses to drop
         tightcut.save(job.path(f"clips/{cid}"), cut_list)
+        dmode = matte.mode(cp)
+        dcfg = {k: v for k, v in matte.cfg(cp).items() if k not in ("mode", "title_hook")}
         for fmt in formats:
+            if dmode != "off":       # depth look: person cut-out of the framed picture
+                stage(f"matte:{cid}:{fmt}", matte.VERSION,
+                      make_cache_key("matte", matte.VERSION, video=vkey, win=win, fmt=fmt,
+                                     reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
+                                     subs=json_key(job.path(f"clips/{cid}/burned_subs.json")),
+                                     blur=cp["burned_subs"]["blur"], layout=cp["layout"],
+                                     model=file_key(matte.model_file(cp)) if matte.available(cp) else None,
+                                     cfg={k: v for k, v in dcfg.items() if not k.startswith("blur")}),
+                      lambda fmt=fmt: matte.run(job, clip, settings, fmt, cp))
+            dk = {}
+            if dmode != "off" and (mf := job.path(f"clips/{cid}/matte_{fmt}.mkv")).exists():
+                back = job.path(f"clips/{cid}/{matte.back_ass(fmt)}")
+                dk = {"depth": {"mode": dmode, "cfg": dcfg, "matte": file_key(mf),
+                                "back": json_key(back) if back.exists() else None}}
             stage(f"render:{cid}:{fmt}", render.VERSION,
                   make_cache_key("render", render.VERSION, video=vkey, win=win, fmt=fmt,
                                  reframe=json_key(job.path(f"clips/{cid}/reframe.json")),
@@ -437,8 +455,8 @@ def clip_runner(job, settings: Settings, rev, stage, log, warnings: list[str], c
                                  blur=cp["burned_subs"]["blur"], layout=cp["layout"],
                                  prof=prof["render"], cfg=cp["render"], enc=settings.devices["render"],
                                  **({"cuts": cut_list} if cut_list else {}),
-                                 **({"brand": bk} if (bk := brand.key(cp)) else {})),
-                  lambda: render.run(job, clip, settings, fonts_dir, fmt, pipeline=cp))
+                                 **({"brand": bk} if (bk := brand.key(cp)) else {}), **dk),
+                  lambda fmt=fmt: render.run(job, clip, settings, fonts_dir, fmt, pipeline=cp))
 
     return render_clip
 

@@ -15,11 +15,12 @@ from .config import STYLES_DIR, Settings, load_settings
 OPTIONS = "options.json"
 CHOICES = {"layout": ("auto", "crop", "blur", "black", "split", "facecam"), "variant": ("short", "medium", "long"),
            "mode": ("auto", "a", "b"), "burned_subs": ("keep", "crop", "cover", "delogo", "ignore"),
-           "profile": ("fast", "balanced", "quality"), "hook_style": ("box", "card", "impact")}
+           "profile": ("fast", "balanced", "quality"), "hook_style": ("box", "card", "impact"),
+           "depth": ("off", "blur", "title", "both")}
 KEYS = ("profile", "clips", "min_score", "captions", "style", "hook", "series", "variant", "formats", "layout",
         "zoom", "burned_subs", "mode", "language", "platforms", "llm", "transcribe_cloud", "tight_cut",
         "caption_lang", "brand", "brand_logo", "brand_outro", "subs", "collection",
-        "hook_style", "progress_bar")
+        "hook_style", "progress_bar", "depth")
 ENGINES = ("llm", "transcribe_cloud")       # dicts: which LLM / cloud Whisper made the job
 
 
@@ -88,6 +89,8 @@ def apply(settings: Settings, opts: dict) -> Settings:
         p.setdefault("brand", {})["outro_on"] = bool(o["brand_outro"])
     if "collection" in o:
         p.setdefault("collection", {})["enabled"] = bool(o["collection"])
+    if "depth" in o:
+        p.setdefault("depth", {})["mode"] = o["depth"]
     if "hook_style" in o:
         p.setdefault("captions", {})["hook_style"] = o["hook_style"]
     if "progress_bar" in o:

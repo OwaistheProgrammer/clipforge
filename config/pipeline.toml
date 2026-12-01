@@ -327,6 +327,29 @@ chapter_chars = 32
 title_chars = 60
 fallback_title = "Best of"     # without LLM
 
+[depth]                        # depth look: person cut-out (PP-HumanSeg, clipforge models) - CLI --depth
+mode = "off"                   # off | blur (soft background) | title (hook behind the person) | both
+model = "models/matte/human_segmentation_pphumanseg_2023mar.onnx"
+matte_long_side = 480          # the cut-out is computed this small, then scaled up
+smooth = 0.32                  # share of the previous frame (calms flicker at the edges)
+alpha_low = 0.28               # person probability below this = background ...
+alpha_span = 0.5               # ... above alpha_low + alpha_span = surely the person
+feather = 0.012                # soft edge, share of the width
+blur_sigma = 16                # blur: how soft the background gets
+blur_brightness = -0.05        # blur: darken the background a little
+
+[depth.title_hook]             # title: the hook gets big and stays longer, so the head covers part of it
+font_size = 150
+position_y = 0.16
+box = ""
+color = "highlight"
+outline = 6
+line_chars = 12
+max_chars = 40
+duration_s = 4.0
+pop_from = 0.8
+pop_ms = 250
+
 [brand]                        # your logo on every clip and an outro at the end (CLI --brand on|off, default off)
 enabled = false
 logo = ""                      # PNG with transparency, e.g. "data/brand/logo.png" (relative to the project folder)
