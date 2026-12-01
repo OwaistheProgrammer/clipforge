@@ -12,7 +12,7 @@ from .. import sources, tools
 from ..models import BurnedSubs, FormatPlan, PlannedClip, ProbeInfo, Reframe
 from .reframe import crop_x_expr, crop_xy, fitted_box
 
-VERSION = "5"
+VERSION = "6"
 
 
 def band_px(bs: BurnedSubs, src_w: int, src_h: int) -> tuple[int, int, int, int]:
@@ -112,7 +112,7 @@ def build_args(src: Path, clip: PlannedClip, vf_core: str, ass_name: str, out_na
     return [
         "-ss", f"{max(0.0, clip.start - offset):.3f}", "-i", str(src), "-t", f"{clip.end - clip.start:.3f}",
         "-vf", vf,
-        "-af", f"loudnorm={render_cfg['loudnorm']}", "-ar", str(render_cfg["audio_rate"]),
+        "-af", ",".join(f for f in (f"loudnorm={render_cfg['loudnorm']}", render_cfg.get("limiter")) if f), "-ar", str(render_cfg["audio_rate"]),
         *venc,
         "-c:a", "aac", "-b:a", render_cfg["audio_bitrate"],
         "-movflags", "+faststart",

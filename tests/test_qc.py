@@ -93,6 +93,12 @@ def test_check_silence():
     assert not dead.passed and dead.detail == "silent clip"
 
 
+def test_check_true_peak():
+    assert qc.check_true_peak(-1.9, -1.0).passed
+    assert not qc.check_true_peak(-0.2, -1.0).passed
+    assert qc.check_true_peak(None, -1.0).passed
+
+
 def test_check_loudness():
     assert qc.check_loudness(-14.6, -14.0, 2.0).passed
     assert not qc.check_loudness(-19.0, -14.0, 2.0).passed
@@ -201,7 +207,7 @@ def test_run_writes_qc_tech(tmp_path):
     assert info["outputs"] == ["clips/c1-medium/qc_tech.json"]
     res = job.load_model("clips/c1-medium/qc_tech.json", QcTech)
     by = {c.name: c for c in res.checks}
-    assert set(by) == {"length", "start_mid_word", "end_mid_word", "silence", "loudness", "black_frames",
+    assert set(by) == {"length", "start_mid_word", "end_mid_word", "silence", "loudness", "true_peak", "black_frames",
                        "face_in_frame", "captions_safe_zone"}
     assert not by["length"].passed                      # 4 s < min_s
     assert not by["start_mid_word"].passed and by["start_mid_word"].fix_s == 99.8

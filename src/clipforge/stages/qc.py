@@ -14,7 +14,7 @@ from .. import tools
 from ..models import FormatPlan, PlannedClip, ProbeInfo, QcCheck, QcTech, Reframe, Tracks, Transcript, Word
 from .reframe import crop_xy
 
-VERSION = "1"
+VERSION = "2"
 
 SILENT_LUFS = -69.9      # ebur128 reports -70 LUFS for digital silence
 SPEECH_KEEP_S = 0.15     # keep this much room before / after speech when trimming silence
@@ -149,6 +149,14 @@ def check_loudness(lufs: float | None, target: float, tol: float) -> QcCheck:
                    detail="" if ok else ("too quiet" if lufs < target else "too loud"))
 
 
+def check_true_peak(peak: float | None, max_db: float) -> QcCheck:
+    limit = f"<= {max_db:g} dBTP"
+    if peak is None:            # silent clip: the loudness check already reports it
+        return QcCheck(name="true_peak", passed=True, limit=limit)
+    ok = peak <= max_db
+    return QcCheck(name="true_peak", passed=ok, value=round(peak, 1), limit=limit, detail="" if ok else "peaks too loud")
+
+
 def check_black(blacks: list[tuple[float, float]], max_black_s: float) -> QcCheck:
     total = round(sum(b - a for a, b in blacks), 2)
     ok = total <= max_black_s
@@ -268,6 +276,7 @@ def run(job, clip: PlannedClip, pipeline: dict, fmt: str) -> dict:
     checks.append(check_silence(media["silences"], media["duration"] or clip.end - clip.start,
                                 cfg.get("max_silence_s", 2.5), cfg.get("edge_silence_s", 1.0), clip.start))
     checks.append(check_loudness(media["lufs"], cfg.get("target_lufs", -14.0), cfg.get("lufs_tolerance", 2.0)))
+    checks.append(check_true_peak(media["true_peak"], cfg.get("max_true_peak", -1.0)))
     checks.append(check_black(media["blacks"], cfg.get("max_black_s", 0.5)))
     checks.append(check_face_in_frame(tracks, fp, probe.width, probe.height, clip.start,
                                       cfg.get("min_face_share", 0.6), clip.end))

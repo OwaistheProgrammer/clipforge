@@ -206,6 +206,7 @@ edge_silence_s = 1.0           # silence at the very start or end longer than th
 silence_db = -45               # below this level counts as silence
 target_lufs = -14.0            # loudness target ...
 lufs_tolerance = 2.0           # ... plus/minus this
+max_true_peak = -1.0           # dBTP: louder peaks can distort after the platforms re-encode
 max_black_s = 0.5              # total black picture allowed
 black_pix_th = 0.10            # pixel brightness below this (0-1) counts as black
 min_face_share = 0.6           # crop layouts: share of face samples whose face is inside the picture
@@ -236,6 +237,7 @@ silence = 3.0
 black_frames = 3.0
 face_in_frame = 2.0
 captions_safe_zone = 1.0
+true_peak = 1.0
 
 [score.pace]                   # pace_length: words per second and length, 10 = ideal
 ideal_wps = 2.8                # spoken words per second
@@ -245,6 +247,7 @@ length_range_s = 30            # 0 points at ideal_s +- this
 
 [render]
 loudnorm = "I=-14:TP=-1.5:LRA=11"
+limiter = "alimiter=limit=0.79:level=0:attack=5:release=50"   # one-pass loudnorm overshoots: keep peaks under -1 dBTP ("" = off)
 audio_bitrate = "160k"
 audio_rate = 48000
 libx264_preset = "veryfast"

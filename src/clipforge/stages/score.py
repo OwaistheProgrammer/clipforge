@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from ..models import Candidate, ClipScore, Critique, PlannedClip, QcCheck
 
-VERSION = "1"
+VERSION = "2"
 LLM_PARTS = ("hook", "emotion", "standalone", "payoff", "trend")
 RUBRIC_PARTS = ("hook", "emotion", "standalone", "payoff")   # what the selection LLM rated
 # points lost per failed check; override with [score.audio_visual] in config/pipeline.toml
 AV_PENALTIES = {"loudness": 2.0, "silence": 3.0, "black_frames": 3.0, "face_in_frame": 2.0,
-                "captions_safe_zone": 1.0}
+                "captions_safe_zone": 1.0, "true_peak": 1.0}
 
 
 def _closeness(value: float, ideal: float, span: float) -> float:
