@@ -20,7 +20,7 @@ import numpy as np
 from ..config import ROOT
 from ..models import HeatPoint, ProbeInfo, Segment, Signals
 
-VERSION = "3"
+VERSION = "4"
 
 
 def heat_per_second(heat: list[HeatPoint], duration_s: float, ignore_first_s: float) -> list[float]:
@@ -138,6 +138,23 @@ def audio_events(audio: np.ndarray, model_path: Path, groups: dict[str, list[str
     return {k: [round(v, 3) for v in vals] for k, vals in out.items()}
 
 
+def reaction_series(audio: np.ndarray, sr: int = 16000, ahead_s: int = 2, before_s: int = 16,
+                    peak: float = 3.0) -> list[float]:
+    """Sudden loud reactions (ported from AutoClip, no ML): per second, loudness of the next ahead_s seconds
+    against the median of the before_s seconds before. 0 = normal, 1 = at least `peak` times louder."""
+    n = len(audio) // sr
+    if n < 2:
+        return []
+    rms = np.sqrt(np.mean(audio[: n * sr].astype(np.float32).reshape(n, sr) ** 2, axis=1))
+    out = []
+    for t in range(n):
+        before = rms[max(0, t - before_s):t]
+        base = float(np.median(before)) if len(before) else float(rms[t])
+        score = float(np.mean(rms[t:t + ahead_s])) / (0.003 + base)
+        out.append(round(min(1.0, max(0.0, (score - 1.0) / (peak - 1.0))), 3))
+    return out
+
+
 def run(job, pipeline: dict) -> dict:
     cfg = pipeline["signals"]
     probe = job.load_model("probe.json", ProbeInfo)
@@ -150,9 +167,14 @@ def run(job, pipeline: dict) -> dict:
         if model_path.exists():
             from .audio import load_wav_16k
 
-            series.update(audio_events(load_wav_16k(job.path("audio.wav")), model_path, cfg["event_classes"]))
+            wav = load_wav_16k(job.path("audio.wav"))
+            series.update(audio_events(wav, model_path, cfg["event_classes"]))
         else:
             warnings.append(f"sound event model missing ({model_path}), laughter/applause not detected")
+    if cfg.get("reaction", True):     # loud reactions (shouting, cheering, sudden noise)
+        from .audio import load_wav_16k
+
+        series["reaction"] = reaction_series(load_wav_16k(job.path("audio.wav")), peak=cfg.get("reaction_peak", 3.0))
     model = ROOT / cfg["ranker_model"] if cfg.get("ranker_model") else None
     if model and model.exists() and job.path("transcript.json").exists():
         import json

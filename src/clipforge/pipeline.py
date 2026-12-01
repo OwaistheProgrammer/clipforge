@@ -119,7 +119,7 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                          else None,
                          cfg={k: p["signals"].get(k) for k in ("use_heatmap", "heat_ignore_first_s", "audio_events",
                                                                "event_model", "event_classes", "ranker_model",
-                                                               "ranker_ignore_first_s")}),
+                                                               "ranker_ignore_first_s", "reaction", "reaction_peak")}),
           lambda: signals.run(job, p))
     if stop_after == "signals":   # e.g. training data: transcript and signals only, no LLM
         log(f"stop after signals ({time.perf_counter() - t_start:.0f} s)")

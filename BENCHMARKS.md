@@ -148,6 +148,19 @@ Der Kritiker sieht die fertig geplanten Clips mit 6 Sätzen davor und danach und
 Ein erster v2-Lauf (20 Videos) hatte 0 gültige Korrekturen: `start_seg`/`end_seg` waren im Schema optional, Ollama liess sie weg (behoben: Pflichtfeld, `null` erlaubt). v1 widerspricht sich oft («endet zu früh», kürzt aber das Ende).
 **Entscheid:** Der Kritiker verschiebt keine Zeiten (`[critic] move_times = false`). Er gibt Teilnoten und Hinweise, «reject» → Status «Bitte prüfen». Standard bleibt `critic_v1` (deutsche Hinweise; v2 schrieb Englisch). Technische Fehler (Stille am Rand, Wort angeschnitten) werden weiter automatisch korrigiert. Ergebnisse: `eval/results/20261129-*_critic_*.json`.
 
+### 5e. Reaktions-Signal (AutoClip-Idee, 2026-12-01, `eval/reaction_eval.py`, 45 Videos mit Heatmap)
+Lautheits-Sprünge (nächste 2 s gegen Median der 16 s davor), 5 Fenster à 40 s pro Video:
+
+| Methode | norm | gegen Zufall (95 %) |
+|---|---|---|
+| Zufall | 0.350 | – |
+| Lachen | 0.418 | +0.067 (±0.030) |
+| Reaktion | 0.357 | +0.006 (±0.029) |
+| Lachen + 0.5 × Reaktion | 0.409 | +0.058 (±0.028) |
+
+Ergebnis: Reaktion allein ist Zufall und macht Lachen schlechter. Wird berechnet und gespeichert (`signals.json`),
+Gewicht `reaction = 0.0`. Für Gaming/Streams (M15) neu messen.
+
 ### 1b. Modus B (M9, 2026-11-29, YouTube k9LRyn0sMGQ, 18.5 Min, 1080p)
 | Schritt | Modus B | Modus A |
 |---|---|---|

@@ -47,6 +47,8 @@ event_model = "models/audio/yamnet.tflite"
 ranker_model = "models/ranker/cheap_v1.txt"   # trained moment ranker (eval/ranker.py train --save), "" = off
 ranker_ignore_first_s = 30     # as in training: the first seconds are never a highlight
 
+reaction = true                # loud reactions: next 2 s against the 16 s before (no ML, AutoClip idea)
+reaction_peak = 3.0            # this many times louder counts as a full reaction
 weight_no_heat = 1.2           # weight used when there is no heatmap (only sound events), best in eval 2026-11-27
 events_with_heat = false       # false: with a heatmap only the heatmap counts (it is much stronger than sound)
 
@@ -56,6 +58,7 @@ laugh = 1.0                    # laughter: +0.05 norm over v2 alone on 44 videos
 applause = 0.0
 shout = 0.0
 music = 0.0
+reaction = 0.0                 # loud reactions: see eval/reaction_eval.py
 ranker = 0.0                   # trained ranker: golden set 0.447 vs laugh 0.412 (40 s windows, 2026-11-28)
 
 [signals.event_classes]        # YAMNet class names per signal (see the label list inside the model file)
