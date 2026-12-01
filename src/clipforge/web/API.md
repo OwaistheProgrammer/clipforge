@@ -237,3 +237,9 @@ Run options (`POST /api/jobs`) never choose the AI or the cloud Whisper: that is
 `{"ok": true, "message": "OK", "seconds": 2.1, "llm": "gemini gemini-x"}`. One tiny call (a fraction of a cent with
 paid providers); 409 while a task runs (a local model and Whisper never share the RAM). Can take a minute with a
 local model (it loads first).
+
+## Watch folders
+`GET /api/watch` → `{"enabled": true, "folders": [{"path": "C:\…\OBS", "exists": true}], "options": {…}, "queued": 3}`
+`POST /api/watch` with any of `{"folders": ["…"], "enabled": true, "options": {…run options…}}` → same view
+(422 when a folder does not exist). New video files there are queued once their size has not changed for
+`[watch] stable_s` seconds; files that were there when the folder was added are not queued. CLI: `clipforge watch add|remove|list|on|off`.

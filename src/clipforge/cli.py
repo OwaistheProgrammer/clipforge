@@ -116,6 +116,36 @@ def _call(args, method: str, url: str, **kw):
     return r.json()
 
 
+def _cmd_watch(args) -> int:
+    """Watch folders: new recordings there are queued on the review page (it must be running)."""
+    from pathlib import Path
+
+    from .config import load_settings
+    from .web.watch import Watcher
+
+    settings = load_settings(None, args.data_dir)
+    w = Watcher(Path(settings.data_dir), lambda s, o: "", settings.pipeline.get("watch"))
+    now = w.load()
+    try:
+        if args.action == "add":
+            w.set(folders=now["folders"] + [str(Path(f).expanduser().resolve()) for f in args.folders])
+        elif args.action == "remove":
+            drop = {str(Path(f).expanduser().resolve()) for f in args.folders}
+            w.set(folders=[f for f in now["folders"] if f not in drop])
+        elif args.action in ("on", "off"):
+            w.set(enabled=args.action == "on")
+    except ValueError as e:
+        raise SystemExit(str(e))
+    v = w.view()
+    print(f"Ordner beobachten: {'an' if v['enabled'] else 'aus'}")
+    for f in v["folders"]:
+        print(f"  {f['path']}" + ("" if f["exists"] else "  (nicht gefunden)"))
+    if not v["folders"]:
+        print("  (kein Ordner) – hinzufügen: clipforge watch add <ordner>")
+    print("Neue Videos werden eingereiht, solange die Prüfliste läuft (clipforge ui).")
+    return 0
+
+
 def _cmd_queue(args) -> int:
     """The review server's queue (M14): add videos, list, pause, cancel."""
     if args.action == "add":
@@ -351,6 +381,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="OpenVINO Whisper for Intel graphics (auto: turbo if an Intel GPU is found)")
     mo.add_argument("--check", action="store_true", help="only show what is there and what is missing")
     mo.set_defaults(func=_cmd_models)
+
+    wa = sub.add_parser("watch", help="watch folders (e.g. OBS recordings): new videos are queued automatically")
+    wa.add_argument("action", choices=["list", "add", "remove", "on", "off"])
+    wa.add_argument("folders", nargs="*")
+    wa.set_defaults(func=_cmd_watch)
 
     q = sub.add_parser("queue", help="queue of the review page: add videos, list, pause, cancel (M14)")
     q.add_argument("action", choices=["add", "list", "pause", "resume", "cancel"])

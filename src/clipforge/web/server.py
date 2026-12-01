@@ -25,6 +25,7 @@ from pydantic import ValidationError
 
 from .. import options as run_options
 from .. import brand, platforms, review, sources
+from .watch import Watcher
 from .queue import Queue, QueueLocked
 from ..config import STYLES_DIR, Settings, load_settings, shared_profile
 from ..jobs import Job
@@ -854,8 +855,37 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
         tmp.replace(meta)
 
     store.tasks.runners.update({"run": run_task, "render": render_task, "plate": plate_task})
+
+    # watch folders: new recordings (e.g. OBS) are queued by themselves
+    def watch_add(src: str, opts: dict) -> str:
+        o = run_options.clean(opts)
+        for k in run_options.ENGINES:
+            o.pop(k, None)
+        return store.tasks.add("run", {"source": src, "options": o}, label=f"Ordner: {Path(src).name}")["task_id"]
+
+    watcher = Watcher(Path(settings.data_dir), watch_add, settings.pipeline.get("watch"))
+    app.state.watcher = watcher
     if start_queue:
         store.tasks.start()
+        watcher.start()
+
+    @app.get("/api/watch")
+    def get_watch():
+        return watcher.view()
+
+    @app.post("/api/watch")
+    def set_watch(body: dict = Body(...)):
+        opts = body.get("options")
+        if opts is not None:
+            opts = run_options.clean(opts)
+            try:
+                run_options.settings_for(opts, settings.data_dir)
+            except ValueError as e:
+                raise HTTPException(422, str(e))
+        try:
+            return watcher.set(body.get("folders"), body.get("enabled"), opts)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
 
     # --- templates: saved looks for any clip
     def templates_dir() -> Path:

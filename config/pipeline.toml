@@ -266,6 +266,11 @@ position_y = [0.1, 0.95]       # caption centre, share of the height
 outline = [0, 20]
 words_per_line = [1, 8]
 
+[watch]                        # watch folders (clipforge watch add <folder> or the review page)
+poll_s = 10                    # look for new files this often
+stable_s = 20                  # a file counts as finished when its size did not change this long
+extensions = [".mp4", ".mkv", ".mov", ".flv", ".webm", ".ts"]
+
 [queue]                        # task queue of the review page (M14)
 keep_finished = 100            # finished tasks kept in the list
 log_lines = 200                # log lines kept per task
