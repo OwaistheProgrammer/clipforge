@@ -196,6 +196,11 @@ follow_smooth_s = 0.6          # smoothing of the face position (seconds)
 follow_max_speed = 0.35        # fastest pan in crop widths per second
 follow_jump = 0.25             # a face jump larger than this share of the source width = camera cut, crop jumps too
 follow_tolerance = 0.002       # keyframe simplification (share of the source width)
+speaker_follow = true          # crop: with 2+ people follow the one whose mouth moves (active speaker)
+speaker_mouth_min = 4.0        # mean grey change of the mouth patch that counts as talking
+speaker_window_s = 1.0         # median of the mouth motion over this time
+speaker_hold_s = 0.6           # a new speaker must talk this long before the crop moves to them
+speaker_min_share = 0.15       # only people with at least this share of all face area count
 
 [qc]                           # M8: technical checks of each finished clip (first output format)
 enabled = true

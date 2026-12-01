@@ -20,7 +20,7 @@ import statistics
 
 from ..models import BurnedSubs, FormatPlan, Keyframe, Panel, ProbeInfo, Reframe, Tracks
 
-VERSION = "6"
+VERSION = "7"
 ACTIONS = ("keep", "crop", "cover", "delogo", "ignore")
 LAYOUTS = ("auto", "crop", "blur", "black", "split", "facecam")
 # fallbacks when config/pipeline.toml [layout] lacks a key (the config values win)
@@ -64,15 +64,58 @@ def _face_center(tracks: Tracks) -> tuple[float, float] | None:
     return (statistics.median(f.x + f.w / 2 for f in faces), statistics.median(f.y + f.h / 2 for f in faces))
 
 
+def speaker_points(tracks: Tracks, clip_start: float, cfg: dict) -> list[tuple[float, float]] | None:
+    """Face centre x over time of the person who talks (mouth motion), or None when there is nobody to choose
+    between (one person, or no mouth data). A new speaker must talk for speaker_hold_s before the crop moves;
+    when nobody talks, the crop stays on the last speaker."""
+    if not cfg.get("speaker_follow", True):
+        return None
+    weights = _track_weights(tracks)
+    total = sum(weights.values())
+    big = {tid for tid, v in weights.items() if total and v / total >= cfg.get("speaker_min_share", 0.15)}
+    if len(big) < 2 or not any(f.mouth is not None for s in tracks.samples for f in s.faces):
+        return None
+    win = max(1, int(round(cfg.get("speaker_window_s", 1.0) * tracks.sample_fps)))
+    hold = max(1, int(round(cfg.get("speaker_hold_s", 0.6) * tracks.sample_fps)))
+    thr = cfg.get("speaker_mouth_min", 4.0)
+    hist: dict[int, list[float]] = {}
+    current = tracks.dominant_track_id if tracks.dominant_track_id in big else next(iter(big))
+    challenger, count = None, 0
+    pts = []
+    switches = 0
+    for s in tracks.samples:
+        here = {f.track_id: f for f in s.faces if f.track_id in big}
+        for tid in big:
+            m = here[tid].mouth if tid in here and here[tid].mouth is not None else 0.0
+            hist.setdefault(tid, []).append(m)
+        level = {tid: statistics.median(h[-win:]) for tid, h in hist.items() if tid in here}   # median: one noisy sample is no speech
+        best = max(level, key=level.get) if level else None
+        if best is not None and best != current and level[best] >= thr and level[best] > level.get(current, 0.0):
+            count = count + 1 if challenger == best else 1
+            challenger = best
+            if count >= hold or current not in here:
+                current, challenger, count = best, None, 0
+                switches += 1
+        else:
+            challenger, count = None, 0
+        if current not in here and here:          # the speaker left the picture: take the biggest face there
+            current = max(here, key=lambda k: here[k].w * here[k].h)
+        f = here.get(current)
+        if f is not None:
+            pts.append((s.t - clip_start, f.x + f.w / 2))
+    return pts if switches and len(pts) >= 2 else None
+
+
 def follow_path(tracks: Tracks, track_id: int, clip_start: float, cx0: float, cy0: float, half_w: float,
-                cfg: dict) -> list[tuple[float, float]]:
+                cfg: dict, pts: list[tuple[float, float]] | None = None) -> list[tuple[float, float]]:
     """Crop centre x over time (clip-relative seconds, source 0-1) that follows one face calmly.
 
     - dead zone: the crop only moves when the face leaves the middle part of the crop
     - smoothing + speed limit: moves are soft pans, not jitter
     - a big jump (camera cut) moves the crop at once instead of a long pan
     Returns (t, cx) points; one point = the crop stands still."""
-    pts = [(s.t - clip_start, f.x + f.w / 2) for s in tracks.samples for f in s.faces if f.track_id == track_id]
+    if pts is None:
+        pts = [(s.t - clip_start, f.x + f.w / 2) for s in tracks.samples for f in s.faces if f.track_id == track_id]
     if len(pts) < 2:
         return [(0.0, cx0)]
     dz = cfg["follow_deadzone"] * half_w * 2           # share of the crop width the face may move in
@@ -357,7 +400,8 @@ def plan(tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int,
     keys = [Keyframe(t=0.0, cx=round(cx, 4), cy=round(cy, 4))]
     if fc and mode == "crop" and cfg.get("follow") and cw < src_w and manual is None:
         keys = [Keyframe(t=round(t, 3), cx=round(x, 4), cy=round(cy, 4))
-                for t, x in follow_path(tracks, tracks.dominant_track_id, clip_start, cx, cy, half_w, cfg)]
+                for t, x in follow_path(tracks, tracks.dominant_track_id, clip_start, cx, cy, half_w, cfg,
+                                        speaker_points(tracks, clip_start, cfg))]
     zoom = []
     if mode == "crop" and peak is not None and cfg["peak_zoom"] > 1.0:
         a = max(peak - clip_start - cfg["peak_zoom_before_s"], 0.0)

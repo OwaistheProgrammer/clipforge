@@ -320,3 +320,30 @@ def test_split_with_cuts_on_one_side():
 def test_three_people_are_not_split():
     rows = [[F(0.1, 0.25, 0.1, 0.18, 0), F(0.45, 0.25, 0.1, 0.18, 1), F(0.8, 0.25, 0.1, 0.18, 2)]] * 10
     assert reframe.two_speakers(tracks_with(rows), reframe.DEFAULTS) is None
+
+
+def _talk_tracks(pattern):
+    """Two people (left x=0.2, right x=0.8); pattern: per sample which one talks ('L', 'R' or '-')."""
+    from clipforge.models import Face, FaceSample, Tracks
+    samples = []
+    for k, who in enumerate(pattern):
+        faces = [Face(x=0.15, y=0.3, w=0.1, h=0.2, score=0.9, track_id=0, mouth=8.0 if who == "L" else 0.0),
+                 Face(x=0.75, y=0.3, w=0.1, h=0.2, score=0.9, track_id=1, mouth=8.0 if who == "R" else 0.0)]
+        samples.append(FaceSample(t=10 + k / 5, faces=faces))
+    return Tracks(sample_fps=5, analysis_height=720, dominant_track_id=0, samples=samples)
+
+
+def test_speaker_follow_switches_to_the_talking_person():
+    cfg = {**reframe.DEFAULTS, "speaker_follow": True}
+    pts = reframe.speaker_points(_talk_tracks("L" * 15 + "R" * 15), 10, cfg)
+    assert pts is not None
+    assert pts[0][1] == pytest.approx(0.2) and pts[-1][1] == pytest.approx(0.8)
+    switch = next(t for t, x in pts if x > 0.5)
+    assert 3.0 < switch < 4.2            # starts talking at 3 s, needs window + hold
+
+
+def test_speaker_follow_ignores_short_noise_and_single_person():
+    cfg = {**reframe.DEFAULTS, "speaker_follow": True}
+    assert reframe.speaker_points(_talk_tracks("L" * 10 + "R" + "L" * 10), 10, cfg) is None
+    assert reframe.speaker_points(_talk_tracks("L" * 20), 10, cfg) is None
+    assert reframe.speaker_points(_talk_tracks("L" * 15 + "R" * 15), 10, {**cfg, "speaker_follow": False}) is None

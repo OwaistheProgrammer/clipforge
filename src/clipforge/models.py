@@ -310,6 +310,7 @@ class Face(BaseModel):
     h: float
     score: float
     track_id: int = -1
+    mouth: float | None = None   # mouth motion since the previous sample (mean grey change, None = unknown)
 
 
 class FaceSample(BaseModel):
