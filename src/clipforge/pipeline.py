@@ -10,7 +10,8 @@ from . import platforms, review, sources
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
 from .models import ClipQc, Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
-from .stages import (audio, boundaries, captions, cliffhanger, critic, export, fetch_sections, ingest, probe, qc,
+from .stages import (audio, boundaries, captions, cliffhanger, cover, critic, export, fetch_sections, ingest,
+                     postcopy, probe, qc,
                      quality, render, reframe, score, select, signals, subs, titles, track)
 from .stages import transcribe as transcribe_stage
 
@@ -282,6 +283,28 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
         quality.run_rounds(job, settings, [c for c in planned if c.clip_id not in skipped], render_clip,
                            check_clip, critic_round, score_clip, log, done_key, all_words,
                            job.load_model("probe.json", ProbeInfo).duration_s, crit_key)
+
+    pk = p.get("package", {})
+    if pk.get("enabled", True):      # posting kit: post texts per platform + cover per clip and format
+        final = export.final_clips(job, qc_on, skipped, rev)
+        names = postcopy.targets(p)
+        stage("postcopy", postcopy.VERSION,
+              make_cache_key("postcopy", postcopy.VERSION, clips=[(c.clip_id, c.start, c.end, c.title) for c in final],
+                             names=names, cfg={k: v for k, v in pk.items() if not k.startswith("cover")},
+                             prompt=select.prompt_hash(pk.get("prompt", "postcopy_v1")), llm=prof["llm"],
+                             mocked=llm_fn is not None, transcript=tkey),
+              lambda: postcopy.run(job, settings, final, llm_fn, log))
+        lang = job.load_model("transcript.json", Transcript).language
+        style = p["output"].get("style", "default")
+        for c in final:
+            for fmt in export.kit_formats(p, p["output"]["formats"]):
+                video = job.path(f"clips/{c.clip_id}/clip_{fmt}.mp4")
+                if not video.exists():
+                    continue
+                stage(f"cover:{c.clip_id}:{fmt}", cover.VERSION,
+                      make_cache_key("cover", cover.VERSION, video=file_key(video), title=c.title, style=style,
+                                     cfg={k: v for k, v in pk.items() if k.startswith("cover")}),
+                      lambda c=c, fmt=fmt: cover.run(job.path(f"clips/{c.clip_id}"), fmt, c.title, style, pk, lang))
 
     # export always reruns (cheap) so results.json reflects all warnings of this run
     job.run_stage("export", export.VERSION, f"run:{time.time()}", lambda: export.run(job, settings.profile_name, all_warnings, p["clips"]["render_min_score"],

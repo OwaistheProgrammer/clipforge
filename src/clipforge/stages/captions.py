@@ -10,7 +10,7 @@ import json
 import re
 from pathlib import Path
 
-from ..config import FONTS_DIR, STYLES_DIR
+from ..config import FONTS_DIR, STYLES_DIR  # noqa: F401  (cover.py imports FONTS_DIR from here)
 from .. import fonts
 from ..models import FormatPlan, Plan, PlannedClip, ProbeInfo, Reframe, Tracks, Transcript, Word
 from ..text import SENT_END, join_words, script_of, width

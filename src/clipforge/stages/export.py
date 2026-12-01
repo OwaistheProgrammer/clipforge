@@ -5,21 +5,71 @@ from __future__ import annotations
 import re
 import shutil
 import unicodedata
+import zipfile
 from pathlib import Path
 
 from pydantic import ValidationError
 
 from ..models import Candidates, ClipQc, ClipResult, Plan, ProbeInfo, Reframe, Results, SourceInfo, Transcript
 from .. import platforms, review, sources
-from . import overview, quality
+from . import overview, postcopy, quality
 
-VERSION = "5"
+VERSION = "6"
 
 
 def slug(text: str, max_len: int = 40) -> str:
     t = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
     t = re.sub(r"[^A-Za-z0-9]+", "-", t).strip("-").lower()
     return (t[:max_len].rstrip("-")) or "clip"
+
+
+def final_clips(job, qc_on: bool, skip: set[str] | None = None, rev=None) -> list:
+    """The clips that get exported: review decisions, quality fixes, minus clips that were not rendered."""
+    plan = job.load_model("plan.json", Plan)
+    rev = rev if rev is not None else review.load(job)
+    base = [c for c in review.apply(plan.clips, rev) if c.status != "rejected"]
+    clips = quality.apply_fixes(base, quality.load_fixes(job)) if qc_on else base
+    return [c for c in clips if c.clip_id not in (skip or set())]
+
+
+def kit_formats(pipeline: dict, formats: list[str]) -> list[str]:
+    """Formats that need a cover: those of the kit platforms that were rendered, else the first format."""
+    pl = platforms.load()
+    want = [pl[n]["format"] for n in postcopy.targets(pipeline) if pl[n]["format"] in formats]
+    return list(dict.fromkeys(want)) or formats[:1]
+
+
+def write_kits(out_dir: Path, items: list[dict], names: list[str], formats: list[str], pl: dict) -> dict[str, str]:
+    """export/posting/<platform>/ with video, cover and post text per clip, plus one ZIP per platform.
+    items: {"base", "folder", "videos", "posts"} per clip in rank order."""
+    kits = {}
+    for n in names:
+        fmt = pl[n]["format"] if pl[n]["format"] in formats else formats[0]
+        d = out_dir / "posting" / n
+        d.mkdir(parents=True, exist_ok=True)
+        files = []
+        for it in items:
+            if fmt not in it["videos"]:
+                continue
+            video = d / f"{it['base']}.mp4"
+            shutil.copy2(out_dir / Path(it["videos"][fmt]).name, video)
+            files.append(video)
+            cov = it["folder"] / f"cover_{fmt}.jpg"
+            if cov.exists():
+                shutil.copy2(cov, d / f"{it['base']}_cover.jpg")
+                files.append(d / f"{it['base']}_cover.jpg")
+            post = it["posts"].get(n)
+            if post:
+                (d / f"{it['base']}.txt").write_text(postcopy.as_text(post), encoding="utf-8", newline="\n")
+                files.append(d / f"{it['base']}.txt")
+        if not files:
+            continue
+        zpath = out_dir / f"kit_{n}.zip"
+        with zipfile.ZipFile(zpath, "w", zipfile.ZIP_STORED) as z:   # videos do not compress: store only
+            for f in files:
+                z.write(f, f.name)
+        kits[n] = f"export/{zpath.name}"
+    return kits
 
 
 def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
@@ -31,8 +81,7 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
     plan = job.load_model("plan.json", Plan)
     rev = rev if rev is not None else review.load(job)
     base_clips = [c for c in review.apply(plan.clips, rev) if c.status != "rejected"]   # review UI decisions
-    clips = quality.apply_fixes(base_clips, quality.load_fixes(job)) if qc_on else base_clips
-    clips = [c for c in clips if c.clip_id not in (skip or set())]
+    clips = final_clips(job, qc_on, skip, rev)
     planned = {c.clip_id: c for c in base_clips}
     src = job.load_model("source.json", SourceInfo)
     tr = job.load_model("transcript.json", Transcript)
@@ -50,6 +99,8 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
     checked: dict[str, dict] = {}   # candidate id -> quality info for the overview
     pl = platforms.load()
     chosen = [n for n in platforms.chosen(pipeline or {}) if n in pl]
+    kit_names = postcopy.targets(pipeline or {}) if (pipeline or {}).get("package", {}).get("enabled", True) else []
+    kit_items: list[dict] = []
     for rank, c in enumerate(ranked, 1):
         folder = job.path(f"clips/{c.clip_id}")
         base = f"{rank:02d}_{slug(c.title)}" + (f"_p{c.part}of{c.parts}" if c.part else "")
@@ -82,6 +133,13 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
                                        "total": qc.score.total if qc.score else None,
                                        "rounds": len(qc.rounds), "start": qc.start, "end": qc.end,
                                        "base_start": b.start, "base_end": b.end}
+        posts = postcopy.posts_for(job, c) if kit_names else {}
+        covers = {}
+        for n in kit_names:
+            f = pl[n]["format"] if pl[n]["format"] in formats else formats[0]
+            if (folder / f"cover_{f}.jpg").exists():
+                covers[n] = f"export/posting/{n}/{base}_cover.jpg"
+        kit_items.append({"base": base, "folder": folder, "videos": videos, "posts": posts})
         plans = job.load_model(f"clips/{c.clip_id}/reframe.json", Reframe).formats
         fp = plans[formats[0]]
         results.append(ClipResult(clip_id=c.clip_id, title=c.title, reason=c.reason, score=c.score,
@@ -96,8 +154,12 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
                                   edit_key=review.edit_key(c.edit),
                                   platforms={n: videos[pl[n]["format"]] for n in chosen if pl[n]["format"] in videos},
                                   platform_issues=[i for f in formats for i in platforms.checks_for(
-                                      pipeline or {}, f, c.end - c.start, (out_dir / Path(videos[f]).name).stat().st_size)]))
+                                      pipeline or {}, f, c.end - c.start, (out_dir / Path(videos[f]).name).stat().st_size)],
+                                  posts=posts, covers=covers))
         outputs.append(f"export/{base}.srt")
+
+    kits = write_kits(out_dir, kit_items, kit_names, formats, pl) if kit_names else {}
+    outputs += list(kits.values())
 
     # overview page with every moment, rendered or not
     # mode b: only moments inside a downloaded section get a picture, the page shows a placeholder for the others
@@ -115,5 +177,6 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
 
     job.save_model("results.json", Results(job_id=job.manifest.job_id, source=src.original, language=tr.language,
                                            profile=profile_name, clips=results, moments=len(cands.candidates),
-                                           overview="export/overview.html", warnings=warnings))
+                                           overview="export/overview.html", warnings=warnings,
+                                           kits=kits))
     return {"outputs": outputs}

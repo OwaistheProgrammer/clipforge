@@ -544,6 +544,37 @@ class Review(BaseModel):
     words: dict[str, str] = {}        # word start "%.3f" -> corrected text ("" = leave the word out)
 
 
+class LlmPost(BaseModel):
+    id: int
+    platform: str
+    title: str = ""
+    description: str = ""
+    tags: list[str] = []
+
+
+class LlmPosts(BaseModel):
+    posts: list[LlmPost]
+
+
+class PostCopy(BaseModel):
+    title: str = ""
+    description: str = ""
+    tags: list[str] = []
+    source: str = "llm"              # llm | fallback
+
+
+class ClipPosts(BaseModel):
+    start: float
+    end: float
+    title: str
+    posts: dict[str, PostCopy] = {}
+
+
+class PostCopies(BaseModel):
+    schema_version: int = SCHEMA_VERSION
+    items: dict[str, ClipPosts] = {}     # clip id -> posts
+
+
 class ClipResult(BaseModel):
     clip_id: str
     title: str
@@ -569,6 +600,8 @@ class ClipResult(BaseModel):
     platforms: dict[str, str] = {}   # platform name -> file for it (M11, only when platforms are chosen)
     edit_key: str = ""               # editor settings of the clip when it was rendered (M13)
     platform_issues: list[str] = []  # too long / too big for a chosen platform
+    posts: dict[str, PostCopy] = {}  # platform -> post text (posting kit)
+    covers: dict[str, str] = {}      # platform -> cover image file
 
 
 class Results(BaseModel):
@@ -580,4 +613,5 @@ class Results(BaseModel):
     clips: list[ClipResult]
     moments: int = 0            # all moments found (rendered or not)
     overview: str | None = None  # path of the overview page
+    kits: dict[str, str] = {}    # platform -> ZIP with video, cover and post text of every clip
     warnings: list[str] = []

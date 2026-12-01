@@ -112,7 +112,9 @@ Wähle das Profil in den Einstellungen als Standard oder pro Video (`--profile f
 4. **Editor (Taste B):** Stil, Grösse, Farbe und Position der Untertitel ändern, ebenso Layout, Zoom und Hook-Text.
    Die Vorschau zeigt genau das, was später exportiert wird. Gute Einstellungen speicherst du als Vorlage.
 5. **Neu rendern:** Es werden nur die geänderten Clips neu gemacht.
-6. **Herunterladen:** Die Dateien gibt es pro Clip oder pro Plattform. Sie liegen auch im Ordner
+6. **Posting-Paket:** Pro Plattform gibt es `export/kit_<plattform>.zip` mit Video, Cover-Bild und Text
+   (Titel, Beschreibung, Hashtags). Ohne gewählte Plattform: TikTok, Shorts und Reels.
+7. **Herunterladen:** Die Dateien gibt es pro Clip oder pro Plattform. Sie liegen auch im Ordner
    `data/jobs/<job>/export/`.
 
 Nützliche Optionen (in der Prüfliste beim Hinzufügen oder im Terminal bei `clipforge run`):

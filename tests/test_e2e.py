@@ -37,6 +37,11 @@ def mock_critic(prompt: str) -> str:
 def mock_llm(prompt: str) -> str:
     if '{"clips"' in prompt:
         return mock_critic(prompt)
+    if '{"posts"' in prompt:   # posting kit: one post per clip and platform
+        names = [ln[2:].split(":")[0] for ln in prompt.splitlines() if ln.startswith("- ") and "title max" in ln]
+        n = prompt.count("clip title:")
+        return json.dumps({"posts": [{"id": i, "platform": p, "title": f"Post {i}", "description": "Watch this.",
+                                      "tags": ["test", "clip", "#funny"]} for i in range(1, n + 1) for p in names]})
     if '"titles"' in prompt:   # titles stage (moments added by signals)
         n = prompt.count("\n[")
         return json.dumps({"titles": [{"id": i, "title": f"Added {i}", "reason": "Test"} for i in range(1, n + 2)]})

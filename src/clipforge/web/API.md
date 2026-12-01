@@ -48,6 +48,8 @@ All JSON is UTF-8. Times are seconds in **source time** (float). Errors: HTTP 4x
  "series": {"id": "story_1", "part": 1, "parts": 3} | null,
  "platforms": {"tiktok": "/media/.../clip_9x16.mp4?v=..."},   // file per chosen platform
  "platform_issues": ["TikTok: Datei 300 MB, erlaubt sind 287 MB"],
+ "posts": {"tiktok": {"title": "…", "description": "…", "tags": ["…"], "source": "llm" | "fallback"}},
+ "covers": {"tiktok": "export/posting/tiktok/01_x_cover.jpg"},   // posting kit (results.json; results also has "kits")
  "origin": "ai" | "user"}
 ```
 **Moment** (not rendered)
