@@ -134,6 +134,11 @@ Nützliche Optionen (in der Prüfliste beim Hinzufügen oder im Terminal bei `cl
 | `--burned-subs crop\|cover\|keep` | was mit Untertiteln geschieht, die schon im Video sind |
 | `--clips 5` | höchstens so viele fertige Clips |
 | `--cookies-from-browser chrome` | für Videos, die eine Anmeldung brauchen |
+| `--subs datei.srt` | eigene Untertitel (.srt/.vtt) statt Whisper verwenden, am besten mit `--language de` |
+
+**Ordner beobachten** (z. B. für OBS-Aufnahmen): `uv run python -m clipforge watch add "C:\Pfad\zu\OBS"`.
+Solange die Prüfliste läuft, kommen neue Aufnahmen dort automatisch in die Warteschlange, sobald die Datei
+fertig geschrieben ist. `watch list` zeigt die Ordner, `watch off` pausiert.
 
 ## 7. Mit einem KI-Assistenten steuern (MCP)
 
