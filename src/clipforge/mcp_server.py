@@ -93,16 +93,17 @@ def build(port: int = 8765, start_ui: bool = True, data_dir: str | None = None) 
                    variant: Literal["short", "medium", "long"] | None = None, series: bool | None = None,
                    captions: bool | None = None, hook: bool | None = None, style: str | None = None,
                    language: str | None = None, tight_cut: bool | None = None,
-                   brand: bool | None = None) -> dict:
+                   brand: bool | None = None, subs: str | None = None) -> dict:
         """Queue one or more videos (links or full file paths on this computer) to be clipped.
 
         Options are optional: profile (fast/balanced/quality), clips (max finished clips), platforms
         (e.g. ["tiktok", "shorts", "reels"]: formats and safe zones), variant (clip length short/medium/long),
         series (multi-part stories), captions, hook (title text at the start), style (default/clean/pop/minimal),
-        language (e.g. "de"; default: detected), tight_cut (cut long pauses out), brand (logo + outro on/off). Returns the task ids; poll queue_status for progress."""
+        language (e.g. "de"; default: detected), tight_cut (cut long pauses out), brand (logo + outro on/off), subs (full path of
+        an own .srt/.vtt file used instead of Whisper; only for a single video). Returns the task ids; poll queue_status for progress."""
         opts = {k: v for k, v in dict(profile=profile, clips=clips, platforms=platforms, variant=variant,
                                        series=series, captions=captions, hook=hook, style=style,
-                                       language=language, tight_cut=tight_cut, brand=brand).items() if v is not None}
+                                       language=language, tight_cut=tight_cut, brand=brand, subs=subs).items() if v is not None}
         r = ui.call("POST", "/api/jobs", json={"sources": sources, "options": opts})
         return {"queued": r["task_ids"], "already_waiting": r["already_queued"],
                 "review_page": ui.url("/")}

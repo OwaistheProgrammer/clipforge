@@ -201,3 +201,19 @@ def test_brand_logo_and_outro(short_video, tmp_path):
             capture_output=True, check=True).stdout)
         assert abs(float(info["format"]["duration"]) - c.duration_s) < 0.3
         assert c.duration_s >= c.end - c.start + 1.3
+
+
+@pytest.mark.slow
+def test_own_subtitles_skip_whisper(short_video, tmp_path):
+    from clipforge import options
+    srt = tmp_path / "own.srt"
+    srt.write_text("\n".join(f"{i + 1}\n00:{i * 5 // 60:02d}:{i * 5 % 60:02d},000 --> 00:{(i * 5 + 4) // 60:02d}:"
+                             f"{(i * 5 + 4) % 60:02d},500\nSentence number {i} is here.\n" for i in range(29)),
+                   encoding="utf-8")
+    settings = options.apply(load_settings("fast", tmp_path), {"subs": str(srt), "language": "en"})
+    logs: list[str] = []
+    job_dir = pipeline.run(str(short_video), settings, llm_fn=mock_llm, log=logs.append,
+                           options={"subs": str(srt), "language": "en"})
+    tr = json.loads((job_dir / "transcript.json").read_text(encoding="utf-8"))
+    assert tr["engine"] == "subtitle file"
+    assert (job_dir / "results.json").exists()

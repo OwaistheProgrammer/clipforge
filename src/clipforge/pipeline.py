@@ -14,6 +14,7 @@ from .stages import (audio, boundaries, captions, cliffhanger, cover, critic, ex
                      packaging, postcopy, probe, qc,
                      quality, render, reframe, score, select, signals, subs, titles, track)
 from .stages import transcribe as transcribe_stage
+from .stages import transcribe_srt
 
 
 def _style_key(name: str) -> str:
@@ -99,11 +100,17 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                                                  **({"src": json_key(job.path("source.json"))} if mode_b else {})),
           lambda: probe.run(job))
     stage("audio", audio.VERSION, make_cache_key("audio", audio.VERSION, video=vkey), lambda: audio.run(job))
-    stage("transcribe", transcribe_stage.VERSION,
-          make_cache_key("transcribe", transcribe_stage.VERSION, audio=file_key(job.path("audio.wav")),
-                         cfg=prof["transcribe"], seg=p["segments"], tr=p["transcribe"],
-                         **({"cloud": prof["transcribe_cloud"]} if prof.get("transcribe_cloud") else {})),
-          lambda: transcribe_stage.run(job, prof, settings.devices, p, log))
+    if subs_file := p["transcribe"].get("subs_file"):     # own subtitles instead of Whisper
+        stage("transcribe", transcribe_srt.VERSION,
+              make_cache_key("transcribe_srt", transcribe_srt.VERSION, subs=file_key(Path(subs_file)),
+                             seg=p["segments"], lang=p["transcribe"].get("language")),
+              lambda: transcribe_srt.run(job, Path(subs_file), p))
+    else:
+        stage("transcribe", transcribe_stage.VERSION,
+              make_cache_key("transcribe", transcribe_stage.VERSION, audio=file_key(job.path("audio.wav")),
+                             cfg=prof["transcribe"], seg=p["segments"], tr=p["transcribe"],
+                             **({"cloud": prof["transcribe_cloud"]} if prof.get("transcribe_cloud") else {})),
+              lambda: transcribe_stage.run(job, prof, settings.devices, p, log))
     stage("signals", signals.VERSION,
           make_cache_key("signals", signals.VERSION, probe=json_key(job.path("probe.json")),
                          audio=file_key(job.path("audio.wav")), transcript=json_key(job.path("transcript.json")),

@@ -8,6 +8,7 @@ cloud transcription it was made with (M14b): switching the provider later does n
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from .config import STYLES_DIR, Settings, load_settings
 
@@ -17,7 +18,7 @@ CHOICES = {"layout": ("auto", "crop", "blur", "black", "split", "facecam"), "var
            "profile": ("fast", "balanced", "quality")}
 KEYS = ("profile", "clips", "min_score", "captions", "style", "hook", "series", "variant", "formats", "layout",
         "zoom", "burned_subs", "mode", "language", "platforms", "llm", "transcribe_cloud", "tight_cut",
-        "caption_lang", "brand", "brand_logo", "brand_outro")
+        "caption_lang", "brand", "brand_logo", "brand_outro", "subs")
 ENGINES = ("llm", "transcribe_cloud")       # dicts: which LLM / cloud Whisper made the job
 
 
@@ -51,6 +52,8 @@ def check(o: dict) -> None:
             raise ValueError(f"unknown {k} '{o[k]}', choose from {', '.join(allowed)}")
     if "style" in o and o["style"] not in {x.stem for x in STYLES_DIR.glob("*.json")}:
         raise ValueError(f"unknown style '{o['style']}'")
+    if "subs" in o and not Path(str(o["subs"])).expanduser().is_file():
+        raise ValueError(f"subtitle file not found: {o['subs']}")
     for k in ("clips", "min_score"):
         if k in o and not isinstance(o[k], int | float):
             raise ValueError(f"{k} must be a number")
@@ -74,6 +77,8 @@ def apply(settings: Settings, opts: dict) -> Settings:
         p["series"]["enabled"] = bool(o["series"])
     if "caption_lang" in o:
         p.setdefault("captions", {})["translate_to"] = "" if o["caption_lang"] in ("off", "none") else str(o["caption_lang"])
+    if "subs" in o:
+        p["transcribe"]["subs_file"] = str(Path(str(o["subs"])).expanduser().resolve())
     if "brand" in o:
         p.setdefault("brand", {})["enabled"] = bool(o["brand"])
     if "brand_logo" in o:
