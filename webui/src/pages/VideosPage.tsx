@@ -1,13 +1,10 @@
 // Start page: all videos (jobs). Frame from the Astryx template "library" (card grid with search and filter).
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import * as stylex from '@stylexjs/stylex';
 import {AspectRatio} from '@astryxdesign/core/AspectRatio';
 import {Badge} from '@astryxdesign/core/Badge';
 import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
-import {Center} from '@astryxdesign/core/Center';
-import {ClickableCard} from '@astryxdesign/core/ClickableCard';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Grid} from '@astryxdesign/core/Grid';
 import {Icon} from '@astryxdesign/core/Icon';
@@ -27,67 +24,18 @@ import {
   FilmIcon,
   MagnifyingGlassIcon,
   PauseIcon,
-  PlusIcon,
   QueueListIcon,
 } from '@heroicons/react/24/outline';
 import {api, errorText, type JobSummary, type SettingsData} from '../lib/api';
-import {fmtDate, fmtDuration, humanStep, KIND_LABEL, plural, shortLabel} from '../lib/format';
+import {humanStep, KIND_LABEL, shortLabel} from '../lib/format';
 import {llmSummary, WHISPER_DE} from '../lib/providers';
 import {useQueue} from '../lib/queue';
-import {hrefJob, hrefQueue, hrefSettings, useDocumentTitle} from '../lib/router';
+import {hrefQueue, hrefSettings, useDocumentTitle} from '../lib/router';
 import {NewJobDialog} from './NewJobDialog';
-
-const styles = stylex.create({
-  thumb: {width: '100%', height: '100%', objectFit: 'cover', display: 'block'},
-  noThumb: {backgroundColor: 'var(--color-background-muted)'},
-});
-
-const STATE: Record<string, [string, 'success' | 'info' | 'error' | 'neutral']> = {
-  done: ['Fertig', 'success'],
-  selected: ['Auswahl bereit', 'info'],
-  running: ['Läuft …', 'info'],
-  failed: ['Fehlgeschlagen', 'error'],
-};
+import {JobCard} from './home/JobCard';
+import {StartCard} from './home/StartCard';
 
 type Filter = 'all' | 'open' | 'checked';
-
-function JobCard({j}: {j: JobSummary}) {
-  const state = STATE[j.state] || [j.state, 'neutral'];
-  return (
-    <ClickableCard label={`${j.title || 'Ohne Titel'} öffnen`} href={hrefJob(j.job_id)} padding={0}>
-      <AspectRatio ratio={16 / 9}>
-        {j.thumb ? (
-          <img src={j.thumb} alt="" loading="lazy" {...stylex.props(styles.thumb)} />
-        ) : (
-          <Center xstyle={styles.noThumb}>
-            <Icon icon={FilmIcon} size="lg" color="secondary" />
-          </Center>
-        )}
-      </AspectRatio>
-      <Section variant="transparent" padding={4}>
-        <VStack gap={2}>
-          <VStack gap={0.5}>
-            <Heading level={3} maxLines={2}>
-              {j.title || 'Ohne Titel'}
-            </Heading>
-            <Text type="supporting" color="secondary" maxLines={1} wordBreak="break-all">
-              {j.source}
-            </Text>
-          </VStack>
-          <Text type="supporting" color="secondary">
-            {[fmtDuration(j.duration_s), plural(j.clips, 'Clip', 'Clips'), fmtDate(j.created_at)].filter(Boolean).join(' · ')}
-          </Text>
-          <HStack gap={1} wrap="wrap">
-            {j.pending > 0 && <Badge variant="warning" label={`${j.pending} offen`} />}
-            {j.pending === 0 && j.clips > 0 && <Badge variant="success" label="Alles geprüft" />}
-            <Badge variant={state[1]} label={state[0]} />
-            {j.mode === 'B' && <Badge label="Modus B" />}
-          </HStack>
-        </VStack>
-      </Section>
-    </ClickableCard>
-  );
-}
 
 function SkeletonCard({i}: {i: number}) {
   return (
@@ -179,6 +127,8 @@ export function VideosPage() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [dialog, setDialog] = useState(false);
+  const [prefill, setPrefill] = useState('');
+  const anyOpen = (q.data?.tasks || []).some(t => t.state === 'running' || t.state === 'queued');
 
   const load = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -200,6 +150,13 @@ export function VideosPage() {
     if (q.jobsVersion) load(true);
   }, [q.jobsVersion, load]);
 
+  // Refresh the list every 3 s while something runs (progress, new clip counts).
+  useEffect(() => {
+    if (!anyOpen) return;
+    const id = window.setInterval(() => load(true), 3000);
+    return () => window.clearInterval(id);
+  }, [anyOpen, load]);
+
   const shown = useMemo(() => {
     let list = jobs || [];
     if (filter === 'open') list = list.filter(j => j.pending > 0);
@@ -219,7 +176,7 @@ export function VideosPage() {
             <StackItem size="fill">
               <VStack gap={1}>
                 <Heading level={1}>Deine Videos</Heading>
-                <Text color="secondary">Wähle ein Video, um die Clip-Vorschläge zu prüfen.</Text>
+                <Text color="secondary">Starte ein neues Video oder prüfe die Clip-Vorschläge.</Text>
               </VStack>
             </StackItem>
             <Button
@@ -231,13 +188,18 @@ export function VideosPage() {
               isLoading={loading && !!jobs}
               onClick={() => load()}
             />
-            <Button label="Neues Video" variant="primary" icon={<Icon icon={PlusIcon} />} onClick={() => setDialog(true)} />
           </HStack>
         </LayoutHeader>
       }
       content={
         <LayoutContent role="main" padding={6}>
           <VStack gap={6}>
+            <StartCard
+              onMoreOptions={t => {
+                setPrefill(t);
+                setDialog(true);
+              }}
+            />
             <QueueStrip />
             <VStack gap={4}>
               <TextInput
@@ -270,20 +232,17 @@ export function VideosPage() {
                 endContent={<Button label="Nochmals versuchen" size="sm" onClick={() => load()} />}
               />
             ) : jobs === null ? (
-              <Grid columns={{minWidth: 280, max: 6}} gap={4}>
+              <Grid columns={{minWidth: 260, max: 4}} gap={4}>
                 {[0, 1, 2, 3].map(i => (
                   <SkeletonCard key={i} i={i} />
                 ))}
               </Grid>
             ) : jobs.length === 0 ? (
-              <Card padding={8}>
-                <EmptyState
-                  icon={<Icon icon={FilmIcon} size="lg" color="secondary" />}
-                  title="Noch keine Videos"
-                  description="Füge einen YouTube-Link oder einen Dateipfad ein. ClipForge sucht dann die besten Momente und schneidet sie als Hochformat-Clips."
-                  actions={<Button label="Neues Video" variant="primary" icon={<Icon icon={PlusIcon} />} onClick={() => setDialog(true)} />}
-                />
-              </Card>
+              <EmptyState
+                icon={<Icon icon={FilmIcon} size="lg" color="secondary" />}
+                title="Noch keine Videos – füge oben einen Link ein"
+                description="ClipForge sucht die besten Momente und schneidet sie als Hochformat-Clips."
+              />
             ) : shown.length === 0 ? (
               <EmptyState
                 isCompact
@@ -301,14 +260,14 @@ export function VideosPage() {
                 }
               />
             ) : (
-              <Grid columns={{minWidth: 280, max: 6}} gap={4}>
+              <Grid columns={{minWidth: 260, max: 4}} gap={4}>
                 {shown.map(j => (
-                  <JobCard key={j.job_id} j={j} />
+                  <JobCard key={j.job_id} j={j} task={q.openTaskFor(j.job_id)} />
                 ))}
               </Grid>
             )}
           </VStack>
-          <NewJobDialog isOpen={dialog} onOpenChange={setDialog} />
+          <NewJobDialog isOpen={dialog} onOpenChange={setDialog} initialSource={prefill} />
         </LayoutContent>
       }
     />

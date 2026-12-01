@@ -6,6 +6,7 @@ import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
 import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {Dialog, DialogHeader} from '@astryxdesign/core/Dialog';
+import {DropdownMenu, type DropdownMenuOption} from '@astryxdesign/core/DropdownMenu';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Grid} from '@astryxdesign/core/Grid';
 import {useMediaQuery} from '@astryxdesign/core/hooks';
@@ -20,10 +21,12 @@ import {HStack, StackItem, VStack} from '@astryxdesign/core/Stack';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {useToast} from '@astryxdesign/core/Toast';
 import {
-  ArchiveBoxArrowDownIcon,
+  ArrowDownTrayIcon,
   ArrowLeftIcon,
   ArrowPathIcon,
+  ArchiveBoxArrowDownIcon,
   FilmIcon,
+  TrophyIcon,
   InformationCircleIcon,
   QuestionMarkCircleIcon,
   QueueListIcon,
@@ -104,6 +107,7 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
   const [zoneOn, setZoneOn] = useState(() => lsGet('cf.safezone') === '1');
   const [shownTaskId, setShownTaskId] = useState<string | null>(null);
   const [rendering, setRendering] = useState(false);
+  const [showBest, setShowBest] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const jobRef = useRef<Job | null>(null);
   const trimDirtyRef = useRef(false);
@@ -200,6 +204,7 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
   // ---------------------------------------------------------------- selection
   const select = useCallback(
     (id: string) => {
+      setShowBest(false);
       if (id === sel) return;
       if (trimOpen && trimDirty && !window.confirm('Die geänderten Zeiten sind noch nicht gespeichert. Verwerfen?')) return;
       setTitleEdit(false);
@@ -212,6 +217,10 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
     (dir: number) => {
       if (!job) return;
       const vis = visibleClips(job, filter);
+      if (showBest) {
+        if (dir > 0 && vis[0]) select(vis[0].clip_id);
+        return;
+      }
       if (!vis.length) return;
       const all = job.clips;
       const i = vis.findIndex(c => c.clip_id === sel);
@@ -224,7 +233,7 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
       const n = vis[Math.min(vis.length - 1, Math.max(0, i + dir))];
       if (n && n.clip_id !== sel) select(n.clip_id);
     },
-    [job, filter, sel, select],
+    [job, filter, sel, select, showBest],
   );
 
   // ---------------------------------------------------------------- changes
@@ -370,8 +379,9 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
     if (zoneOf(clip)) setZone(!zoneOn);
     else showToast({body: 'Keine Plattform mit Safe Zone gewählt.', uniqueID: 'nozone'});
   };
-  const keyState = useRef({clip, decide, step, busy, trimOpen, titleEdit, help, toggleZone});
-  keyState.current = {clip, decide, step, busy, trimOpen, titleEdit, help, toggleZone};
+  const activeClip = showBest ? null : clip;
+  const keyState = useRef({clip: activeClip, decide, step, busy, trimOpen, titleEdit, help, toggleZone});
+  keyState.current = {clip: activeClip, decide, step, busy, trimOpen, titleEdit, help, toggleZone};
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const s = keyState.current;
@@ -499,6 +509,37 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
   const clipTitle = (id: string) => job.clips.find(c => c.clip_id === id)?.title || null;
   const index = clip ? job.clips.indexOf(clip) : -1;
 
+  const saveAs = (url: string, name: string) => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  };
+  const downloadItems: DropdownMenuOption[] = [];
+  for (const [n, url] of Object.entries(job.kits || {})) {
+    downloadItems.push({
+      label: `${platformLabel(n)}-Paket (ZIP)`,
+      description: 'Angenommene Clips mit Titelbild und Text',
+      icon: <Icon icon={ArchiveBoxArrowDownIcon} size="sm" />,
+      onClick: () => saveAs(url, `${slug(job.title)}_${n}.zip`),
+    });
+  }
+  if (job.collection?.url) {
+    const u = job.collection.url;
+    downloadItems.push({label: 'Best-of-Video', icon: <Icon icon={TrophyIcon} size="sm" />, onClick: () => saveAs(u, `${slug(job.title)}_best-of.mp4`)});
+  }
+  if (clip?.video) {
+    const u = clip.video;
+    downloadItems.push({
+      label: 'Aktueller Clip (Video)',
+      icon: <Icon icon={FilmIcon} size="sm" />,
+      onClick: () => saveAs(u, `${String(index + 1).padStart(2, '0')}_${slug(clip.title)}.mp4`),
+    });
+  }
+  if (!downloadItems.length) downloadItems.push({label: 'Noch nichts zum Herunterladen', isDisabled: true});
+
   const list = (
     <ClipList
       job={job}
@@ -509,6 +550,8 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
       onAddMoment={addMoment}
       isBusy={busy}
       hasAutoScroll={!isNarrow}
+      isBestSelected={showBest}
+      onSelectBest={job.collection ? () => setShowBest(true) : undefined}
     />
   );
 
@@ -601,17 +644,11 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
                 </HStack>
               </VStack>
             </StackItem>
-            {Object.entries(job.kits || {}).map(([n, url]) => (
-              <Button
-                key={n}
-                label={`Paket ${platformLabel(n)} (ZIP)`}
-                size="sm"
-                icon={<Icon icon={ArchiveBoxArrowDownIcon} size="sm" />}
-                href={url}
-                tooltip="Alle angenommenen Clips mit Titelbild und Text als ZIP"
-                {...({download: `${slug(job.title)}_${n}.zip`} as object)}
-              />
-            ))}
+            <DropdownMenu
+              alignment="end"
+              button={{label: 'Herunterladen', size: 'sm', icon: <Icon icon={ArrowDownTrayIcon} size="sm" />}}
+              items={downloadItems}
+            />
             <IconButton
               label="Tastenkürzel (?)"
               tooltip="Tastenkürzel (?)"
@@ -654,7 +691,9 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
               <Timeline job={job} selected={sel} onSelect={select} onAddMoment={addMoment} isBusy={busy} />
             </Card>
 
-            {clip ? (
+            {showBest && job.collection ? (
+              <CollectionCard collection={job.collection} jobTitle={job.title} />
+            ) : clip ? (
               <Grid columns={{minWidth: 300, max: 2}} gap={6}>
                 <Player
                   clip={clip}
@@ -700,7 +739,7 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
               </Card>
             )}
 
-            {clip && trimOpen && (
+            {clip && !showBest && trimOpen && (
               <TrimPanel
                 job={job}
                 clip={clip}
@@ -717,8 +756,6 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
                 onWordsChanged={() => load(true)}
               />
             )}
-
-            {job.collection && <CollectionCard collection={job.collection} jobTitle={job.title} />}
 
             {isNarrow && <Card padding={4}>{list}</Card>}
           </VStack>

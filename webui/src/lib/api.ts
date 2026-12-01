@@ -27,6 +27,12 @@ export interface RunOptions {
   hook_style?: string;
   progress_bar?: boolean;
   caption_lang?: string;
+  depth?: string;
+  profile?: string;
+  clips?: number;
+  variant?: string;
+  language?: string;
+  series?: boolean;
 }
 
 export interface Options {
@@ -39,6 +45,8 @@ export interface Options {
   defaults: RunOptions;
   hook_styles?: string[];
   brand?: {logo: boolean; outro: boolean};
+  depth_modes?: string[];
+  depth_ready?: boolean;
 }
 
 export interface JobSummary {

@@ -6,6 +6,7 @@ import {Icon} from '@astryxdesign/core/Icon';
 import {Popover} from '@astryxdesign/core/Popover';
 import {HStack, Stack, StackItem, VStack} from '@astryxdesign/core/Stack';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
+import {Tooltip} from '@astryxdesign/core/Tooltip';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {PlusIcon} from '@heroicons/react/24/outline';
 import type {Job, Moment, Review} from '../../lib/api';
@@ -41,8 +42,9 @@ const styles = stylex.create({
   needs: {backgroundColor: 'var(--color-warning)'},
   rejected: {backgroundColor: 'var(--color-icon-secondary)', opacity: 0.4},
   selected: {
-    height: '72%',
+    height: '88%',
     opacity: 1,
+    zIndex: 1,
     boxShadow:
       '0 0 0 calc(var(--border-width) * 2) var(--color-background-surface), 0 0 0 calc(var(--border-width) * 4) var(--color-text-primary)',
   },
@@ -146,16 +148,19 @@ export function Timeline({
           />
         ))}
         {job.clips.map(c => (
-          <button
+          <Tooltip
             key={c.clip_id}
-            type="button"
-            title={`${c.title} · ${fmtTime(c.start)} · ${REVIEW_LABEL[c.review]}`}
-            aria-label={`Clip ${c.title}, ${fmtTime(c.start)}, ${REVIEW_LABEL[c.review]}`}
-            aria-current={c.clip_id === selected ? 'true' : undefined}
-            onClick={() => onSelect(c.clip_id)}
-            style={{left: pct(c.start), width: `${((c.end - c.start) / dur) * 100}%`}}
-            {...stylex.props(styles.clip, tone(c.review, needsCheck(c) && isPending(c)), c.clip_id === selected && styles.selected)}
-          />
+            hasHoverIndication={false}
+            content={`${c.title} · ${fmtTime(c.start)}–${fmtTime(c.end)} · ${REVIEW_LABEL[c.review]}`}>
+            <button
+              type="button"
+              aria-label={`Clip ${c.title}, ${fmtTime(c.start)}, ${REVIEW_LABEL[c.review]}`}
+              aria-current={c.clip_id === selected ? 'true' : undefined}
+              onClick={() => onSelect(c.clip_id)}
+              style={{left: pct(c.start), width: `${((c.end - c.start) / dur) * 100}%`}}
+              {...stylex.props(styles.clip, tone(c.review, needsCheck(c) && isPending(c)), c.clip_id === selected && styles.selected)}
+            />
+          </Tooltip>
         ))}
       </Stack>
       <HStack hAlign="between" aria-hidden="true">

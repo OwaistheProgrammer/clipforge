@@ -1,6 +1,7 @@
 // List of clips (filter: all / open / accepted / rejected / check) and the moments that are not clips yet.
 import {useEffect, useRef} from 'react';
 import * as stylex from '@stylexjs/stylex';
+import {Badge} from '@astryxdesign/core/Badge';
 import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {Icon} from '@astryxdesign/core/Icon';
@@ -10,7 +11,7 @@ import {HStack, StackItem, VStack} from '@astryxdesign/core/Stack';
 import {StatusDot} from '@astryxdesign/core/StatusDot';
 import {Text} from '@astryxdesign/core/Text';
 import {ToggleButton, ToggleButtonGroup} from '@astryxdesign/core/ToggleButton';
-import {PlusIcon} from '@heroicons/react/24/outline';
+import {PlusIcon, TrophyIcon} from '@heroicons/react/24/outline';
 import type {Clip, Job} from '../../lib/api';
 import {fmtSec, fmtTime, isPending, needsCheck, REVIEW_LABEL} from '../../lib/format';
 import {ScoreRing} from '../../components/ScoreRing';
@@ -54,6 +55,8 @@ export function ClipList({
   onAddMoment,
   isBusy,
   hasAutoScroll = true,
+  isBestSelected = false,
+  onSelectBest,
 }: {
   job: Job;
   filter: ClipFilter;
@@ -64,6 +67,10 @@ export function ClipList({
   isBusy: boolean;
   /** Scroll the selected row into view (only where the list scrolls on its own, not on a phone). */
   hasAutoScroll?: boolean;
+  /** The best-of entry is shown in the main area. */
+  isBestSelected?: boolean;
+  /** Set when the video has a best-of: adds the special first entry. */
+  onSelectBest?: () => void;
 }) {
   const cs = job.clips;
   const counts = {
@@ -103,7 +110,20 @@ export function ClipList({
           {counts.check > 0 && <ToggleButton label={`Bitte prüfen ${counts.check}`} value="check" />}
         </ToggleButtonGroup>
       </HStack>
-      <VStack ref={listRef}>
+      <VStack ref={listRef} gap={2}>
+        {job.collection && onSelectBest && (
+          <List density="compact" edge="flush">
+            <ListItem
+              itemKey="__best_of__"
+              isSelected={isBestSelected}
+              onClick={onSelectBest}
+              startContent={<Icon icon={TrophyIcon} color="accent" />}
+              label={<Text weight="medium">{`Best-of · ${job.collection.chapters.length} Kapitel`}</Text>}
+              description={job.collection.url ? `Zusammenschnitt · ${fmtTime(job.collection.duration_s)}` : 'Video fehlt – neu rendern'}
+              endContent={<Badge variant="info" label="Best-of" />}
+            />
+          </List>
+        )}
         {vis.length ? (
           <List density="compact" edge="flush" header={<Text type="label">Clips</Text>}>
             {vis.map(c => {
@@ -113,7 +133,7 @@ export function ClipList({
                 <ListItem
                   key={c.clip_id}
                   itemKey={c.clip_id}
-                  isSelected={c.clip_id === selected}
+                  isSelected={!isBestSelected && c.clip_id === selected}
                   onClick={() => onSelect(c.clip_id)}
                   align="start"
                   startContent={c.thumb ? <img src={c.thumb} alt="" loading="lazy" {...stylex.props(styles.thumb)} /> : undefined}

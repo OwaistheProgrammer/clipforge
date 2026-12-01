@@ -6,7 +6,9 @@ import {Banner} from '@astryxdesign/core/Banner';
 import {Button} from '@astryxdesign/core/Button';
 import {Card} from '@astryxdesign/core/Card';
 import {Center} from '@astryxdesign/core/Center';
+import {Collapsible} from '@astryxdesign/core/Collapsible';
 import {Grid} from '@astryxdesign/core/Grid';
+import {useMediaQuery} from '@astryxdesign/core/hooks';
 import {Icon} from '@astryxdesign/core/Icon';
 import {IconButton} from '@astryxdesign/core/IconButton';
 import {Kbd} from '@astryxdesign/core/Kbd';
@@ -25,6 +27,7 @@ import {
   ChevronRightIcon,
   ExclamationTriangleIcon,
   InformationCircleIcon,
+  MegaphoneIcon,
   PencilSquareIcon,
   ScissorsIcon,
   Square2StackIcon,
@@ -53,7 +56,7 @@ const styles = stylex.create({
   player: {
     position: 'relative',
     width: '100%',
-    maxHeight: 'min(70dvh, 44rem)',
+    maxHeight: 'min(78dvh, 48rem)',
     marginInline: 'auto',
     overflow: 'hidden',
     borderRadius: 'var(--radius-container)',
@@ -83,6 +86,10 @@ const styles = stylex.create({
 function ratioOf(fmt: string): number {
   const [w, h] = fmt.split('x').map(Number);
   return w && h ? w / h : 9 / 16;
+}
+
+function firstCover(c: Clip): string | null {
+  return Object.values(c.covers || {}).find(Boolean) || null;
 }
 
 export function shownFormat(c: Clip): string {
@@ -126,13 +133,13 @@ export function Player({
 
   return (
     <VStack gap={2} xstyle={styles.playerCol}>
-      <Stack xstyle={styles.player} style={{aspectRatio: String(ratio), width: `min(100%, calc(min(70dvh, 44rem) * ${ratio}))`}}>
+      <Stack xstyle={styles.player} style={{aspectRatio: String(ratio), width: `min(100%, calc(min(78dvh, 48rem) * ${ratio}))`}}>
         {clip.video ? (
           <video
             key={clip.video}
             ref={videoRef}
             src={clip.video}
-            poster={clip.thumb || undefined}
+            poster={firstCover(clip) || clip.thumb || undefined}
             controls
             preload="metadata"
             playsInline
@@ -140,8 +147,8 @@ export function Player({
             onError={() => setFailed(true)}
             {...stylex.props(styles.media)}
           />
-        ) : clip.thumb ? (
-          <img src={clip.thumb} alt="" {...stylex.props(styles.media, styles.dim)} />
+        ) : firstCover(clip) || clip.thumb ? (
+          <img src={firstCover(clip) || clip.thumb || ''} alt="" {...stylex.props(styles.media, styles.dim)} />
         ) : null}
         {zone && isZoneOn && <SafeZoneLayer zone={zone} />}
         {(!clip.video || failed) && (
@@ -202,6 +209,7 @@ export function ClipDetails({
   onToggleTrim: () => void;
   platformLabel: (n: string) => string;
 }) {
+  const isNarrow = useMediaQuery('(max-width: 960px)');
   const [draft, setDraft] = useState(c.title);
   const inputWrap = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -298,7 +306,7 @@ export function ClipDetails({
         <Grid columns={2} gap={2}>
           <Button
             label={c.review === 'accepted' ? 'Angenommen' : 'Annehmen'}
-            variant={c.review === 'accepted' ? 'primary' : 'secondary'}
+            variant="primary"
             size="lg"
             icon={<Icon icon={CheckIcon} />}
             isDisabled={isBusy}
@@ -402,7 +410,20 @@ export function ClipDetails({
           </HStack>
         ))}
 
-      <PostingPanel job={job} clip={c} platformLabel={platformLabel} />
+      <Collapsible
+        key={isNarrow ? 'narrow' : 'wide'}
+        defaultIsOpen={!isNarrow}
+        chevronPosition="end"
+        trigger={
+          <HStack gap={2} vAlign="center">
+            <Icon icon={MegaphoneIcon} size="sm" color="accent" />
+            <Text type="label">Posting-Texte</Text>
+          </HStack>
+        }>
+        <VStack paddingBlockStart={3}>
+          <PostingPanel job={job} clip={c} platformLabel={platformLabel} />
+        </VStack>
+      </Collapsible>
 
       {c.platform_issues?.length > 0 && (
         <Banner status="warning" title="Passt nicht ganz zur Plattform" description={c.platform_issues.join(' · ')} />
