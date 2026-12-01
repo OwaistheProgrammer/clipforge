@@ -158,3 +158,18 @@ def test_review_rerender_only_changed(short_video, tmp_path):
     assert next(c for c in res.clips if c.clip_id == keep.clip_id).edit_key
     plate = pipeline.plate(job_dir, keep.clip_id, settings, log=lambda *_: None)
     assert plate.name == "plate_9x16.mp4" and plate.stat().st_size > 1000
+
+
+@pytest.mark.slow
+def test_tight_cut_shortens_clips(short_video, tmp_path):
+    settings = load_settings("fast", tmp_path)
+    job_dir = pipeline.run(str(short_video), settings, llm_fn=mock_llm, log=lambda *_: None,
+                           options={"tight_cut": "on"})
+    res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
+    for c in res.clips:
+        info = json.loads(subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", str(job_dir / c.video)],
+            capture_output=True, check=True).stdout)
+        real = float(info["format"]["duration"])
+        assert abs(real - c.duration_s) < 0.3, (real, c.duration_s)
+        assert c.duration_s <= c.end - c.start

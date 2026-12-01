@@ -240,7 +240,8 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
                 "layouts": ["auto", "crop", "blur", "black", "split", "facecam"], "min_s": lo, "max_s": hi,
                 "defaults": {"style": p["output"]["style"], "formats": p["output"]["formats"],
                              "captions": p["output"].get("captions", True), "hook": p["output"].get("hook", True),
-                             "layout": p["output"].get("layout", "auto"), "platforms": []}}
+                             "layout": p["output"].get("layout", "auto"), "platforms": [],
+                             "tight_cut": p.get("tightcut", {}).get("enabled", False)}}
 
     @app.get("/api/jobs")
     def list_jobs():

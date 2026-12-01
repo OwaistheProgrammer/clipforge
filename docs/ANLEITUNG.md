@@ -127,6 +127,7 @@ Nützliche Optionen (in der Prüfliste beim Hinzufügen oder im Terminal bei `cl
 | `--style default\|clean\|pop\|minimal` | Aussehen der Untertitel |
 | `--hook on\|off` | Titel oben in den ersten Sekunden |
 | `--captions off` | ohne Untertitel |
+| `--tight-cut on` | lange Pausen zwischen den Wörtern herausschneiden (schneller Schnitt) |
 | `--language de` | Sprache fest vorgeben (sonst automatisch) |
 | `--burned-subs crop\|cover\|keep` | was mit Untertiteln geschieht, die schon im Video sind |
 | `--clips 5` | höchstens so viele fertige Clips |

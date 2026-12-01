@@ -109,7 +109,7 @@ has downloaded sections, outside them 404.
  "styles": ["default", "clean", "pop", "minimal"], "formats": ["9x16", "4x5", "1x1", …],
  "layouts": ["auto", "crop", "blur", "black", "split", "facecam"], "min_s": 20, "max_s": 60,
  "defaults": {"style": "default", "formats": ["9x16"], "captions": true, "hook": true, "layout": "auto",
-              "platforms": []}}
+              "platforms": [], "tight_cut": false}}   // options of POST /api/jobs also take "tight_cut": true|false
 ```
 
 ## Editor (M13): one clip, live captions

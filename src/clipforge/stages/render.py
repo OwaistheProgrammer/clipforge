@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from .. import tightcut
 from .. import sources, tools
 from ..models import BurnedSubs, FormatPlan, PlannedClip, ProbeInfo, Reframe
 from .reframe import crop_x_expr, crop_xy, fitted_box
@@ -98,11 +99,12 @@ def picture_filter(fp: FormatPlan, src_w: int, src_h: int, layout_cfg: dict) -> 
 
 def build_args(src: Path, clip: PlannedClip, vf_core: str, ass_name: str, out_name: str,
                encoder: str, profile_render: dict, render_cfg: dict, fonts_rel: str | None,
-               pre: str = "", add_captions: bool = True, offset: float = 0.0) -> list[str]:
+               pre: str = "", add_captions: bool = True, offset: float = 0.0,
+               cuts: list[tuple[float, float]] | None = None) -> list[str]:
     """offset: source time of the file start (mode b section). Clip times are source time, the seek is
     file time; after the input seek FFmpeg starts at t=0, so ASS and crop expressions stay clip-relative."""
     sub = (f",subtitles={ass_name}" + (f":fontsdir={fonts_rel}" if fonts_rel else "")) if add_captions else ""
-    vf = f"{pre}{vf_core}{sub}"
+    vf = f"{pre}{vf_core}{sub}{tightcut.video_filter(cuts or [])}"   # cut after the captions: they keep their times
     if encoder == "h264_qsv":
         venc = ["-c:v", "h264_qsv", "-global_quality", str(profile_render.get("global_quality", 23)),
                 "-look_ahead", "0"]
@@ -112,7 +114,8 @@ def build_args(src: Path, clip: PlannedClip, vf_core: str, ass_name: str, out_na
     return [
         "-ss", f"{max(0.0, clip.start - offset):.3f}", "-i", str(src), "-t", f"{clip.end - clip.start:.3f}",
         "-vf", vf,
-        "-af", ",".join(f for f in (f"loudnorm={render_cfg['loudnorm']}", render_cfg.get("limiter")) if f), "-ar", str(render_cfg["audio_rate"]),
+        "-af", ",".join(f for f in (tightcut.audio_filter(cuts or []), f"loudnorm={render_cfg['loudnorm']}",
+                                    render_cfg.get("limiter")) if f), "-ar", str(render_cfg["audio_rate"]),
         *venc,
         "-c:a", "aac", "-b:a", render_cfg["audio_bitrate"],
         "-movflags", "+faststart",
@@ -148,7 +151,8 @@ def run(job, clip: PlannedClip, settings, fonts_dir: Path | None, fmt: str, plat
         try:
             tools.ffmpeg(build_args(video, clip, core, f"captions_{fmt}.ass", out_name, enc,
                                     settings.profile["render"], p["render"], fonts_rel,
-                                    pre, fp.add_captions and not plate, offset), cwd=folder)
+                                    pre, fp.add_captions and not plate, offset,
+                                    None if plate else tightcut.load(folder)), cwd=folder)
             used = enc
             break
         except tools.ToolError as e:

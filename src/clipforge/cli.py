@@ -20,7 +20,8 @@ def _run_options(args) -> dict:
                           "captions": args.captions, "style": args.style, "hook": args.hook, "series": args.series,
                           "variant": args.variant, "formats": args.format, "layout": args.layout, "zoom": args.zoom,
                           "burned_subs": args.burned_subs, "mode": args.mode, "language": args.language,
-                          "platforms": args.platform})
+                          "platforms": args.platform,
+                          "tight_cut": args.tight_cut})
 
 
 def _cmd_run(args) -> int:
@@ -294,6 +295,8 @@ def _add_run_options(r) -> None:
                    help="caption style from styles/ (default from config/pipeline.toml)")
     r.add_argument("--hook", choices=["on", "off"], default=None,
                    help="show the clip title at the top for the first seconds")
+    r.add_argument("--tight-cut", choices=["on", "off"], default=None,
+                   help="cut long pauses between words out of the clips (jump-cut feel)")
     r.add_argument("--series", choices=["on", "off"], default=None,
                    help="also find longer stories and cut them into parts (Part 1/3 ...)")
     r.add_argument("--captions", choices=["on", "off"], default=None,

@@ -269,6 +269,12 @@ words_per_line = [1, 8]
 keep_finished = 100            # finished tasks kept in the list
 log_lines = 200                # log lines kept per task
 
+[tightcut]                     # cut long pauses between words out of the clip (CLI --tight-cut on|off)
+enabled = false
+min_gap_s = 0.7                # pauses at least this long are shortened ...
+keep_s = 0.15                  # ... keeping this much room after and before the words
+min_cut_s = 0.3                # shorter cuts are not worth it
+
 [package]                      # posting kit (AutoClip port): post text + cover per platform, one ZIP per platform
 enabled = true
 default_platforms = ["tiktok", "shorts", "reels"]   # used when no --platform is chosen

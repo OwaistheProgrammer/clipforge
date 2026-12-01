@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from . import options as run_options
-from . import platforms, review, sources
+from . import platforms, review, sources, tightcut
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
 from .models import ClipQc, Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
@@ -379,6 +379,8 @@ def clip_runner(job, settings: Settings, rev, stage, log, warnings: list[str], c
                                 if (card := cliffhanger.card(job, cp, clip, lang, rev)) else {}),   # M12 end card
                              **({"safe": zones, "safe_v": 2} if zones else {})),   # safe_v: zone layout code
               lambda: captions.run(job, clip, cp, rev))
+        cut_list = tightcut.cuts(tr_words, clip.start, clip.end, tightcut.cfg(cp))   # pauses to drop
+        tightcut.save(job.path(f"clips/{cid}"), cut_list)
         for fmt in formats:
             stage(f"render:{cid}:{fmt}", render.VERSION,
                   make_cache_key("render", render.VERSION, video=vkey, win=win, fmt=fmt,
@@ -386,7 +388,8 @@ def clip_runner(job, settings: Settings, rev, stage, log, warnings: list[str], c
                                  ass=json_key(job.path(f"clips/{cid}/captions_{fmt}.ass")),
                                  subs=json_key(job.path(f"clips/{cid}/burned_subs.json")),
                                  blur=cp["burned_subs"]["blur"], layout=cp["layout"],
-                                 prof=prof["render"], cfg=cp["render"], enc=settings.devices["render"]),
+                                 prof=prof["render"], cfg=cp["render"], enc=settings.devices["render"],
+                                 **({"cuts": cut_list} if cut_list else {})),
                   lambda: render.run(job, clip, settings, fonts_dir, fmt, pipeline=cp))
 
     return render_clip

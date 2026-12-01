@@ -11,7 +11,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from ..models import Candidates, ClipQc, ClipResult, Plan, ProbeInfo, Reframe, Results, SourceInfo, Transcript
-from .. import platforms, review, sources
+from .. import platforms, review, sources, tightcut
 from . import overview, postcopy, quality
 
 VERSION = "6"
@@ -110,7 +110,10 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
             shutil.copy2(folder / f"clip_{fmt}.mp4", out_dir / name)
             videos[fmt] = f"export/{name}"
             outputs.append(f"export/{name}")
-        shutil.copy2(folder / "captions.srt", out_dir / f"{base}.srt")
+        cut_list = tightcut.load(folder)
+        length = c.end - c.start - tightcut.removed(cut_list)
+        (out_dir / f"{base}.srt").write_text(tightcut.remap_srt((folder / "captions.srt").read_text(encoding="utf-8"),
+                                                                 cut_list), encoding="utf-8")
         if c.series_id:
             series_files.setdefault(c.series_id, []).append(videos[formats[0]].removeprefix("export/"))
         else:
@@ -143,7 +146,7 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
         plans = job.load_model(f"clips/{c.clip_id}/reframe.json", Reframe).formats
         fp = plans[formats[0]]
         results.append(ClipResult(clip_id=c.clip_id, title=c.title, reason=c.reason, score=c.score,
-                                  start=c.start, end=c.end, duration_s=round(c.end - c.start, 2),
+                                  start=c.start, end=c.end, duration_s=round(length, 2),
                                   video=videos[formats[0]], videos=videos, srt=f"export/{base}.srt",
                                   layout=fp.layout, layouts={f: plans[f].layout for f in formats},
                                   burned_subs=fp.burned_subs_action, series_id=c.series_id, part=c.part,
@@ -154,7 +157,7 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
                                   edit_key=review.edit_key(c.edit),
                                   platforms={n: videos[pl[n]["format"]] for n in chosen if pl[n]["format"] in videos},
                                   platform_issues=[i for f in formats for i in platforms.checks_for(
-                                      pipeline or {}, f, c.end - c.start, (out_dir / Path(videos[f]).name).stat().st_size)],
+                                      pipeline or {}, f, length, (out_dir / Path(videos[f]).name).stat().st_size)],
                                   posts=posts, covers=covers))
         outputs.append(f"export/{base}.srt")
 
