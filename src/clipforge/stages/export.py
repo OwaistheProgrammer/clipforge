@@ -37,12 +37,14 @@ def place(src: Path, dst: Path) -> None:
         shutil.copy2(src, dst)
 
 
-def zip_kit(folder: Path, dest: Path) -> Path:
-    """The posting folder of one platform as a ZIP (built when downloaded, not kept on disk)."""
+def zip_kit(folder: Path, dest: Path, extra: dict[str, Path] | None = None) -> Path:
+    """The posting folder of one platform as a ZIP (built when downloaded, not kept on disk).
+    extra: name -> file for videos that are only in the storage folder now (storage.remote_files)."""
+    files = {f.name: f for f in folder.iterdir() if f.is_file()}
+    files = {**(extra or {}), **files}
     with zipfile.ZipFile(dest, "w", zipfile.ZIP_STORED) as z:   # videos do not compress: store only
-        for f in sorted(folder.iterdir()):
-            if f.is_file():
-                z.write(f, f.name)
+        for name in sorted(files):
+            z.write(files[name], name)
     return dest
 
 
@@ -260,6 +262,10 @@ def copy_out(job, pipeline: dict, log=print) -> Path | None:
     if not root.is_dir():
         log(f"WARNUNG: Ablage-Ordner nicht gefunden ({root}), Kopie übersprungen. Läuft Google Drive?")
         return None
+    from .. import storage
+    if storage.clips_away(job):        # the clips are only there now: that copy is complete, keep it as it is
+        jid = job.manifest.job_id
+        return next((d for d in root.glob(f"{jid[:8]}_*_{jid[-6:]}") if d.is_dir()), None)
     info = job.load_model("source.json", SourceInfo)
     jid = job.manifest.job_id
     name = f"{jid[:8]}_{slug(info.title or Path(info.original).stem)}_{jid[-6:]}"

@@ -1,6 +1,7 @@
 """M10 review UI server: API on a small synthetic job (no video rendering)."""
 
 from pathlib import Path
+import os
 import json
 
 import pytest
@@ -262,3 +263,37 @@ def test_kit_zip_made_on_download(env):
     assert sorted(zipfile.ZipFile(io.BytesIO(r.content)).namelist()) == ["01_one.mp4", "01_one.txt"]
     assert not list(tmp.glob("*.zip"))                       # the ZIP is not kept
     assert c.get(f"/api/jobs/{JOB}/kits/reels.zip").status_code == 404
+
+
+def test_clips_played_from_storage_after_clean(env, tmp_path):
+    import io
+    import zipfile
+
+    from clipforge import storage
+    from clipforge.jobs import Job
+
+    c, jd, tmp = env
+    kit = jd / "export" / "posting" / "tiktok"
+    kit.mkdir(parents=True)
+    (jd / "export" / "01_one.mp4").write_bytes(b"v" * 10)
+    os.link(jd / "export" / "01_one.mp4", kit / "01_one.mp4")
+    (kit / "01_one.txt").write_text("text")
+    drive = tmp_path / "drive" / "x"
+    drive.mkdir(parents=True)
+    (drive / "01_one.mp4").write_bytes(b"v" * 10)
+    res = Results.model_validate_json((jd / "results.json").read_text(encoding="utf-8"))
+    (jd / "results.json").write_text(res.model_copy(update={"kits": {"tiktok": "export/posting/tiktok"}})
+                                     .model_dump_json(), encoding="utf-8")
+    storage.clean_clips(Job(jd), drive)
+    assert not (jd / "export" / "01_one.mp4").exists()
+    r = c.get(f"/media/{JOB}/export/01_one.mp4")
+    assert r.status_code == 200 and r.content == b"v" * 10          # served from the storage copy
+    z = c.get(c.get(f"/api/jobs/{JOB}").json()["kits"]["tiktok"])
+    assert sorted(zipfile.ZipFile(io.BytesIO(z.content)).namelist()) == ["01_one.mp4", "01_one.txt"]
+
+
+def test_storage_usage_page(env):
+    c, jd, tmp = env
+    r = c.get("/api/storage/usage?fresh=true").json()
+    assert {"data", "models", "program"} <= {l["id"] for l in r["locations"]} and r["disks"]
+    assert c.post("/api/storage/open", json={"path": "C:/Windows"}).status_code == 404   # only measured folders

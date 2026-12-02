@@ -8,6 +8,7 @@ import {NavIcon} from '@astryxdesign/core/NavIcon';
 import {SideNav, SideNavHeading, SideNavItem, SideNavSection} from '@astryxdesign/core/SideNav';
 import {
   AcademicCapIcon,
+  CircleStackIcon,
   Cog6ToothIcon,
   FilmIcon,
   QueueListIcon,
@@ -16,6 +17,7 @@ import {
 } from '@heroicons/react/24/outline';
 import {
   AcademicCapIcon as AcademicCapSolid,
+  CircleStackIcon as CircleStackSolid,
   Cog6ToothIcon as Cog6ToothSolid,
   FilmIcon as FilmSolid,
   QueueListIcon as QueueListSolid,
@@ -26,13 +28,14 @@ import {Spinner} from '@astryxdesign/core/Spinner';
 import {QueueProvider, useQueue} from './lib/queue';
 import {UploadProvider} from './lib/uploads';
 import {GlobalDrop} from './components/GlobalDrop';
-import {hrefLearn, hrefQueue, hrefRadar, hrefSettings, hrefVideos, RouterLink, useRoute} from './lib/router';
+import {hrefLearn, hrefQueue, hrefRadar, hrefSettings, hrefStorage, hrefVideos, RouterLink, useRoute} from './lib/router';
 import {VideosPage} from './pages/VideosPage';
 import {ReviewPage} from './pages/ReviewPage';
 import {QueuePage} from './pages/QueuePage';
 import {RadarPage} from './pages/RadarPage';
 import {LearnPage} from './pages/LearnPage';
 import {SettingsPage} from './pages/SettingsPage';
+import {StoragePage} from './pages/StoragePage';
 
 // The editor (with JASSUB glue, sliders, templates) is only loaded when someone opens it.
 const EditorPage = lazy(() => import('./pages/editor/EditorPage').then(m => ({default: m.EditorPage})));
@@ -95,6 +98,13 @@ function Nav() {
       <Divider />
       <SideNavSection title="System" isHeaderHidden>
         <SideNavItem
+          label="Speicher"
+          icon={CircleStackIcon}
+          selectedIcon={CircleStackSolid}
+          href={hrefStorage()}
+          isSelected={route.page === 'storage'}
+        />
+        <SideNavItem
           label="Einstellungen"
           icon={Cog6ToothIcon}
           selectedIcon={Cog6ToothSolid}
@@ -125,6 +135,8 @@ function Page() {
       return <LearnPage />;
     case 'settings':
       return <SettingsPage />;
+    case 'storage':
+      return <StoragePage />;
     default:
       return <VideosPage />;
   }

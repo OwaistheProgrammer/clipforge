@@ -11,6 +11,7 @@ import json
 import mimetypes
 import os
 import re
+import sys
 import threading
 import time
 import webbrowser
@@ -23,7 +24,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import ValidationError
 
 from .. import options as run_options
-from .. import brand, platforms, review, sources
+from .. import brand, platforms, review, sources, storage
 from ..stages import matte
 from .. import learn
 from ..posts import Posts
@@ -56,7 +57,9 @@ def _load(job: Job, name: str, cls):
 def media_url(job: Job, rel: str) -> str | None:
     p = job.path(rel)
     if not p.exists():
-        return None
+        p = storage.remote(job, p)        # a clip that is only in the storage folder now (Google Drive)
+        if p is None:
+            return None
     return f"/media/{job.manifest.job_id}/{rel}?v={int(p.stat().st_mtime)}"
 
 
@@ -1207,17 +1210,42 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
             raise HTTPException(404, "Paket nicht gefunden")
         fd, tmp = tempfile.mkstemp(suffix=".zip", dir=settings.data_dir)
         os.close(fd)
-        export.zip_kit(folder, Path(tmp))
+        export.zip_kit(folder, Path(tmp), storage.remote_files(job, folder))
         return FileResponse(tmp, media_type="application/zip", filename=f"kit_{name}.zip",
                             background=BackgroundTask(os.unlink, tmp))
+
+    @app.get("/api/storage/usage")
+    def storage_usage(fresh: bool = False):
+        """Where ClipForge keeps its files and how much space they take (usage.py, kept [usage] cache_s)."""
+        from .. import usage
+        return usage.measure(settings, fresh=fresh)
+
+    @app.post("/api/storage/open")
+    def storage_open(body: dict = Body(...)):
+        """Open one of the measured folders in the file explorer (only those, never a path from elsewhere)."""
+        from .. import usage
+        path = str(body.get("path") or "")
+        known = {loc["path"] for loc in usage.measure(settings)["locations"]}
+        if path not in known or not Path(path).is_dir():
+            raise HTTPException(404, "Ordner nicht gefunden")
+        if hasattr(os, "startfile"):
+            os.startfile(path)                  # Windows: Explorer
+        else:
+            import subprocess
+            subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", path])
+        return {"ok": True}
 
     @app.get("/media/{job_id}/{rel:path}")
     def media(job_id: str, rel: str):
         job = store.job(job_id)
         root = job.dir.resolve()
         p = (root / rel).resolve()
-        if root not in p.parents or not p.is_file():
+        if root not in p.parents:
             raise HTTPException(404, "Datei nicht gefunden")
+        if not p.is_file():
+            p = storage.remote(job, p)    # deleted after the copy: play the storage copy (Google Drive)
+            if p is None:
+                raise HTTPException(404, "Datei nicht gefunden (ist Google Drive gestartet?)")
         return FileResponse(p)
 
     @app.get("/v2", include_in_schema=False)

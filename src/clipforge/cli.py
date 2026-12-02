@@ -86,7 +86,7 @@ def _clean_sources(settings) -> int:
         copied = export.copy_out(job, p, print) if target else None
         if copied is not None:
             freed += storage.clean(job, {**p, "storage": {**p["storage"], "clean_after_copy": True}},
-                                   settings.data_dir, print)
+                                   settings.data_dir, print, copied)
         print(f"{folder.name}: {freed / 1e6:.0f} MB frei")
         total += freed
     if target:

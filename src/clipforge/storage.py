@@ -10,6 +10,11 @@ old modification time back. The cache keys (path + size + mtime, jobs.file_key) 
 Whisper and the LLM selection do not run again. Mode b sections are fetched again by the normal stage
 (missing files are not cached, see sources.load_sections).
 
+With [storage] clean_clips_after_copy the finished clip videos go too (export/, posting folders, clips/<id>/,
+best-of): they are in the storage folder. cleaned.json then also names the storage copy of each one; the review
+page plays and downloads that copy (remote()), and a new render first copies them back (restore_clips()) so
+unchanged clips are not rendered again. Editor preview videos (plate_*.mp4) stay, they are not in the storage.
+
 Only files inside the data folder are deleted, never the person's own video files.
 """
 
@@ -17,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 from pathlib import Path
 
 from .models import SourceInfo
@@ -31,6 +37,24 @@ def cfg(pipeline: dict) -> dict:
 def _inside(path: Path, folder: Path) -> bool:
     try:
         return path.resolve().is_relative_to(folder.resolve())
+    except OSError:
+        return False
+
+
+def _same_bytes(a: Path, b: Path, n: int = 1 << 20) -> bool:
+    """Same file content? (size first, then start and end compared: enough for rendered videos)"""
+    try:
+        if os.path.samefile(a, b):
+            return True
+        size = a.stat().st_size
+        if size != b.stat().st_size:
+            return False
+        with open(a, "rb") as fa, open(b, "rb") as fb:
+            if fa.read(n) != fb.read(n):
+                return False
+            fa.seek(max(0, size - n))
+            fb.seek(max(0, size - n))
+            return fa.read(n) == fb.read(n)
     except OSError:
         return False
 
@@ -58,7 +82,7 @@ def heavy_files(job, data_dir: Path) -> list[Path]:
     return [p for p in out if p.is_file()]
 
 
-def clean(job, pipeline: dict, data_dir: Path, log=print) -> int:
+def clean(job, pipeline: dict, data_dir: Path, log=print, copied: Path | None = None) -> int:
     """Delete the heavy files of a finished job (only with [storage] clean_after_copy). Returns bytes freed."""
     if not cfg(pipeline).get("clean_after_copy", False):
         return 0
@@ -76,12 +100,116 @@ def clean(job, pipeline: dict, data_dir: Path, log=print) -> int:
     if freed:
         job.path(FILE).write_text(json.dumps(seen, indent=1), encoding="utf-8")
         log(f"Platz frei gemacht: {freed / 1e6:.0f} MB (Quellvideo und Ton, Clips sind in der Ablage)")
+    if cfg(pipeline).get("clean_clips_after_copy", False) and copied is not None:
+        freed += clean_clips(job, copied, log)
     return freed
+
+
+def clip_twins(job, dest: Path) -> dict[Path, Path]:
+    """Every clip video of the job that has the same content in the storage copy dest: local -> storage file."""
+    exp = job.path("export")
+    twins: dict[Path, Path] = {}
+    for e in exp.glob("*.mp4") if exp.is_dir() else []:
+        d = dest / e.name
+        if d.is_file() and d.stat().st_size == e.stat().st_size:
+            twins[e] = d
+    mains = list(twins)
+    for v in exp.glob("posting/*/*.mp4") if exp.is_dir() else []:   # posting videos are the export ones
+        if (exp / v.name) in twins:
+            twins[v] = twins[exp / v.name]
+    for v in job.dir.rglob("*.mp4"):                  # clips/<id>/clip_<fmt>.mp4, best-of videos
+        rel = v.relative_to(job.dir).parts
+        if v in twins or len(rel) == 1 or rel[0] in ("export", "source") or v.name.startswith("plate_"):
+            continue
+        twin = next((twins[e] for e in mains if _same_bytes(v, e)), None)
+        if twin is not None:
+            twins[v] = twin
+    return twins
+
+
+def clean_clips(job, dest: Path, log=print) -> int:
+    """Delete the clip videos that are safe in the storage copy dest. Returns bytes freed (hard links count once)."""
+    seen = _load(job)
+    freed = 0
+    for local, remote_file in clip_twins(job, dest).items():
+        st = local.stat()
+        try:
+            local.unlink()
+        except OSError as e:          # e.g. the review page plays it right now
+            log(f"WARNUNG: {local.name} konnte nicht gelöscht werden: {e}")
+            continue
+        seen[str(local.resolve())] = [st.st_size, st.st_mtime, str(remote_file)]
+        if st.st_nlink <= 1:          # the last name of the file: now the space is free
+            freed += st.st_size
+    if seen:
+        job.path(FILE).write_text(json.dumps(seen, indent=1), encoding="utf-8")
+    if freed:
+        log(f"Clips nur noch in der Ablage: {freed / 1e6:.0f} MB frei gemacht")
+    return freed
+
+
+def remote(job, local: Path) -> Path | None:
+    """The storage copy of a deleted clip video (None if it was not deleted or the storage is not there)."""
+    rec = _load(job).get(str(Path(local).resolve()))
+    if rec and len(rec) > 2 and not Path(local).exists():
+        r = Path(rec[2])
+        return r if r.is_file() else None
+    return None
+
+
+def _in_export(job, name: str) -> bool:
+    try:
+        return Path(name).relative_to(job.dir.resolve()).parts[0] == "export"
+    except ValueError:
+        return False
+
+
+def remote_files(job, folder: Path) -> dict[str, Path]:
+    """Deleted clip videos of one folder (e.g. export/posting/tiktok) whose storage copy is there: name -> file."""
+    folder = Path(folder).resolve()
+    out = {}
+    for k, v in _load(job).items():
+        p = Path(k)
+        if len(v) > 2 and p.parent == folder and not p.exists() and Path(v[2]).is_file():
+            out[p.name] = Path(v[2])
+    return out
+
+
+def clips_away(job) -> bool:
+    """Are the exported clip videos of this job only in the storage folder now? (then a new copy would lose them)"""
+    return any(len(v) > 2 and _in_export(job, k) and not Path(k).exists() for k, v in _load(job).items())
+
+
+def restore_clips(job, log=print) -> int:
+    """Before a new render: copy the deleted clip videos back from the storage folder (old modification time),
+    so the cache keeps every clip that does not change. Files under export/ are made again by the export stage.
+    Returns the number of files back; a clip whose storage copy is missing is just rendered again."""
+    back = 0
+    seen = _load(job)
+    gone = [k for k, v in seen.items() if len(v) > 2 and _in_export(job, k)]
+    if gone:                           # export/ is made again by this run (names may change): forget those
+        for k in gone:
+            seen.pop(k)
+        job.path(FILE).write_text(json.dumps(seen, indent=1), encoding="utf-8")
+    for name, rec in seen.items():
+        p = Path(name)
+        if len(rec) < 3 or p.exists():
+            continue
+        r = Path(rec[2])
+        if not r.is_file():
+            continue
+        p.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(r, p)
+        back += 1
+    if back:
+        log(f"{back} Clips aus der Ablage zurückgeholt")
+        restore(job)
+    return back
 
 
 def restore(job) -> None:
     """A deleted file that was made again with the same size gets its old modification time back."""
-    for name, (size, mtime) in _load(job).items():
+    for name, (size, mtime, *_) in _load(job).items():
         p = Path(name)
         try:
             st = p.stat()

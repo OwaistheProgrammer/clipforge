@@ -564,6 +564,38 @@ export interface LearnView {
   created: number;
 }
 
+export type StorageDisk = {
+  root: string;
+  kind: 'local' | 'cloud';
+  total: number | null;
+  used: number | null;
+  free: number | null;
+  clipforge: number;
+};
+export type StorageLocation = {
+  id: string;
+  label: string;
+  kind: 'local' | 'cloud';
+  path: string;
+  bytes: number;
+  files: number;
+  note: string;
+  disk: string | null;
+  ready?: boolean;
+  parts: {label: string; path: string; bytes: number; files: number}[];
+};
+export type StorageUsage = {
+  measured_at: number;
+  seconds: number;
+  locations: StorageLocation[];
+  disks: StorageDisk[];
+  total_local: number;
+  total_cloud: number;
+};
+export const getStorageUsage = (fresh = false) =>
+  api<StorageUsage>('GET', `/api/storage/usage${fresh ? '?fresh=true' : ''}`);
+export const openStorageFolder = (path: string) => api<{ok: boolean}>('POST', '/api/storage/open', {path});
+
 export const getLearn = () => api<LearnView>('GET', '/api/learn');
 export const applyLearn = (keys: string[]) => api<LearnView>('POST', '/api/learn/apply', {keys});
 export const resetLearn = (keys?: string[]) => api<LearnView>('POST', '/api/learn/reset', keys ? {keys} : {});

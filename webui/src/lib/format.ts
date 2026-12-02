@@ -48,6 +48,14 @@ export function fmtClock(sec: number): string {
   return fmtTime(Math.round(Math.max(0, sec || 0)));
 }
 
+export function fmtBytes(b: number): string {
+  if (b >= 1e9) return `${(b / 1e9).toLocaleString('de-CH', {maximumFractionDigits: b >= 1e11 ? 0 : 1})} GB`;
+  if (b >= 1e6) return `${Math.round(b / 1e6).toLocaleString('de-CH')} MB`;
+  return `${Math.max(0, Math.round(b / 1e3)).toLocaleString('de-CH')} KB`;
+}
+export const fmtPercent = (part: number, whole: number) =>
+  whole > 0 ? `${((100 * part) / whole).toLocaleString('de-CH', {maximumFractionDigits: part / whole < 0.1 ? 1 : 0})} %` : '–';
+
 export const fmtFormat = (f: string) => f.replace('x', ':');
 export const fmtMaxLen = (s: number) => (s >= 120 ? `${Math.round(s / 60)} min` : `${s} s`);
 

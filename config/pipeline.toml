@@ -392,6 +392,8 @@ copy_to = ""                   # copy every finished export/ folder here (e.g. G
                                # config/local.toml: [paths] copy_to = "G:/Meine Ablage/ClipForge"
 clean_after_copy = true        # after the copy: delete the downloaded source video, audio.wav and mode b sections
                                # (cleaned.json); a new render downloads the source again, Whisper/LLM stay cached
+clean_clips_after_copy = true  # also the clip videos (they are in the storage folder): the review page plays them
+                               # from there, a new render copies them back first
 state_cache_s = 10.0          # the review page asks if a copy exists; looked up again after this many seconds
 
 [watch]                        # watch folders (clipforge watch add <folder> or the review page)
@@ -567,3 +569,9 @@ title_max = 100
 desc_max = 500
 tags = [3, 6]
 tone = "descriptive, searchable keywords"
+
+[usage]                        # storage page (where ClipForge keeps its files, how much space they take)
+cache_s = 300                  # sizes are measured again after this many seconds (or with the "Neu messen" button)
+ollama_dir = ""                # Ollama's model folder; empty: OLLAMA_MODELS or ~/.ollama/models
+storage_quota_gb = 0           # size of the cloud storage (e.g. 15 for a free Google account) for the percent;
+                               # 0 = unknown (the Drive app shows the PC's disk, not the account)

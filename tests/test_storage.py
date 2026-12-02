@@ -68,3 +68,30 @@ def test_slim_old_export_and_storage(tmp_path):
     (drive / "x" / "posting" / "tiktok" / "a.mp4").write_bytes(b"v" * 3)
     (drive / "x" / "a.mp4").write_bytes(b"v" * 3)
     assert storage.slim_storage(drive) == 8 and (drive / "x" / "a.mp4").exists()
+
+
+def test_clips_only_in_storage_then_back(tmp_path):
+    jd = tmp_path / "data" / "jobs" / "j1"
+    (jd / "clips" / "c1").mkdir(parents=True)
+    (jd / "export" / "posting" / "tiktok").mkdir(parents=True)
+    clip = jd / "clips" / "c1" / "clip_9x16.mp4"
+    clip.write_bytes(b"v" * 300)
+    os.utime(clip, (1_000_000, 1_000_000))
+    exp = jd / "export" / "01_a.mp4"
+    os.link(clip, exp)
+    os.link(exp, jd / "export" / "posting" / "tiktok" / "01_a.mp4")
+    (jd / "export" / "posting" / "tiktok" / "01_a.txt").write_text("t")
+    plate = jd / "clips" / "c1" / "plate_9x16.mp4"
+    plate.write_bytes(b"p")
+    drive = tmp_path / "drive" / "x"
+    drive.mkdir(parents=True)
+    (drive / "01_a.mp4").write_bytes(b"v" * 300)
+    job = Job.__new__(Job)
+    job.dir = jd
+    key = file_key(clip)
+    assert storage.clean_clips(job, drive) == 300                 # three names, one file
+    assert not clip.exists() and not exp.exists() and plate.exists()
+    assert storage.clips_away(job) and storage.remote(job, exp) == drive / "01_a.mp4"
+    assert set(storage.remote_files(job, jd / "export" / "posting" / "tiktok")) == {"01_a.mp4"}
+    assert storage.restore_clips(job) == 1                        # the clip back, export/ is made again by the run
+    assert file_key(clip) == key and not exp.exists() and not storage.clips_away(job)

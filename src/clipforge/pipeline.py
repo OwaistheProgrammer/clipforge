@@ -88,6 +88,7 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                              prof.get("mode_b_above_minutes"), mb.get("max_height", 1080)))
     # the source was deleted after the copy to the storage folder (storage.clean): download it again
     storage.ensure_source(job, settings.data_dir / "downloads", cookies_from_browser, mb.get("max_height", 1080), log)
+    storage.restore_clips(job, log)     # clips deleted after the copy: back from the storage folder (no re-render)
     src_info = job.load_model("source.json", SourceInfo)
     mode_b = src_info.mode == "b"
     if job.manifest.mode != ("B" if mode_b else "A"):
@@ -380,7 +381,7 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
         copied = None
         log(f"WARNUNG: Kopie in die Ablage fehlgeschlagen: {e}")
     if copied is not None:     # the clips are safe there: free the disk ([storage] clean_after_copy)
-        storage.clean(job, p, settings.data_dir, log)
+        storage.clean(job, p, settings.data_dir, log, copied)
     log(f"Fertig in {time.perf_counter() - t_start:.0f}s -> {job.path('export')}")
     return job.dir
 

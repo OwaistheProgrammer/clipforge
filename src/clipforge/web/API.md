@@ -104,6 +104,10 @@ set, the folder is missing (Drive not running), the job is rendering, nothing is
 After a copy the source video and audio.wav are deleted (`[storage] clean_after_copy`, `storage.py`); a new render downloads the source again.
 
 `GET /api/jobs/{job_id}/kits/{platform}.zip` → the posting kit of one platform, zipped on download from `export/posting/<platform>/` (not kept). `kits` in `GET /api/jobs/{job_id}` points there (older jobs: the stored ZIP under `/media/`).
+With `[storage] clean_clips_after_copy` the clip videos are deleted after the copy too; `/media/...` and the kit ZIP then use the storage copy (`storage.remote`, cleaned.json), 404 when the storage folder is not there.
+
+`GET /api/storage/usage[?fresh=true]` → `{measured_at, seconds, locations: [{id, label, kind: local|cloud, path, bytes, files, note, disk, ready?, parts: [{label, path, bytes, files}]}], disks: [{root, kind, total, used, free, clipforge}], total_local, total_cloud}` (usage.py, kept `[usage] cache_s`; cloud disks: `total` from `[usage] storage_quota_gb`, else null).
+`POST /api/storage/open` `{path}` → opens one of the measured folders in the file explorer (404 for any other path).
 
 Run options (M19): `parts` (seconds per part, the whole video in order instead of moments), `parts_from`, `parts_to`
 Run options (M21): `content` = `auto` | `talk` | `gameplay`. `GET /api/jobs/{id}` has `content` (`{kind, silent, wpm, why}` from content.json, null before the transcript); `GET /api/options` has `contents`.

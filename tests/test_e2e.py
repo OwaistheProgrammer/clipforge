@@ -333,14 +333,17 @@ def test_clean_after_copy_and_render_again(short_video, tmp_path, monkeypatch):
     assert not (tmp_path / "data" / "downloads" / "generic_test.mp4").exists()
     assert not (job_dir / "audio.wav").exists() and (job_dir / "cleaned.json").exists()
     # export: hard links, no ZIPs; storage folder: every video once
-    first = job_dir / res.clips[0].video
-    assert first.stat().st_nlink >= 2 and not list((job_dir / "export").glob("*.zip"))
+    assert not list((job_dir / "export").glob("*.zip"))
     copy = next(drive.iterdir())
     assert not list(copy.rglob("*.zip")) and not list((copy / "posting").rglob("*.mp4"))
     assert len(list(copy.glob("*.mp4"))) == len(res.clips)
+    # clip videos only in the storage folder now ([storage] clean_clips_after_copy)
+    assert not list(job_dir.rglob("clip_*.mp4")) and not list((job_dir / "export").rglob("*.mp4"))
 
     logs.clear()
     pipeline.run(url, settings, llm_fn=lambda p: pytest.fail("LLM asked again"), log=logs.append, job_dir=job_dir)
     assert len(calls) == 2                                           # the source was downloaded again
     text = "\n".join(logs)
     assert "[cache] transcribe" in text and "[cache] select" in text, text
+    assert "Clips aus der Ablage zurückgeholt" in text and "[cache] render" in text, text   # not rendered again
+    assert len(list(next(drive.iterdir()).glob("*.mp4"))) == len(res.clips)

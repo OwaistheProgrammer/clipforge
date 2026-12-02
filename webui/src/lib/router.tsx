@@ -11,7 +11,8 @@ export type Route =
   | {page: 'queue'}
   | {page: 'radar'}
   | {page: 'learn'}
-  | {page: 'settings'};
+  | {page: 'settings'}
+  | {page: 'storage'};
 
 const listeners = new Set<() => void>();
 function emit() {
@@ -55,6 +56,7 @@ export function parseRoute(path: string): Route {
   if (p[0] === 'radar') return {page: 'radar'};
   if (p[0] === 'learn') return {page: 'learn'};
   if (p[0] === 'settings') return {page: 'settings'};
+  if (p[0] === 'storage') return {page: 'storage'};
   return {page: 'videos'};
 }
 
@@ -67,6 +69,7 @@ export const hrefQueue = () => `${BASE}/queue`;
 export const hrefRadar = () => `${BASE}/radar`;
 export const hrefLearn = () => `${BASE}/learn`;
 export const hrefSettings = () => `${BASE}/settings`;
+export const hrefStorage = () => `${BASE}/storage`;
 export const hrefJob = (jobId: string, clipId?: string | null) =>
   `${BASE}/job/${encodeURIComponent(jobId)}${clipId ? `/${encodeURIComponent(clipId)}` : ''}`;
 export const hrefEditor = (jobId: string, clipId: string) => `${hrefJob(jobId, clipId)}/edit`;
