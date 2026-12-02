@@ -137,6 +137,17 @@ Useful options (on the review page when adding a video, or in the terminal with 
 | `--clips 5` | at most this many finished clips |
 | `--cookies-from-browser chrome` | for videos that need a login |
 
+**Own defaults:** in `config/local.toml` under `[pipeline]` you override single values of `config/pipeline.toml`
+just for you, e.g. `"clips.render_min_score" = 0` and `"clips.render_max" = 40` for as many clips as possible
+(plus `"clips.moments_per_10min" = 12`, `"clips.max_moments" = 40`). Measurements (eval) never use them.
+
+**Self-learning:** in the review page, paste the link of your post under "Gepostet" for a clip (YouTube Shorts,
+TikTok, Instagram). ClipForge fetches the views after 1, 3 and 7 days (no account). If a platform blocks that, type
+the numbers in. The "Gelernt" page (or `uv run clipforge learn`) shows what ClipForge derives from your decisions and
+the numbers: how much signals count, from which score clips are rendered, length, layout, style, hook. Nothing changes
+by itself: "Übernehmen" writes the value to `config/local.toml` under `[learned]`, "Zurücksetzen" removes it. Score
+suggestions need at least 30 clips from 3 videos.
+
 **Storage (e.g. Google Drive):** with Google Drive for desktop your Drive shows up as drive `G:`. Add to
 `config/local.toml`: `[paths]` `copy_to = "G:/My Drive/ClipForge"`. After every run ClipForge copies the finished
 `export/` folder there (`<date>_<title>_<job>`) and Drive uploads it. A new render replaces the old copy. If the folder

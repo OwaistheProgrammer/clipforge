@@ -27,6 +27,7 @@ import {
   ChevronRightIcon,
   ExclamationTriangleIcon,
   InformationCircleIcon,
+  LinkIcon,
   MegaphoneIcon,
   PencilSquareIcon,
   ScissorsIcon,
@@ -51,6 +52,7 @@ import {hrefEditor} from '../../lib/router';
 import {SafeZoneLayer} from '../../components/SafeZoneLayer';
 import {ScoreRing} from '../../components/ScoreRing';
 import {PostingPanel} from './PostingPanel';
+import {PostedPanel, usePosts} from './PostedPanel';
 
 const styles = stylex.create({
   player: {
@@ -210,6 +212,7 @@ export function ClipDetails({
   platformLabel: (n: string) => string;
 }) {
   const isNarrow = useMediaQuery('(max-width: 960px)');
+  const postStore = usePosts(job.job_id);
   const [draft, setDraft] = useState(c.title);
   const inputWrap = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -422,6 +425,20 @@ export function ClipDetails({
         }>
         <VStack paddingBlockStart={3}>
           <PostingPanel job={job} clip={c} platformLabel={platformLabel} />
+        </VStack>
+      </Collapsible>
+
+      <Collapsible
+        defaultIsOpen={false}
+        chevronPosition="end"
+        trigger={
+          <HStack gap={2} vAlign="center">
+            <Icon icon={LinkIcon} size="sm" color="accent" />
+            <Text type="label">Gepostet</Text>
+          </HStack>
+        }>
+        <VStack paddingBlockStart={3}>
+          <PostedPanel jobId={job.job_id} clipId={c.clip_id} store={postStore} />
         </VStack>
       </Collapsible>
 

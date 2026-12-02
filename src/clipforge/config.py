@@ -115,6 +115,18 @@ def load_settings(profile: str | None = None, data_dir: str | Path | None = None
         prof["transcribe_cloud"] = dict(local["transcribe"])
 
     paths = local.get("paths") if isinstance(local.get("paths"), dict) else {}
+    # one person's own pipeline values ([pipeline] "clips.render_max" = 40), then applied suggestions (M17 [learned]);
+    # never for measurements (use_local=False)
+    for table in ("pipeline", "learned") if use_local else ():
+        if not isinstance(local.get(table), dict):
+            continue
+        for dotted, value in local[table].items():
+            *head, last = str(dotted).split(".")
+            cur = pipeline
+            for part in head:
+                cur = cur.get(part) if isinstance(cur, dict) else None
+            if isinstance(cur, dict) and last in cur:
+                cur[last] = value
     if use_local and paths.get("copy_to"):                     # one person's storage folder (e.g. Google Drive)
         pipeline.setdefault("storage", {})["copy_to"] = str(paths["copy_to"])
     data = Path(data_dir or os.environ.get("CLIPFORGE_DATA_DIR") or paths.get("data_dir") or ROOT / "data").expanduser()

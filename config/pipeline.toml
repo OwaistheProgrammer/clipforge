@@ -307,6 +307,22 @@ position_y = [0.1, 0.95]       # caption centre, share of the height
 outline = [0, 20]
 words_per_line = [1, 8]
 
+[learn]                        # self-learning (M17): suggestions from your decisions and posted clips' numbers
+min_labels = 30                # clips with a decision or numbers needed before score suggestions
+min_jobs = 3                   # ... from at least this many videos
+min_auc_gain = 0.03            # suggest another signal weight only if it separates liked clips this much better
+min_acc_gain = 0.05            # suggest another render threshold only if it is this much more often right
+min_edits = 5                  # editor choices needed before a look suggestion
+min_share = 0.6                # ... and one value chosen in at least this share
+min_trims = 8                  # own clip times needed before a length suggestion
+trim_short = 0.85              # usual own length <= 85 % of the AI length: suggest short clips
+trim_long = 1.15               # usual own length >= 115 %: suggest long clips
+view_day = 7                   # posted clips: views after this many days count
+stats_days = [1, 3, 7]         # fetch the numbers of posted clips after these days (yt-dlp, no account)
+poll_min = 60                  # look for due posts this often (while clipforge ui runs)
+weights = [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.25, 1.5]
+thresholds = [50, 55, 60, 65, 70, 75, 80, 85, 90]
+
 [storage]
 copy_to = ""                   # copy every finished export/ folder here (e.g. Google Drive); set your own path in
                                # config/local.toml: [paths] copy_to = "G:/Meine Ablage/ClipForge"

@@ -10,6 +10,7 @@ export type Route =
   | {page: 'editor'; jobId: string; clipId: string}
   | {page: 'queue'}
   | {page: 'radar'}
+  | {page: 'learn'}
   | {page: 'settings'};
 
 const listeners = new Set<() => void>();
@@ -52,6 +53,7 @@ export function parseRoute(path: string): Route {
   if (p[0] === 'job' && p[1]) return {page: 'job', jobId: p[1], clipId: p[2] || null};
   if (p[0] === 'queue') return {page: 'queue'};
   if (p[0] === 'radar') return {page: 'radar'};
+  if (p[0] === 'learn') return {page: 'learn'};
   if (p[0] === 'settings') return {page: 'settings'};
   return {page: 'videos'};
 }
@@ -63,6 +65,7 @@ export function useRoute(): Route {
 export const hrefVideos = () => `${BASE}/`;
 export const hrefQueue = () => `${BASE}/queue`;
 export const hrefRadar = () => `${BASE}/radar`;
+export const hrefLearn = () => `${BASE}/learn`;
 export const hrefSettings = () => `${BASE}/settings`;
 export const hrefJob = (jobId: string, clipId?: string | null) =>
   `${BASE}/job/${encodeURIComponent(jobId)}${clipId ? `/${encodeURIComponent(clipId)}` : ''}`;

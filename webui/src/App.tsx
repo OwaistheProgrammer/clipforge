@@ -7,6 +7,7 @@ import {LinkProvider} from '@astryxdesign/core/Link';
 import {NavIcon} from '@astryxdesign/core/NavIcon';
 import {SideNav, SideNavHeading, SideNavItem, SideNavSection} from '@astryxdesign/core/SideNav';
 import {
+  AcademicCapIcon,
   Cog6ToothIcon,
   FilmIcon,
   QueueListIcon,
@@ -14,6 +15,7 @@ import {
   SignalIcon,
 } from '@heroicons/react/24/outline';
 import {
+  AcademicCapIcon as AcademicCapSolid,
   Cog6ToothIcon as Cog6ToothSolid,
   FilmIcon as FilmSolid,
   QueueListIcon as QueueListSolid,
@@ -24,11 +26,12 @@ import {Spinner} from '@astryxdesign/core/Spinner';
 import {QueueProvider, useQueue} from './lib/queue';
 import {UploadProvider} from './lib/uploads';
 import {GlobalDrop} from './components/GlobalDrop';
-import {hrefQueue, hrefRadar, hrefSettings, hrefVideos, RouterLink, useRoute} from './lib/router';
+import {hrefLearn, hrefQueue, hrefRadar, hrefSettings, hrefVideos, RouterLink, useRoute} from './lib/router';
 import {VideosPage} from './pages/VideosPage';
 import {ReviewPage} from './pages/ReviewPage';
 import {QueuePage} from './pages/QueuePage';
 import {RadarPage} from './pages/RadarPage';
+import {LearnPage} from './pages/LearnPage';
 import {SettingsPage} from './pages/SettingsPage';
 
 // The editor (with JASSUB glue, sliders, templates) is only loaded when someone opens it.
@@ -81,6 +84,13 @@ function Nav() {
           href={hrefRadar()}
           isSelected={route.page === 'radar'}
         />
+        <SideNavItem
+          label="Gelernt"
+          icon={AcademicCapIcon}
+          selectedIcon={AcademicCapSolid}
+          href={hrefLearn()}
+          isSelected={route.page === 'learn'}
+        />
       </SideNavSection>
       <Divider />
       <SideNavSection title="System" isHeaderHidden>
@@ -111,6 +121,8 @@ function Page() {
       return <QueuePage />;
     case 'radar':
       return <RadarPage />;
+    case 'learn':
+      return <LearnPage />;
     case 'settings':
       return <SettingsPage />;
     default:

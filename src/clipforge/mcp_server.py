@@ -183,6 +183,15 @@ def build(port: int = 8765, start_ui: bool = True, data_dir: str | None = None) 
             ui.call("POST", "/api/radar/check", json={})
         return radar_hits()
 
+    @mcp.tool(annotations=READ)
+    def learned() -> dict:
+        """What ClipForge learned from the person's review decisions and posted clips' numbers: data counts,
+        suggestions (not applied until the person clicks 'Übernehmen' on the 'Gelernt' page) and applied values."""
+        v = ui.call("GET", "/api/learn")
+        return {"info": v["info"], "applied": v["applied"],
+                "suggestions": [{k: s[k] for k in ("key", "current", "proposed", "title", "why", "is_applied")}
+                                for s in v["suggestions"]]}
+
     @mcp.tool(annotations=WRITE)
     def cancel_task(task_id: str) -> dict:
         """Cancel a waiting task at once, or a running one after its current step."""

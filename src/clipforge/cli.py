@@ -187,6 +187,46 @@ def _cmd_radar(args) -> int:
     return 0
 
 
+def _cmd_learn(args) -> int:
+    """Show what ClipForge learned; apply or undo suggestions (config/local.toml [learned])."""
+    from pathlib import Path
+
+    from . import learn
+    from .config import load_local, load_settings
+
+    settings = load_settings(None, args.data_dir)
+    shared = load_settings(None, args.data_dir, use_local=False).pipeline
+
+    def show():
+        return learn.view(Path(settings.data_dir), shared, load_local())
+    v = show()
+    if args.action == "apply":
+        try:
+            learn.apply(v["suggestions"], args.keys or [x["key"] for x in v["suggestions"]])
+        except ValueError as e:
+            raise SystemExit(str(e))
+        v = show()
+    elif args.action == "reset":
+        learn.reset(args.keys or None)
+        v = show()
+    i = v["info"]
+    print(f"Daten: {i['labels']} Clips mit Entscheid oder Zahlen ({i['liked']} gemocht, {i['not_liked']} nicht) "
+          f"aus {i['jobs']} Videos, {i['posts']} Posts ({i['posts_with_views']} mit Zahlen), "
+          f"{i['trims']} eigene Zeiten, {i['edits']} Editor-Änderungen.")
+    if i["labels"] < i["min_labels"]:
+        print(f"Für Score-Vorschläge braucht es mindestens {i['min_labels']} Clips aus {i['min_jobs']} Videos.")
+    for sug in v["suggestions"]:
+        mark = "AKTIV  " if sug["is_applied"] else "Vorschlag"
+        print(f"  {mark} {sug['key']}: {sug['current']} -> {sug['proposed']}  {sug['title']}. {sug['why']}")
+    if not v["suggestions"]:
+        print("  Noch keine Vorschläge.")
+    for k, a in v["applied"].items():
+        print(f"  angewendet: {k} = {a['value']} (Standard {a['default']})")
+    if v["suggestions"] and args.action == "show":
+        print("Übernehmen: clipforge learn apply [schlüssel]   Rückgängig: clipforge learn reset")
+    return 0
+
+
 def _cmd_queue(args) -> int:
     """The review server's queue (M14): add videos, list, pause, cancel."""
     if args.action == "add":
@@ -442,6 +482,10 @@ def main(argv: list[str] | None = None) -> int:
     ra.add_argument("action", choices=["list", "add", "remove", "check", "on", "off"])
     ra.add_argument("channels", nargs="*", help="@name, a YouTube channel link, twitch.tv/name or twitch:name")
     ra.set_defaults(func=_cmd_radar)
+    le = sub.add_parser("learn", help="self-learning (M17): suggestions from your decisions and posted clips")
+    le.add_argument("action", nargs="?", default="show", choices=["show", "apply", "reset"])
+    le.add_argument("keys", nargs="*", help="apply/reset: e.g. signals.weight (apply without keys: all)")
+    le.set_defaults(func=_cmd_learn)
 
     q = sub.add_parser("queue", help="queue of the review page: add videos, list, pause, cancel (M14)")
     q.add_argument("action", choices=["add", "list", "pause", "resume", "cancel"])

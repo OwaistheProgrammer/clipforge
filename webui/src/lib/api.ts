@@ -454,3 +454,72 @@ export const setRadar = (body: {add?: string[]; remove?: string[]; enabled?: boo
   api<RadarView>('POST', '/api/radar', body);
 export const checkRadar = () => api<RadarView & {found: number}>('POST', '/api/radar/check', {});
 export const queueRadarHit = (key: string) => api<RadarHit>('POST', '/api/radar/queue', {key});
+
+// ---------------------------------------------------------------- posted clips (M17)
+
+export interface PostStat {
+  t: number;
+  day: number;
+  mark?: number | null;
+  views: number | null;
+  likes: number | null;
+  comments: number | null;
+  manual: boolean;
+}
+
+export interface Post {
+  id: string;
+  job_id: string;
+  clip_id: string;
+  candidate_id: string | null;
+  platform: 'youtube' | 'tiktok' | 'instagram' | 'x' | 'twitch' | 'kick';
+  url: string;
+  added: number;
+  stats: PostStat[];
+  error: string | null;
+}
+
+export const getPosts = (jobId: string) =>
+  api<{posts: Post[]; stats_days: number[]}>('GET', `/api/posts?job=${encodeURIComponent(jobId)}`);
+export const addPost = (jobId: string, clipId: string, url: string) =>
+  api<Post>('POST', '/api/posts', {job_id: jobId, clip_id: clipId, url});
+export const deletePost = (id: string) => api<{ok: boolean}>('DELETE', `/api/posts/${encodeURIComponent(id)}`);
+export const setPostStats = (id: string, stats: {views: number; likes?: number; comments?: number}) =>
+  api<Post>('POST', `/api/posts/${encodeURIComponent(id)}/stats`, stats);
+export const refreshPost = (id: string) => api<Post>('POST', `/api/posts/${encodeURIComponent(id)}/refresh`, {});
+
+// ---------------------------------------------------------------- self-learning
+
+export interface LearnInfo {
+  labels: number;
+  liked: number;
+  not_liked: number;
+  jobs: number;
+  posts: number;
+  posts_with_views: number;
+  trims: number;
+  edits: number;
+  min_labels: number;
+  min_jobs: number;
+}
+
+export interface LearnSuggestion {
+  key: string;
+  current: unknown;
+  proposed: unknown;
+  title: string;
+  why: string;
+  metric: Record<string, unknown>;
+  is_applied: boolean;
+}
+
+export interface LearnView {
+  info: LearnInfo;
+  suggestions: LearnSuggestion[];
+  applied: Record<string, {value: unknown; default: unknown}>;
+  created: number;
+}
+
+export const getLearn = () => api<LearnView>('GET', '/api/learn');
+export const applyLearn = (keys: string[]) => api<LearnView>('POST', '/api/learn/apply', {keys});
+export const resetLearn = (keys?: string[]) => api<LearnView>('POST', '/api/learn/reset', keys ? {keys} : {});

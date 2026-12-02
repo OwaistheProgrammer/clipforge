@@ -262,3 +262,21 @@ local model (it loads first).
 `POST /api/radar/check` → checks all channels now, view + `{"found": n}`. `POST /api/radar/queue` `{"key"}` queues one hit
 by hand (404 if unknown). Trend score: 50 = usual views for the channel at this age, 75 = 2x, 100 = 4x or more.
 CLI: `clipforge radar add|remove|list|check|on|off`.
+
+
+### Posted clips and self-learning (M17)
+
+`GET /api/posts?job=<id>` → `{"posts": [{"id", "job_id", "clip_id", "candidate_id", "platform", "url", "added",
+"stats": [{"t", "day", "mark", "views", "likes", "comments", "manual"}], "error"}], "stats_days": [1, 3, 7]}`.
+`POST /api/posts` `{"job_id", "clip_id", "url"}` → the post (422 bad link or link of another clip, 404 unknown clip).
+`DELETE /api/posts/{id}`. `POST /api/posts/{id}/stats` `{"views", "likes"?, "comments"?}` numbers typed in by hand.
+`POST /api/posts/{id}/refresh` fetches the numbers now (yt-dlp metadata, no download). The server fetches due posts
+every `[learn] poll_min` minutes after the `stats_days` days.
+
+`GET /api/learn` → `{"info": {"labels", "liked", "not_liked", "jobs", "posts", "posts_with_views", "trims", "edits",
+"min_labels", "min_jobs"}, "suggestions": [{"key": "signals.weight", "current", "proposed", "title", "why", "metric",
+"is_applied"}], "applied": {"<key>": {"value", "default"}}}`. Suggestions are computed against the shared settings
+(config/pipeline.toml) from review.json of all jobs and posts.json.
+`POST /api/learn/apply` `{"keys": [...]}` writes them to config/local.toml `[learned]` (laid over the pipeline settings
+for new runs, never for eval/benchmarks). `POST /api/learn/reset` `{"keys"?: [...]}` removes them (no keys: all).
+CLI: `clipforge learn [apply|reset] [keys]`.

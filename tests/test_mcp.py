@@ -89,3 +89,9 @@ def test_radar_tools(mcp):
     assert len(r["channels"]) == 2 and r["hits"] == []
     assert call(server, "radar_watch", {"remove": ["twitch:xqc"]})["channels"] == ["UCX6OQ3DkcsbYNE6H8uQQuVA"]
     assert call(server, "radar_hits")["enabled"] is True
+
+
+def test_learned_tool(mcp):
+    server, c, tmp = mcp
+    r = call(server, "learned")
+    assert r["suggestions"] == [] and r["info"]["min_labels"] == 30

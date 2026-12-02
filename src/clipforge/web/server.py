@@ -25,6 +25,8 @@ from pydantic import ValidationError
 from .. import options as run_options
 from .. import brand, platforms, review, sources
 from ..stages import matte
+from .. import learn
+from ..posts import Posts
 from ..radar import Radar
 from .watch import Watcher
 from .queue import Queue, QueueLocked
@@ -985,6 +987,89 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
     def check_radar(body: dict = Body(default={})):
         found = radar.check(force=True)
         return {**radar.view(), "found": len(found)}
+
+    # posted clips and their numbers (M17): fetched after [learn] stats_days days
+    posts = Posts(Path(settings.data_dir), settings.pipeline.get("learn"))
+    app.state.posts = posts
+    if start_queue:
+        posts.start()
+
+    @app.get("/api/posts")
+    def get_posts(job: str | None = None):
+        return {"posts": posts.for_job(job) if job else posts.load(),
+                "stats_days": posts.cfg["stats_days"]}
+
+    @app.post("/api/posts")
+    def add_post(body: dict = Body(...)):
+        job_id, clip_id = str(body.get("job_id", "")), str(body.get("clip_id", ""))
+        job = store.job(job_id)
+        r = review.load(job).clips.get(clip_id)
+        plan = job.load_model("plan.json", Plan) if job.path("plan.json").exists() else None
+        cand = r.candidate_id if r else next((c.candidate_id for c in (plan.clips if plan else [])
+                                              if c.clip_id == clip_id), None)
+        if cand is None:
+            raise HTTPException(404, "Clip nicht gefunden")
+        try:
+            return posts.add(job_id, clip_id, str(body.get("url", "")), cand)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+
+    @app.delete("/api/posts/{post_id}")
+    def delete_post(post_id: str):
+        try:
+            posts.remove(post_id)
+        except KeyError:
+            raise HTTPException(404, "Post nicht gefunden")
+        return {"ok": True}
+
+    @app.post("/api/posts/{post_id}/stats")
+    def post_stats(post_id: str, body: dict = Body(...)):
+        def num(k):
+            v = body.get(k)
+            if v in (None, ""):
+                return None
+            try:
+                return int(v)
+            except (TypeError, ValueError):
+                raise HTTPException(422, f"{k}: bitte eine Zahl")
+        try:
+            return posts.set_stats(post_id, num("views"), num("likes"), num("comments"))
+        except KeyError:
+            raise HTTPException(404, "Post nicht gefunden")
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+
+    @app.post("/api/posts/{post_id}/refresh")
+    def refresh_post(post_id: str):
+        try:
+            posts.refresh(post_id)
+        except KeyError:
+            raise HTTPException(404, "Post nicht gefunden")
+        return next(p for p in posts.load() if p["id"] == post_id)
+
+    # self-learning (M17): suggestions from decisions and numbers, applied only on a click
+    def learn_view() -> dict:
+        from ..config import load_local
+        return learn.view(Path(settings.data_dir), load_settings(None, settings.data_dir, use_local=False).pipeline,
+                          load_local())
+
+    @app.get("/api/learn")
+    def get_learn():
+        return learn_view()
+
+    @app.post("/api/learn/apply")
+    def apply_learn(body: dict = Body(...)):
+        keys = [str(k) for k in body.get("keys", [])]
+        try:
+            learn.apply(learn_view()["suggestions"], keys)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        return learn_view()
+
+    @app.post("/api/learn/reset")
+    def reset_learn(body: dict = Body(default={})):
+        learn.reset([str(k) for k in body.get("keys", [])] or None)
+        return learn_view()
 
     @app.post("/api/radar/queue")
     def queue_radar_hit(body: dict = Body(...)):

@@ -149,6 +149,24 @@ und kommt sofort in die Warteschlange. Die Kopie kannst du später mit dem Ordne
 Solange die Prüfliste läuft, kommen neue Aufnahmen dort automatisch in die Warteschlange, sobald die Datei
 fertig geschrieben ist. `watch list` zeigt die Ordner, `watch off` pausiert.
 
+**Eigene Standardwerte:** In `config/local.toml` unter `[pipeline]` überschreibst du einzelne Werte aus
+`config/pipeline.toml` nur für dich, z. B. so viele Clips wie möglich:
+```toml
+[pipeline]
+"clips.moments_per_10min" = 12
+"clips.max_moments" = 40
+"clips.render_min_score" = 0
+"clips.render_max" = 40
+```
+Messungen (eval) nutzen diese Werte nie.
+
+**Selbstlernen:** Füge in der Prüfliste beim Clip unter «Gepostet» den Link deines Posts ein (YouTube Shorts, TikTok,
+Instagram). ClipForge holt die Aufrufe nach 1, 3 und 7 Tagen (ohne Konto). Sperrt eine Plattform das, trägst du die
+Zahlen von Hand ein. Die Seite «Gelernt» (oder `uv run clipforge learn`) zeigt, was ClipForge aus deinen Entscheiden
+und den Zahlen ableitet: wie stark Signale zählen, ab welchem Score gerendert wird, Länge, Layout, Stil, Hook.
+Nichts ändert sich von selbst: «Übernehmen» schreibt den Wert in `config/local.toml` unter `[learned]`,
+«Zurücksetzen» nimmt ihn wieder weg. Score-Vorschläge kommen erst ab 30 Clips aus 3 Videos.
+
 **Ablage (z. B. Google Drive):** Mit Google Drive für Desktop erscheint dein Drive als Laufwerk `G:`. Trag in
 `config/local.toml` ein:
 ```toml
