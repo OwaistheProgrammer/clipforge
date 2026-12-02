@@ -1222,6 +1222,19 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
         return FileResponse(tmp, media_type="application/zip", filename=f"kit_{name}.zip",
                             background=BackgroundTask(os.unlink, tmp))
 
+    @app.post("/api/shutdown")
+    def shutdown(body: dict = Body(default={})):
+        """The "Beenden" button: stop the review page server. A running task first answers 409 with its name;
+        with {"force": true} it stops anyway (the task starts again at its last stage on the next start)."""
+        running = [t for t in store.tasks.all() if t.get("state") == "running"]
+        if running and not body.get("force"):
+            raise HTTPException(409, f"Läuft gerade: {running[0].get('label') or running[0].get('kind')}")
+        stop = getattr(app.state, "stop", None)
+        if stop is None:
+            raise HTTPException(501, "Beenden geht nur, wenn ClipForge mit `clipforge ui` gestartet wurde")
+        threading.Timer(0.5, stop).start()          # answer first, then stop
+        return {"ok": True}
+
     @app.get("/api/storage/usage")
     def storage_usage(fresh: bool = False):
         """Where ClipForge keeps its files and how much space they take (usage.py, kept [usage] cache_s)."""
@@ -1289,5 +1302,8 @@ def serve(data_dir=None, host: str = "127.0.0.1", port: int = 8765, open_browser
     if open_browser:
         threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     # Ctrl+C: the review page keeps connections open (video, polling), so wait at most a few seconds for them
-    uvicorn.run(app, host=host, port=port, log_level="warning", timeout_graceful_shutdown=3)
+    server = uvicorn.Server(uvicorn.Config(app, host=host, port=port, log_level="warning",
+                                           timeout_graceful_shutdown=3))
+    app.state.stop = lambda: setattr(server, "should_exit", True)      # the "Beenden" button (/api/shutdown)
+    server.run()
     print("ClipForge Prüfliste beendet.")

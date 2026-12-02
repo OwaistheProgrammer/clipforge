@@ -302,3 +302,5 @@ every `[learn] poll_min` minutes after the `stats_days` days.
 `POST /api/learn/apply` `{"keys": [...]}` writes them to config/local.toml `[learned]` (laid over the pipeline settings
 for new runs, never for eval/benchmarks). `POST /api/learn/reset` `{"keys"?: [...]}` removes them (no keys: all).
 CLI: `clipforge learn [apply|reset] [keys]`.
+
+`POST /api/shutdown` `{force?}` → stops the server (the menu's "ClipForge beenden" button). A running task: 409 with its name; `force: true` stops anyway (the task continues at its last stage on the next start). 501 when the app was not started by `clipforge ui`.

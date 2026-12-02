@@ -47,6 +47,7 @@ English version: [GUIDE.md](GUIDE.md)
    ```
    Der Browser öffnet die Prüfliste (http://127.0.0.1:8765). Füge bei «Neues Video» einen Link oder einen
    Dateipfad ein und starte. Ein 20-Minuten-Video dauert etwa 5 bis 10 Minuten.
+   Beenden: Knopf **«ClipForge beenden»** unten im Menü (oder Ctrl+C im Fenster).
 
 Optional: Für Untertitel in Chinesisch, Arabisch, Hindi, Thai usw. lädst du einmal die passenden Schriften
 mit `uv run clipforge fonts` (ca. 30 MB).

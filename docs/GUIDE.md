@@ -46,6 +46,7 @@ Deutsche Version: [ANLEITUNG.md](ANLEITUNG.md)
    ```
    The browser opens the review page (http://127.0.0.1:8765). Under "Neues Video" (new video), paste a link or a
    file path and start. A 20-minute video takes about 5 to 10 minutes.
+   To stop: the **"ClipForge beenden"** button at the bottom of the menu (or Ctrl+C in the window).
 
 Optional: for captions in Chinese, Arabic, Hindi, Thai and other scripts, run `uv run clipforge fonts` once (about
 30 MB).

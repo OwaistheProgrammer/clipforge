@@ -297,3 +297,14 @@ def test_storage_usage_page(env):
     r = c.get("/api/storage/usage?fresh=true").json()
     assert {"data", "models", "program"} <= {l["id"] for l in r["locations"]} and r["disks"]
     assert c.post("/api/storage/open", json={"path": "C:/Windows"}).status_code == 404   # only measured folders
+
+
+def test_shutdown_button(env):
+    c, jd, tmp = env
+    assert c.post("/api/shutdown", json={}).status_code == 501            # TestClient: not started by serve()
+    stopped = []
+    c.app.state.stop = lambda: stopped.append(1)
+    assert c.post("/api/shutdown", json={}).json() == {"ok": True}
+    import time
+    time.sleep(0.8)
+    assert stopped == [1]

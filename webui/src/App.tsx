@@ -28,6 +28,10 @@ import {Spinner} from '@astryxdesign/core/Spinner';
 import {QueueProvider, useQueue} from './lib/queue';
 import {UploadProvider} from './lib/uploads';
 import {GlobalDrop} from './components/GlobalDrop';
+import {QuitButton} from './components/QuitButton';
+import {EmptyState} from '@astryxdesign/core/EmptyState';
+import {PowerIcon} from '@heroicons/react/24/outline';
+import {useState} from 'react';
 import {hrefLearn, hrefQueue, hrefRadar, hrefSettings, hrefStorage, hrefVideos, RouterLink, useRoute} from './lib/router';
 import {VideosPage} from './pages/VideosPage';
 import {ReviewPage} from './pages/ReviewPage';
@@ -40,7 +44,7 @@ import {StoragePage} from './pages/StoragePage';
 // The editor (with JASSUB glue, sliders, templates) is only loaded when someone opens it.
 const EditorPage = lazy(() => import('./pages/editor/EditorPage').then(m => ({default: m.EditorPage})));
 
-function Nav() {
+function Nav({onStopped}: {onStopped: () => void}) {
   const route = useRoute();
   const q = useQueue();
   const open = q.counts.running + q.counts.waiting;
@@ -49,6 +53,7 @@ function Nav() {
     <SideNav
       collapsible
       resizable={{defaultWidth: 248, minWidth: 200, maxWidth: 360, autoSaveId: 'cf-nav'}}
+      footer={<QuitButton onStopped={onStopped} />}
       header={
         <SideNavHeading
           heading="ClipForge"
@@ -143,11 +148,24 @@ function Page() {
 }
 
 export function App() {
+  const [stopped, setStopped] = useState(false);
+  if (stopped) {
+    return (
+      <AppShell contentPadding={8}>
+        <EmptyState
+          icon={<Icon icon={PowerIcon} size="lg" color="secondary" />}
+          title="ClipForge ist beendet."
+          description="Du kannst dieses Fenster schliessen. Wieder starten: uv run clipforge ui"
+          headingLevel={1}
+        />
+      </AppShell>
+    );
+  }
   return (
     <LinkProvider component={RouterLink}>
       <QueueProvider>
         <UploadProvider>
-          <AppShell contentPadding={0} sideNav={<Nav />}>
+          <AppShell contentPadding={0} sideNav={<Nav onStopped={() => setStopped(true)} />}>
             <Page />
           </AppShell>
           <GlobalDrop />
