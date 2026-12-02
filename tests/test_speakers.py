@@ -77,17 +77,20 @@ def test_reframe_follows_the_voice_where_the_mouth_is_unclear():
     assert reframe.speaker_points(tr, 10.0, LAY) is None                 # mouth only: nobody to follow
     pts = reframe.speaker_points(tr, 10.0, LAY, voice)
     assert pts[0][1] == pytest.approx(0.2) and pts[-1][1] == pytest.approx(0.8)
-    assert 4.0 <= next(t for t, x in pts if x > 0.5) <= 5.0             # switches right after the turn starts
+    assert 3.6 <= next(t for t, x in pts if x > 0.5) <= 4.0             # cuts just before the turn starts
     assert reframe.speaker_points(tr, 10.0, {**LAY, "speaker_voice": False}, voice) is None
 
 
-def test_unmatched_voice_does_not_jump_to_a_face_another_voice_owns():
-    # R's mouth moves while an unknown voice talks (e.g. someone off screen); R belongs to voice 1: stay on L
+def test_unmatched_voice_and_silence_keep_the_crop():
+    # R's mouth moves while an unknown voice talks (e.g. someone off screen): the crop stays on L
     tr = talk("L" * 15 + "R" * 15)
     voice = [SpeakerTurn(start=10.0, end=12.8, voice=0, face_x=0.2), SpeakerTurn(start=13.0, end=16.0, voice=2),
              SpeakerTurn(start=1.0, end=2.0, voice=1, face_x=0.8)]
     pts = reframe.speaker_points(tr, 10.0, LAY, voice)
     assert pts is None or all(x < 0.5 for _, x in pts)
+    fp = reframe.plan(tr, 1920, 1080, 1080, 1920, layout="crop", layout_cfg=LAY, clip_start=10.0, clip_end=16.0,
+                      voice=voice)
+    assert all(k.cx < 0.5 for k in fp.keyframes)
 
 
 def test_auto_takes_a_speaker_crop_instead_of_blur():
@@ -109,3 +112,39 @@ def test_diarize_runs_on_audio():
     audio = (0.05 * rng.standard_normal(16000 * 6)).astype(np.float32)   # 6 s of noise: no crash, few or no turns
     turns = speakers.diarize(audio, SPK)
     assert all(0 <= a <= b <= 6.5 for a, b, _ in turns)
+
+
+def test_close_people_get_a_cut_not_a_pan():
+    # two people only 0.2 apart: with known voices the crop cuts within one sample
+    rows = []
+    for k in range(40):
+        rows.append(FaceSample(t=k / 5, faces=[Face(x=0.3, y=0.3, w=0.1, h=0.2, score=0.9, track_id=0, mouth=1.0),
+                                              Face(x=0.5, y=0.3, w=0.1, h=0.2, score=0.9, track_id=1, mouth=1.0)]))
+    tr = Tracks(sample_fps=5, analysis_height=720, dominant_track_id=0, samples=rows)
+    voice = [SpeakerTurn(start=0.0, end=3.8, voice=0, face_x=0.35), SpeakerTurn(start=4.0, end=8.0, voice=1, face_x=0.55)]
+    fp = reframe.plan(tr, 1920, 1080, 1080, 1920, layout="crop", layout_cfg=LAY, clip_start=0.0, clip_end=8.0,
+                      voice=voice)
+    xs = [(k.t, k.cx) for k in fp.keyframes]
+    left = max(t for t, x in xs if x < 0.4)
+    right = min(t for t, x in xs if x > 0.5)
+    assert right - left <= 0.25 and 3.6 <= right <= 4.0
+
+
+def test_mouth_motion_ignores_small_shifts_but_sees_change():
+    from clipforge.stages.track import mouth_motion
+    rng = np.random.default_rng(1)
+    prev = (rng.random((120, 160)) * 255).astype(np.uint8)
+    box = (60, 60, 100, 80)
+    shifted = np.roll(prev, (2, 3), axis=(0, 1))                    # head/camera moved a little, mouth still
+    talking = prev.copy()
+    talking[66:76, 70:90] = 255 - talking[66:76, 70:90]             # the mouth opens
+    assert mouth_motion(shifted, prev, box) < 1.0
+    assert mouth_motion(talking, prev, box) > 20.0
+
+
+def test_joined_voice_gets_the_clearly_talking_face_per_turn():
+    pat = "L" * 20 + "R" * 20
+    tr = talk(pat)
+    turns = [SpeakerTurn(start=10.0, end=13.8, voice=0), SpeakerTurn(start=14.0, end=17.8, voice=0)]
+    out = speakers.check_turns(turns, tr, SPK)
+    assert [t.face_x for t in out] == [pytest.approx(0.2, abs=0.01), pytest.approx(0.8, abs=0.01)]

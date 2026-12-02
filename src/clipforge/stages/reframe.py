@@ -83,9 +83,10 @@ def speaker_points(tracks: Tracks, clip_start: float, cfg: dict,
                    voice: list[SpeakerTurn] | None = None) -> list[tuple[float, float]] | None:
     """Face centre x over time of the person who talks, or None when there is nobody to choose between (one
     person, or neither voice turns nor mouth data). voice (M18, speakers.json): a voice matched to a place in
-    the picture decides who talks; while an unmatched voice talks, the mouth motion decides among the faces no
-    other voice owns; without matched voices the mouth motion alone decides (as before M18). A new speaker must
-    talk for speaker_hold_s before the crop moves; when nobody talks, the crop stays on the last speaker."""
+    the picture decides who talks: the crop cuts to that face right away, speaker_voice_lead_s before the turn
+    (a cut slightly early feels on time). While nobody or an unmatched voice talks, the crop stays (a mouth that
+    always moves, wind or a scarf, would pull it to the wrong person). Without matched voices the mouth motion
+    decides as before M18: a new speaker must talk for speaker_hold_s before the crop moves."""
     if not cfg.get("speaker_follow", True):
         return None
     weights = _track_weights(tracks)
@@ -93,7 +94,7 @@ def speaker_points(tracks: Tracks, clip_start: float, cfg: dict,
     big = {tid for tid, v in weights.items() if total and v / total >= cfg.get("speaker_min_share", 0.15)}
     if not cfg.get("speaker_voice", True) or not any(v.face_x is not None for v in voice or ()):
         voice = []
-    owned = {v.face_x for v in voice if v.face_x is not None}
+    lead = cfg.get("speaker_voice_lead_s", 0.3)
     dx = cfg.get("speaker_place_dx", 0.1)
     if not (voice or (len(big) >= 2 and any(f.mouth is not None for s in tracks.samples for f in s.faces))):
         return None
@@ -112,17 +113,17 @@ def speaker_points(tracks: Tracks, clip_start: float, cfg: dict,
         for tid in big | set(here):
             m = here[tid].mouth if tid in here and here[tid].mouth is not None else 0.0
             hist.setdefault(tid, []).append(m)
-        turn = voice_at(voice, s.t)
-        said = _near(everyone, turn.face_x, dx) if turn else None
-        if said is not None:                      # the voice knows who talks: no guessing from the mouth
-            here[said] = everyone[said]
-            best, talks = said, said != current
+        if voice:                                 # the voice knows who talks: no guessing from the mouth
+            turn = voice_at(voice, s.t + lead)
+            said = _near(everyone, turn.face_x, dx) if turn and turn.face_x is not None else None
+            if said is not None:
+                here[said] = everyone[said]
+                if said != current:
+                    current, challenger, count = said, None, 0
+                    switches += 1
+            talks = False
         else:
-            if turn is not None:                  # an unmatched voice: not one of the faces another voice owns
-                cand = {t: f for t, f in here.items() if all(abs(f.x + f.w / 2 - x) > dx for x in owned)}
-            else:
-                cand = here
-            level = {tid: statistics.median(hist[tid][-win:]) for tid in cand}   # median: one noisy sample is no speech
+            level = {tid: statistics.median(hist[tid][-win:]) for tid in here}   # median: one noisy sample is no speech
             best = max(level, key=level.get) if level else None
             cur = statistics.median(hist[current][-win:]) if current in here and current in hist else 0.0
             talks = best is not None and best != current and level[best] >= thr and level[best] > cur
@@ -454,8 +455,11 @@ def plan(tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int,
         cx = min(max(float(manual), half_w), 1 - half_w)
     keys = [Keyframe(t=0.0, cx=round(cx, 4), cy=round(cy, 4))]
     if fc and mode == "crop" and cfg.get("follow") and cw < src_w and manual is None:
+        fcfg = cfg
+        if voiced > 0 and cfg.get("speaker_voice", True):    # known speakers: a change of person is a cut, not a pan
+            fcfg = {**cfg, "follow_jump": min(cfg["follow_jump"], cfg.get("speaker_cut_dx", 0.12))}
         keys = [Keyframe(t=round(t, 3), cx=round(x, 4), cy=round(cy, 4))
-                for t, x in follow_path(tracks, tracks.dominant_track_id, clip_start, cx, cy, half_w, cfg,
+                for t, x in follow_path(tracks, tracks.dominant_track_id, clip_start, cx, cy, half_w, fcfg,
                                         speaker_points(tracks, clip_start, cfg, voice))]
     zoom = []
     if mode == "crop" and peak is not None and cfg["peak_zoom"] > 1.0:

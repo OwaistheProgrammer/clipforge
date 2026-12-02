@@ -119,7 +119,8 @@ def match(turns: list[tuple[float, float, int]], tracks: Tracks, c: dict) -> dic
 def check_turns(turns: list[SpeakerTurn], tracks: Tracks, c: dict) -> list[SpeakerTurn]:
     """Per turn: does the matched face's mouth really move more than the others' (each against its own usual
     motion)? Cuts bring new people to the same place and the voice model can join two people's voices, so a
-    voice's place is only trusted where the mouths agree. Otherwise face_x = None (reframe uses the mouths)."""
+    voice's place is only trusted where the mouths agree. A turn without a trusted place gets the face whose
+    mouth clearly moves most in it (pick_*), else face_x = None (the crop stays)."""
     spots_ = places(tracks, c)
     series: dict[int, list[tuple[float, float]]] = {}
     for s in tracks.samples:
@@ -142,6 +143,12 @@ def check_turns(turns: list[SpeakerTurn], tracks: Tracks, c: dict) -> list[Speak
         mine = [k for k in z if abs(spots_[k]["cx"] - (t.face_x or -9)) < 1e-3]
         if t.face_x is not None and mine and any(z[j] > z[mine[0]] + c.get("turn_margin", 0.0) for j in z if j != mine[0]):
             t = t.model_copy(update={"face_x": None})
+        if t.face_x is None and len(z) >= 2 and t.end - t.start >= c.get("pick_min_s", 1.0):
+            # no (trusted) place for this voice, e.g. two similar voices joined: one mouth clearly moves most
+            best, second = sorted(z.values(), reverse=True)[:2]
+            if best >= c.get("pick_min_z", 0.3) and best - second >= c.get("pick_margin", 0.5):
+                k = max(z, key=z.get)
+                t = t.model_copy(update={"face_x": round(spots_[k]["cx"], 4)})
         out.append(t)
     return out
 

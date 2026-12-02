@@ -239,12 +239,14 @@ follow_max_speed = 0.35        # fastest pan in crop widths per second
 follow_jump = 0.25             # a face jump larger than this share of the source width = camera cut, crop jumps too
 follow_tolerance = 0.002       # keyframe simplification (share of the source width)
 speaker_follow = true          # crop: with 2+ people follow the one whose mouth moves (active speaker)
-speaker_mouth_min = 4.0        # mean grey change of the mouth patch that counts as talking
+speaker_mouth_min = 15.0       # mouth motion (RMS grey after aligning, track.mouth_motion) that counts as talking
 speaker_window_s = 1.0         # median of the mouth motion over this time
 speaker_hold_s = 0.6           # a new speaker must talk this long before the crop moves to them
 speaker_min_share = 0.15       # only people with at least this share of all face area count
 speaker_voice = true           # follow the voice from [speakers] when it is matched to a face (else mouth only)
 speaker_place_dx = 0.1         # a face this close (share of the width) to a voice's place is that voice
+speaker_voice_lead_s = 0.3     # with a known voice the crop cuts to the speaker this long before the turn starts
+speaker_cut_dx = 0.12          # with known voices a move larger than this (share of the width) is a cut, not a pan
 auto_speaker_share = 0.3       # auto: several people and a known speaker this share of the clip -> crop that jumps to the speaker (not blur)
 
 [speakers]                     # M18: who talks when, from the voice (sherpa-onnx, models from clipforge models)
@@ -262,6 +264,9 @@ min_place_share = 0.2          # a place counts as a person when a face is there
 min_place_area = 0.2           # ... and its face is at least this big next to the biggest one (no crowd)
 turn_margin = 0.0              # per turn: no other face's mouth may move more than this above the matched one's
 turn_min_samples = 2           # (each against its own usual motion; needs this many face samples in the turn)
+pick_min_s = 1.0               # a turn without a trusted voice place (two similar voices joined) of at least this
+pick_min_z = 0.3               # length goes to the face whose mouth moves clearly most: at least this much above its
+pick_margin = 0.5              # usual motion and this much more than the next face (in spreads of its own motion)
 
 [qc]                           # M8: technical checks of each finished clip (first output format)
 enabled = true

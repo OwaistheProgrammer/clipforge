@@ -15,7 +15,7 @@ from .. import sources, tools
 from ..config import ROOT
 from ..models import Face, FaceSample, ProbeInfo, Tracks
 
-VERSION = "2"
+VERSION = "3"
 
 
 def _ceil32(x: int) -> int:
@@ -57,9 +57,6 @@ def link_tracks(samples: list[FaceSample], iou_match: float, max_gap_s: float) -
     return max(weight, key=weight.get) if weight else None
 
 
-MOUTH_SIZE = (32, 16)     # mouth patches are compared at this size (w, h)
-
-
 def mouth_box(row, w: int, h: int) -> tuple[int, int, int, int] | None:
     """Pixel box around the mouth from YuNet landmarks (mouth corners = values 10-13), None when too small."""
     rx, ry, lx, ly = float(row[10]), float(row[11]), float(row[12]), float(row[13])
@@ -73,27 +70,21 @@ def mouth_box(row, w: int, h: int) -> tuple[int, int, int, int] | None:
     return (x0, y0, x1, y1) if x1 - x0 >= 4 and y1 - y0 >= 4 else None
 
 
-def _patch(gray, box):
-    x0, y0, x1, y1 = box
-    return cv2.resize(gray[y0:y1, x0:x1], MOUTH_SIZE, interpolation=cv2.INTER_AREA).astype("float32")
-
-
-def upper_box(row, w: int, h: int) -> tuple[int, int, int, int] | None:
-    """Eyes and forehead: moves with the head and the camera, but not when the person talks."""
-    x, y, fw, fh = float(row[0]), float(row[1]), float(row[2]), float(row[3])
-    x0, y0, x1, y1 = int(max(0, x + fw * 0.15)), int(max(0, y + fh * 0.1)), int(min(w, x + fw * 0.85)), int(min(h, y + fh * 0.45))
-    return (x0, y0, x1, y1) if x1 - x0 >= 4 and y1 - y0 >= 4 else None
-
-
-def mouth_motion(gray, prev_gray, box, prev_box, upper, prev_upper) -> float:
-    """Mouth change of one person between two samples minus the change of their upper face
-    (camera shake, head turns and light changes move both, talking moves only the mouth).
-    Boxes of the previous sample come from the same person, so a moving camera does not count."""
+def mouth_motion(gray, prev_gray, prev_box, pad: float = 0.25) -> float:
+    """How much the mouth changed since the previous sample: the previous mouth patch is searched near its old
+    place in the new picture (template matching) and the remaining difference (RMS grey) is the motion. The
+    search removes jitter of the landmarks and small head or camera moves, so a still mouth gives ~0 and a
+    talking one a clear value (M18: the old "mouth minus eyes" measure failed with glasses, hair and scarves)."""
     import numpy as np
-    m = float(np.abs(_patch(gray, box) - _patch(prev_gray, prev_box)).mean())
-    if upper and prev_upper:
-        m -= float(np.abs(_patch(gray, upper) - _patch(prev_gray, prev_upper)).mean())
-    return max(0.0, m)
+    x0, y0, x1, y1 = prev_box
+    tpl = prev_gray[y0:y1, x0:x1]
+    p = max(2, int((x1 - x0) * pad))
+    h, w = gray.shape[:2]
+    area = gray[max(0, y0 - p):min(h, y1 + p), max(0, x0 - p):min(w, x1 + p)]
+    if tpl.size == 0 or area.shape[0] < tpl.shape[0] or area.shape[1] < tpl.shape[1]:
+        return 0.0
+    res = cv2.matchTemplate(area.astype("float32"), tpl.astype("float32"), cv2.TM_SQDIFF)
+    return float(np.sqrt(max(float(res.min()), 0.0) / tpl.size))
 
 
 def detect(video: Path, start: float, end: float, src_w: int, src_h: int, fps: float,
@@ -104,7 +95,7 @@ def detect(video: Path, start: float, end: float, src_w: int, src_h: int, fps: f
     pw, ph = _ceil32(w), _ceil32(h)
     det = cv2.FaceDetectorYN.create(str(model), "", (pw, ph), score_threshold, 0.3, 5000)
     samples: list[FaceSample] = []
-    prev_gray, prev = None, []          # prev: (face, mouth box, upper box) of the last sample
+    prev_gray, prev = None, []          # prev: (face, mouth box) of the last sample
     for t, frame in tools.read_frames(video, start, end - start, fps, w, h, offset):
         padded = cv2.copyMakeBorder(frame, 0, ph - h, 0, pw - w, cv2.BORDER_CONSTANT, value=0)
         _, faces = det.detect(padded)
@@ -114,12 +105,12 @@ def detect(video: Path, start: float, end: float, src_w: int, src_h: int, fps: f
             for row in faces:
                 x, y, fw, fh, score = float(row[0]), float(row[1]), float(row[2]), float(row[3]), float(row[-1])
                 face = Face(x=max(0.0, x / w), y=max(0.0, y / h), w=fw / w, h=fh / h, score=round(score, 3))
-                box, up = mouth_box(row, w, h), upper_box(row, w, h)
+                box = mouth_box(row, w, h)
                 match = max(prev, key=lambda q: iou(face, q[0]), default=None)
                 if box and match and match[1] and iou(face, match[0]) >= 0.3:
-                    face.mouth = round(mouth_motion(gray, prev_gray, box, match[1], up, match[2]), 2)
+                    face.mouth = round(mouth_motion(gray, prev_gray, match[1]), 2)
                 out.append(face)
-                now.append((face, box, up))
+                now.append((face, box))
         samples.append(FaceSample(t=round(t, 3), faces=out))
         prev_gray, prev = gray, now
     return samples
