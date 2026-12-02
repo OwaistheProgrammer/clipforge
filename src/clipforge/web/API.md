@@ -97,6 +97,11 @@ Corrections count for every clip of this job.
 ```
 `GET /api/tasks` → the same for all tasks of this server run (newest first).
 
+`POST /api/jobs/{job_id}/storage` → the job's `storage` state: copies `export/` to the storage folder now
+(`[storage] copy_to`, set as `[paths] copy_to` in config/local.toml), replacing an older copy. 409 when no folder is
+set, the folder is missing (Drive not running), the job is rendering, nothing is rendered yet or a copy is running.
+`GET /api/jobs/{job_id}` has `storage`: `{configured, ready, folder, copied_at}` (looked up every `state_cache_s`).
+
 ## Upload (drag & drop)
 `POST /api/upload?name=<file name>&size=<bytes>`, raw file as body (`application/octet-stream`), only from this computer
 and this page → `{"path", "name", "size", "existing"}`. The file lands in `<data>/uploads/` (same name + size = no second

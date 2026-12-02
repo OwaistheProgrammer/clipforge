@@ -148,3 +148,19 @@ def test_joined_voice_gets_the_clearly_talking_face_per_turn():
     turns = [SpeakerTurn(start=10.0, end=13.8, voice=0), SpeakerTurn(start=14.0, end=17.8, voice=0)]
     out = speakers.check_turns(turns, tr, SPK)
     assert [t.face_x for t in out] == [pytest.approx(0.2, abs=0.01), pytest.approx(0.8, abs=0.01)]
+
+
+def test_big_head_move_is_no_talking():
+    from clipforge.stages.track import mouth_motion
+    rng = np.random.default_rng(2)
+    prev = (rng.random((160, 200)) * 255).astype(np.uint8)
+    box = (60, 60, 100, 80)
+    moved = np.roll(prev, (0, 25), axis=1)                          # head turned 25 px, mouth still
+    assert mouth_motion(moved, prev, box) > 20.0                     # around the old place only: looks like talking
+    assert mouth_motion(moved, prev, box, box=(85, 60, 125, 80)) < 1.0
+
+
+@pytest.mark.skipif(not speakers.available(C), reason="speaker models not downloaded (clipforge models)")
+def test_diarization_error_does_not_stop_the_clip(tmp_path):
+    out = speakers.plan(talk(PAT), 10, 26, tmp_path / "missing.wav", C)
+    assert out.turns == [] and out.note.startswith("failed")

@@ -180,6 +180,8 @@ copy_to = "G:/Meine Ablage/ClipForge"
 ```
 Nach jedem Lauf kopiert ClipForge den fertigen Ordner `export/` dorthin (`<Datum>_<Titel>_<Job>`), Drive lädt ihn hoch.
 Wird ein Video neu gerendert, ersetzt die Kopie die alte. Fehlt das Laufwerk, läuft alles normal weiter, nur ohne Kopie.
+Lief Drive beim Lauf nicht, kopierst du später in der Prüfliste über das Download-Menü: **In Google Drive kopieren**
+(der Eintrag zeigt auch, ob und wann schon kopiert wurde).
 
 **Trend-Radar** (Kanäle beobachten): auf der Seite «Trend-Radar» oder mit
 `uv run clipforge radar add @kanal twitch.tv/name`. Alle 30 Minuten schaut ClipForge die neuesten Videos dieser

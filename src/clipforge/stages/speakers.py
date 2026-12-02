@@ -163,8 +163,12 @@ def plan(tracks: Tracks, clip_start: float, clip_end: float, audio_path: Path, p
         return Speakers(note="models missing (uv run clipforge models)")
     pad = c.get("pad_s", 2.0)                          # a little context helps the voice model at the edges
     a = max(0.0, clip_start - pad)
-    audio = read_wav_range(audio_path, a, clip_end + pad - a)
-    raw = [(round(s + a, 3), round(e + a, 3), v) for s, e, v in diarize(audio, c)]
+    try:
+        audio = read_wav_range(audio_path, a, clip_end + pad - a)
+        found = diarize(audio, c)
+    except Exception as e:      # noqa: BLE001  optional helper: without it reframe uses the mouths
+        return Speakers(note=f"failed: {type(e).__name__}: {str(e)[:150]}")
+    raw = [(round(s + a, 3), round(e + a, 3), v) for s, e, v in found]
     raw = [(max(s, clip_start), min(e, clip_end), v) for s, e, v in raw if e > clip_start and s < clip_end]
     faces = match(raw, tracks, c)
     turns = check_turns([SpeakerTurn(start=s, end=e, voice=v, face_x=faces.get(v)) for s, e, v in raw], tracks, c)

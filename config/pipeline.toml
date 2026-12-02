@@ -350,6 +350,7 @@ thresholds = [50, 55, 60, 65, 70, 75, 80, 85, 90]
 [storage]
 copy_to = ""                   # copy every finished export/ folder here (e.g. Google Drive); set your own path in
                                # config/local.toml: [paths] copy_to = "G:/Meine Ablage/ClipForge"
+state_cache_s = 10.0           # the review page asks if a copy exists; looked up again after this many seconds
 
 [watch]                        # watch folders (clipforge watch add <folder> or the review page)
 poll_s = 10                    # look for new files this often

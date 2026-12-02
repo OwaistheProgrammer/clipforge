@@ -109,7 +109,8 @@ def speaker_points(tracks: Tracks, clip_start: float, cfg: dict,
     switches = 0
     for s in tracks.samples:
         everyone = {f.track_id: f for f in s.faces}
-        here = {tid: f for tid, f in everyone.items() if tid in big}
+        # with voices every face counts (the tracker splits people into short tracks), without only the big ones
+        here = dict(everyone) if voice else {tid: f for tid, f in everyone.items() if tid in big}
         for tid in big | set(here):
             m = here[tid].mouth if tid in here and here[tid].mouth is not None else 0.0
             hist.setdefault(tid, []).append(m)

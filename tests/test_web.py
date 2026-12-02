@@ -220,3 +220,21 @@ def test_export_copy_to_storage(env):
     (jd / "export" / "02_new.mp4").write_bytes(b"2")
     dest2 = export.copy_out(job, {"storage": {"copy_to": str(drive)}}, log=lambda *a: None)
     assert [p.name for p in drive.iterdir()] == [dest2.name] and sorted(x.name for x in dest2.iterdir()) == ["02_new.mp4"]
+
+
+def test_storage_button(env):
+    c, jd, tmp = env
+    app_settings = c.app.state.store.settings
+    assert c.get(f"/api/jobs/{JOB}").json()["storage"]["configured"] is False
+    assert c.post(f"/api/jobs/{JOB}/storage").status_code == 409                  # no folder set
+    drive = tmp / "drive"
+    app_settings.pipeline.setdefault("storage", {}).update(copy_to=str(drive), state_cache_s=0)
+    r = c.post(f"/api/jobs/{JOB}/storage")
+    assert r.status_code == 409 and "Google Drive" in r.json()["detail"]           # folder missing
+    drive.mkdir()
+    st = c.get(f"/api/jobs/{JOB}").json()["storage"]
+    assert st["ready"] is True and st["folder"] is None
+    (jd / "export").mkdir(exist_ok=True)
+    (jd / "export" / "01_clip.mp4").write_bytes(b"1")
+    st = c.post(f"/api/jobs/{JOB}/storage").json()
+    assert st["folder"] and (Path(st["folder"]) / "01_clip.mp4").exists() and st["copied_at"]

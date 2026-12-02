@@ -15,7 +15,7 @@ from .. import sources, tools
 from ..config import ROOT
 from ..models import Face, FaceSample, ProbeInfo, Tracks
 
-VERSION = "3"
+VERSION = "4"
 
 
 def _ceil32(x: int) -> int:
@@ -70,21 +70,27 @@ def mouth_box(row, w: int, h: int) -> tuple[int, int, int, int] | None:
     return (x0, y0, x1, y1) if x1 - x0 >= 4 and y1 - y0 >= 4 else None
 
 
-def mouth_motion(gray, prev_gray, prev_box, pad: float = 0.25) -> float:
+def mouth_motion(gray, prev_gray, prev_box, pad: float = 0.25, box=None) -> float:
     """How much the mouth changed since the previous sample: the previous mouth patch is searched near its old
-    place in the new picture (template matching) and the remaining difference (RMS grey) is the motion. The
-    search removes jitter of the landmarks and small head or camera moves, so a still mouth gives ~0 and a
-    talking one a clear value (M18: the old "mouth minus eyes" measure failed with glasses, hair and scarves)."""
+    place and near the new mouth box (box, from the current landmarks) in the new picture (template matching);
+    the remaining difference (RMS grey) is the motion. The search removes jitter of the landmarks and head or
+    camera moves, so a still mouth gives ~0 and a talking one a clear value (M18: the old "mouth minus eyes"
+    measure failed with glasses, hair and scarves)."""
     import numpy as np
     x0, y0, x1, y1 = prev_box
-    tpl = prev_gray[y0:y1, x0:x1]
+    tpl = prev_gray[y0:y1, x0:x1].astype("float32")
     p = max(2, int((x1 - x0) * pad))
     h, w = gray.shape[:2]
-    area = gray[max(0, y0 - p):min(h, y1 + p), max(0, x0 - p):min(w, x1 + p)]
-    if tpl.size == 0 or area.shape[0] < tpl.shape[0] or area.shape[1] < tpl.shape[1]:
-        return 0.0
-    res = cv2.matchTemplate(area.astype("float32"), tpl.astype("float32"), cv2.TM_SQDIFF)
-    return float(np.sqrt(max(float(res.min()), 0.0) / tpl.size))
+    best = None
+    for bx0, by0, bx1, by1 in [prev_box] + ([box] if box else []):
+        cx, cy = (bx0 + bx1) // 2, (by0 + by1) // 2          # same size as the template, centred on this box
+        ax0, ay0 = cx - (x1 - x0) // 2 - p, cy - (y1 - y0) // 2 - p
+        area = gray[max(0, ay0):min(h, ay0 + (y1 - y0) + 2 * p), max(0, ax0):min(w, ax0 + (x1 - x0) + 2 * p)]
+        if tpl.size == 0 or area.shape[0] < tpl.shape[0] or area.shape[1] < tpl.shape[1]:
+            continue
+        res = float(cv2.matchTemplate(area.astype("float32"), tpl, cv2.TM_SQDIFF).min())
+        best = res if best is None else min(best, res)
+    return 0.0 if best is None else float(np.sqrt(max(best, 0.0) / tpl.size))
 
 
 def detect(video: Path, start: float, end: float, src_w: int, src_h: int, fps: float,
@@ -108,7 +114,7 @@ def detect(video: Path, start: float, end: float, src_w: int, src_h: int, fps: f
                 box = mouth_box(row, w, h)
                 match = max(prev, key=lambda q: iou(face, q[0]), default=None)
                 if box and match and match[1] and iou(face, match[0]) >= 0.3:
-                    face.mouth = round(mouth_motion(gray, prev_gray, match[1]), 2)
+                    face.mouth = round(mouth_motion(gray, prev_gray, match[1], box=box), 2)
                 out.append(face)
                 now.append((face, box))
         samples.append(FaceSample(t=round(t, 3), faces=out))

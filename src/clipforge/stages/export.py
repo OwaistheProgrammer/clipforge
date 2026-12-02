@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import shutil
+import time
 import unicodedata
 import zipfile
 from pathlib import Path
@@ -201,6 +202,29 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
     return {"outputs": outputs}
 
 
+_STATE: dict[tuple[str, str], tuple[float, dict]] = {}     # (folder, job) -> (time, state): Drive folders are slow
+
+
+def storage_state(job, pipeline: dict, fresh: bool = False) -> dict:
+    """For the review page: is a storage folder set, is it there (Drive running), and the copy of this job.
+    Kept [storage] state_cache_s seconds (the page asks every few seconds); fresh=True looks again."""
+    st = pipeline.get("storage") or {}
+    target = str(st.get("copy_to") or "").strip()
+    if not target:
+        return {"configured": False, "ready": False, "folder": None, "copied_at": None}
+    jid = job.manifest.job_id
+    key = (target, jid)
+    hit = _STATE.get(key)
+    if hit and not fresh and time.monotonic() - hit[0] < st.get("state_cache_s", 10.0):
+        return hit[1]
+    root = Path(target).expanduser()
+    found = [d for d in root.glob(f"{jid[:8]}_*_{jid[-6:]}") if d.is_dir()] if root.is_dir() else []
+    out = {"configured": True, "ready": root.is_dir(), "folder": str(found[0]) if found else None,
+           "copied_at": found[0].stat().st_mtime if found else None}
+    _STATE[key] = (time.monotonic(), out)
+    return out
+
+
 def copy_out(job, pipeline: dict, log=print) -> Path | None:
     """[storage] copy_to (e.g. a Google Drive folder, set in config/local.toml [paths] copy_to): a copy of export/
     goes to <copy_to>/<date>_<title>_<job>/ after every run (replaced when the job is rendered again).
@@ -216,10 +240,14 @@ def copy_out(job, pipeline: dict, log=print) -> Path | None:
     info = job.load_model("source.json", SourceInfo)
     jid = job.manifest.job_id
     name = f"{jid[:8]}_{slug(info.title or Path(info.original).stem)}_{jid[-6:]}"
+    tmp = root / f".{name}.part"                  # copy first: a failed copy keeps the old one
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    shutil.copytree(src, tmp)
     for old in root.glob(f"*_{jid[-6:]}"):       # the same job again (title may have changed): replace
         if old.is_dir() and old.name.startswith(jid[:8]):
             shutil.rmtree(old)
     dest = root / name
-    shutil.copytree(src, dest)
+    tmp.rename(dest)
     log(f"Kopie in der Ablage: {dest}")
     return dest

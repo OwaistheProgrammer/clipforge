@@ -34,7 +34,7 @@ from ..config import STYLES_DIR, Settings, load_settings, shared_profile
 from ..jobs import Job
 from ..models import (Candidates, ClipEdit, ClipQc, ClipReview, Plan, Transcript, PlannedClip, ProbeInfo, Reframe,
                       Results, SourceInfo)
-from ..stages import boundaries, ingest, quality
+from ..stages import boundaries, export, ingest, quality
 
 STATIC = Path(__file__).parent / "static"    # the review page, built from webui/ (Astryx, React)
 TEMPLATES = "templates"          # <data>/templates/<name>.json: editor looks to reuse (M13)
@@ -288,6 +288,7 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
                 "safe_zones": {f: z for f in o["formats"] if (z := platforms.safe_zone(p, f))},
                 "platforms": platform_list(),
                 "options_known": opts is not None, "dirty": dirty, "busy": store.tasks.busy_job(job_id),
+                "storage": export.storage_state(job, settings.pipeline),
                 "clips": clips, "moments": moments, "warnings": res.warnings if res else [],
                 "kits": {n: u for n, rel in (res.kits if res else {}).items() if (u := media_url(job, rel))},
                 "collection": ({**res.collection, "url": media_url(job, res.collection["video"]),
@@ -466,6 +467,33 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
         review.log_correction(settings.data_dir, job, {"kind": "add", "clip_id": cid, "candidate_id": moment_id,
                                                        "score": m.score, "start": s, "end": e})
         return clip_view(job, cid)
+
+    copy_locks: dict[str, threading.Lock] = {}     # one storage copy per job at a time (double click)
+
+    @app.post("/api/jobs/{job_id}/storage")
+    def copy_to_storage(job_id: str):
+        """Copy the finished clips (export/) to the storage folder (config/local.toml [paths] copy_to) now, e.g.
+        when Google Drive was not running after the last run. Normal runs copy by themselves."""
+        job = store.job(job_id)
+        state = export.storage_state(job, settings.pipeline, fresh=True)
+        if not state["configured"]:
+            raise HTTPException(409, "Kein Ablage-Ordner eingerichtet (config/local.toml [paths] copy_to)")
+        if not state["ready"]:
+            raise HTTPException(409, "Ablage-Ordner nicht gefunden. Läuft Google Drive?")
+        if store.tasks.busy_job(job_id):
+            raise HTTPException(409, "Der Job wird gerade gerendert, bitte danach kopieren")
+        if not job.path("export").is_dir():
+            raise HTTPException(409, "Noch keine fertigen Clips")
+        lock = copy_locks.setdefault(job_id, threading.Lock())
+        if not lock.acquire(blocking=False):
+            raise HTTPException(409, "Wird schon kopiert")
+        try:
+            export.copy_out(job, settings.pipeline, log=lambda *a: None)
+        except OSError as e:
+            raise HTTPException(500, f"Kopieren fehlgeschlagen: {e}") from e
+        finally:
+            lock.release()
+        return export.storage_state(job, settings.pipeline, fresh=True)
 
     @app.post("/api/jobs/{job_id}/render")
     def render(job_id: str):

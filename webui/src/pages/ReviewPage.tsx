@@ -25,6 +25,7 @@ import {
   ArrowLeftIcon,
   ArrowPathIcon,
   ArchiveBoxArrowDownIcon,
+  CloudArrowUpIcon,
   FilmIcon,
   TrophyIcon,
   InformationCircleIcon,
@@ -106,6 +107,7 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
   const [help, setHelp] = useState(false);
   const [zoneOn, setZoneOn] = useState(() => lsGet('cf.safezone') === '1');
   const [shownTaskId, setShownTaskId] = useState<string | null>(null);
+  const [copying, setCopying] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [showBest, setShowBest] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -539,6 +541,32 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
     });
   }
   if (!downloadItems.length) downloadItems.push({label: 'Noch nichts zum Herunterladen', isDisabled: true});
+  const st = job.storage;
+  if (st?.configured) {
+    const copied = st.copied_at ? new Date(st.copied_at * 1000).toLocaleString('de-CH', {dateStyle: 'short', timeStyle: 'short'}) : null;
+    downloadItems.push({
+      label: copying ? 'Wird kopiert …' : copied ? 'Nochmal in Google Drive kopieren' : 'In Google Drive kopieren',
+      description: !st.ready
+        ? 'Ablage-Ordner nicht gefunden. Läuft Google Drive?'
+        : copied
+          ? `Schon in der Ablage (${copied})`
+          : 'Noch nicht in der Ablage',
+      icon: <Icon icon={CloudArrowUpIcon} size="sm" />,
+      isDisabled: copying || !st.ready || busy || !job.clips.some(c => c.rendered),
+      onClick: async () => {
+        setCopying(true);
+        try {
+          await api('POST', `/api/jobs/${enc(jobId)}/storage`);
+          showToast({body: 'Clips in Google Drive kopiert. Drive lädt sie jetzt hoch.'});
+          void load(true);
+        } catch (e) {
+          showToast({type: 'error', body: errorText(e)});
+        } finally {
+          setCopying(false);
+        }
+      },
+    });
+  }
 
   const list = (
     <ClipList

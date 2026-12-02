@@ -156,7 +156,8 @@ in `config/pipeline.toml` (`enabled = false` turns it off).
 **Storage (e.g. Google Drive):** with Google Drive for desktop your Drive shows up as drive `G:`. Add to
 `config/local.toml`: `[paths]` `copy_to = "G:/My Drive/ClipForge"`. After every run ClipForge copies the finished
 `export/` folder there (`<date>_<title>_<job>`) and Drive uploads it. A new render replaces the old copy. If the folder
-is missing, everything runs as usual, just without the copy.
+is missing, everything runs as usual, just without the copy. If Drive was not running, copy later from the review
+page's download menu: **Copy to Google Drive** (it also shows whether and when the clips were copied).
 
 **Trend radar** (watch channels): use the "Trend-Radar" page, or `uv run clipforge radar add @channel twitch.tv/name`.
 Every 30 minutes ClipForge looks at the newest videos of these channels. When one runs much better than usual for that

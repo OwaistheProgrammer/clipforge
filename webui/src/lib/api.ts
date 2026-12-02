@@ -154,6 +154,15 @@ export interface Job {
   clips: Clip[];
   moments: Moment[];
   warnings: string[];
+  storage?: StorageState;
+}
+
+/** Copy of the finished clips in the storage folder (e.g. Google Drive), config/local.toml [paths] copy_to. */
+export interface StorageState {
+  configured: boolean;
+  ready: boolean;
+  folder: string | null;
+  copied_at: number | null;
 }
 
 export interface Word {

@@ -115,7 +115,7 @@ class Posts:
     def due(self, p: dict, now: float) -> bool:
         """A checkpoint day (1, 3, 7) has passed that has no numbers yet."""
         age = (now - p["added"]) / 86400
-        done = {s.get("mark") for s in p["stats"]}
+        done = {m for s in p["stats"] for m in s.get("marks", [s.get("mark")])}
         return any(age >= d and d not in done for d in self.cfg["stats_days"])
 
     def refresh(self, post_id: str | None = None, now: float | None = None) -> int:
@@ -141,9 +141,11 @@ class Posts:
                     continue
                 age = (now - q["added"]) / 86400
                 if st:
-                    marks = [d for d in self.cfg["stats_days"] if age >= d and d not in {s.get("mark") for s in q["stats"]}]
+                    done = {m for s in q["stats"] for m in s.get("marks", [s.get("mark")])}
+                    marks = [d for d in self.cfg["stats_days"] if age >= d and d not in done]
+                    # a late fetch (PC was off) stands for every checkpoint it passed, not only the last
                     q["stats"].append({"t": now, "day": round(age, 2), "mark": max(marks) if marks else None,
-                                       **st, "manual": False})
+                                       "marks": marks, **st, "manual": False})
                     q["error"] = None
                     n += 1
                 else:

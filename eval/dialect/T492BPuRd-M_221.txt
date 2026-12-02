@@ -2,7 +2,7 @@
 # file: data/dialect/T492BPuRd-M_221.mp3  (start 221.4 s in the video)
 # Listen and correct the text below to what is really said, in standard German.
 # Then change 'status: checked' to 'status: checked'. Lines starting with # are ignored.
-source: C:\Users\jasda\Desktop\clipping\data\golden\T492BPuRd-M.mp4
+source: data/golden/T492BPuRd-M.mp4
 start: 221.4
 status: checked
 

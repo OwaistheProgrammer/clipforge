@@ -162,6 +162,7 @@ class Radar:
         self.client_factory = client_factory or (lambda: httpx.Client(timeout=self.cfg["timeout_s"],
                                                                      follow_redirects=True))
         self.lock = threading.Lock()
+        self.check_lock = threading.Lock()
         self.stop = threading.Event()
         self.thread: threading.Thread | None = None
 
@@ -254,22 +255,35 @@ class Radar:
         return None
 
     def check(self, now: float | None = None, force: bool = False) -> list[dict]:
-        """Look at all channels once. New hits are queued (auto_queue). Returns this pass's new hits."""
+        """Look at all channels once. New hits are queued (auto_queue). Returns this pass's new hits.
+        The network is asked without holding the lock, so the radar page stays usable during a check."""
         now = time.time() if now is None else now
         cfg = self.cfg
         found: list[dict] = []
-        with self.lock:
-            d = self.load()
-            if not d["enabled"] and not force:
-                return []
+        with self.check_lock:                       # one check at a time (background loop + button)
+            with self.lock:
+                d = self.load()
+                if not d["enabled"] and not force:
+                    return []
+                channels = [dict(c) for c in d["channels"]]
+            fetched: dict[str, tuple[str, list[dict]] | Exception] = {}
             with self.client_factory() as client:
-                for c in d["channels"]:
+                for c in channels:
                     try:
-                        name, videos = self._videos(client, c)
+                        fetched[c["key"]] = self._videos(client, c)
                     except (httpx.HTTPError, ValueError, KeyError, ET.ParseError) as e:
-                        d["errors"][c["key"]] = str(e)[:160]
+                        fetched[c["key"]] = e
                         self.log(f"radar: {c['key']}: {e}")
+            with self.lock:
+                d = self.load()
+                for c in d["channels"]:
+                    res = fetched.get(c["key"])
+                    if res is None:                 # added during the check: next time
                         continue
+                    if isinstance(res, Exception):
+                        d["errors"][c["key"]] = str(res)[:160]
+                        continue
+                    name, videos = res
                     d["errors"].pop(c["key"], None)
                     c["name"] = name or c.get("name") or c["key"]
                     scores = trend_scores(videos, now, cfg)
@@ -282,25 +296,28 @@ class Radar:
                                     h.update(score=scores[v["id"]], views=v["views"])
                             continue
                         age_h = (now - v["published"]) / 3600
-                        s = scores.get(v["id"])
+                        sc = scores.get(v["id"])
                         too_old = age_h > cfg["max_age_h"]
-                        if too_old or (v.get("short") and cfg["skip_shorts"]) or s is None or s < cfg["min_score"]:
+                        if too_old or (v.get("short") and cfg["skip_shorts"]) or sc is None or sc < cfg["min_score"]:
                             if too_old:
                                 d["seen"][key] = "old"      # never a hit any more
                             continue                       # young and not (yet) hot: look again next time
                         d["seen"][key] = "hit"
                         found.append({"key": key, "platform": c["platform"], "channel": c["name"],
                                       "channel_key": c["key"], "id": v["id"], "url": v["url"], "title": v["title"],
-                                      "views": v["views"], "score": s, "age_h": round(age_h, 1),
+                                      "views": v["views"], "score": sc, "age_h": round(age_h, 1),
                                       "published": v["published"], "duration": v.get("duration"), "found": now,
                                       "status": "new", "note": None, "category": None})
+                d["last_check"] = now
+                self.save(d)
             if found:
-                self._fill_durations(found)
+                self._fill_durations(found)          # network and LLM: outside the lock too
                 self._categorize(found)
-                self._queue(found, d, now)
-                d["hits"] = (found + d["hits"])[: cfg["keep_hits"]]
-            d["last_check"] = now
-            self.save(d)
+                with self.lock:
+                    d = self.load()
+                    self._queue(found, d, now)
+                    d["hits"] = (found + d["hits"])[: cfg["keep_hits"]]
+                    self.save(d)
         for h in found:
             self.log(f"radar: hit {h['score']:.0f} {h['channel']}: {h['title'][:60]} -> {h['status']}")
         return found

@@ -71,8 +71,16 @@ def prepare() -> None:
             f"# {meta.get('title')}\n# file: data/dialect/{name}.mp3  (start {start} s in the video)\n"
             "# Listen and correct the text below to what is really said, in standard German.\n"
             "# Then change 'status: todo' to 'status: checked'. Lines starting with # are ignored.\n"
-            f"source: {meta['file']}\nstart: {start}\nstatus: todo\n\n{heard}\n", encoding="utf-8")
+            f"source: {rel(meta['file'])}\nstart: {start}\nstatus: todo\n\n{heard}\n", encoding="utf-8")
         print(f"{name}: data/dialect/{name}.mp3 + eval/dialect/{name}.txt")
+
+
+def rel(file: str) -> str:
+    """Path inside the project as data/... (no user folder in the checked-in texts)."""
+    try:
+        return Path(file).resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return file
 
 
 def read_ref(path: Path) -> dict:
@@ -121,7 +129,8 @@ def score(models: list[str]) -> None:
         return
     table: dict[str, list[float]] = {}
     for name, r in refs.items():
-        audio = load_audio(r["source"], float(r["start"]))
+        src = Path(r["source"])
+        audio = load_audio(str(src if src.is_absolute() else ROOT / src), float(r["start"]))
         ref = norm_tokens(r["text"])
         for m in models:
             engine, model, dev = m.split(":")

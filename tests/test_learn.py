@@ -93,6 +93,8 @@ def test_posts_fetch_on_checkpoint_days(tmp_path):
     ps.refresh(now=t0 + 7.5 * DAY)                                               # day 3 and 7 at once: one fetch
     got = {p["id"]: p for p in ps.load()}
     assert [s["mark"] for s in got[a["id"]]["stats"]] == [1, 7]
+    n = len(calls)
+    assert ps.refresh(now=t0 + 7.6 * DAY) == 0 and calls[n:] == [b["url"]]  # day 3 counted too: no refetch
     assert views_at(got[b["id"]]) == 5000 and got[b["id"]]["error"] is not None
     ps.remove(a["id"])
     assert [p["id"] for p in ps.load()] == [b["id"]]

@@ -2,7 +2,7 @@
 # file: data/dialect/QuAXRET24q4_117.mp3  (start 117.1 s in the video)
 # Listen and correct the text below to what is really said, in standard German.
 # Then change 'status: checked' to 'status: checked'. Lines starting with # are ignored.
-source: C:\Users\jasda\Desktop\clipping\data\golden\QuAXRET24q4.m4a
+source: data/golden/QuAXRET24q4.m4a
 start: 117.1
 status: checked
 
