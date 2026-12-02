@@ -18,9 +18,9 @@ from __future__ import annotations
 import math
 import statistics
 
-from ..models import BurnedSubs, FormatPlan, Keyframe, Panel, ProbeInfo, Reframe, Tracks
+from ..models import BurnedSubs, FormatPlan, Keyframe, Panel, ProbeInfo, Reframe, Speakers, SpeakerTurn, Tracks
 
-VERSION = "7"
+VERSION = "8"
 ACTIONS = ("keep", "crop", "cover", "delogo", "ignore")
 LAYOUTS = ("auto", "crop", "blur", "black", "split", "facecam")
 # fallbacks when config/pipeline.toml [layout] lacks a key (the config values win)
@@ -30,7 +30,7 @@ DEFAULTS = {"blur_zoom": 1.0, "auto_face_share": 0.5, "auto_second_face": 0.5, "
             "split_full_share": 0.9,
             "facecam_max_area": 0.02, "facecam_max_move": 0.03, "facecam_min_share": 0.6, "facecam_share": 0.4,
             "facecam_pad": 3.0, "peak_zoom": 1.0, "peak_zoom_before_s": 0.3, "peak_zoom_hold_s": 2.0,
-            "peak_zoom_anchor_y": 0.4}
+            "peak_zoom_anchor_y": 0.4, "auto_speaker_share": 0.3}
 MIN_CROP_SHARE = 0.55  # "crop" needs at least this share of the source height, else "cover"
 
 
@@ -64,33 +64,69 @@ def _face_center(tracks: Tracks) -> tuple[float, float] | None:
     return (statistics.median(f.x + f.w / 2 for f in faces), statistics.median(f.y + f.h / 2 for f in faces))
 
 
-def speaker_points(tracks: Tracks, clip_start: float, cfg: dict) -> list[tuple[float, float]] | None:
-    """Face centre x over time of the person who talks (mouth motion), or None when there is nobody to choose
-    between (one person, or no mouth data). A new speaker must talk for speaker_hold_s before the crop moves;
-    when nobody talks, the crop stays on the last speaker."""
+def _near(faces: dict, x: float | None, dx: float) -> int | None:
+    """The track id of the face whose centre is closest to x (within dx), else None."""
+    if x is None:
+        return None
+    d = {tid: abs(f.x + f.w / 2 - x) for tid, f in faces.items()}
+    tid = min(d, key=d.get) if d else None
+    return tid if tid is not None and d[tid] <= dx else None
+
+
+def voice_at(voice: list[SpeakerTurn] | None, t: float) -> SpeakerTurn | None:
+    """The voice turn at source time t (M18; overlapping turns: the longer one wins)."""
+    hit = [v for v in voice or () if v.start <= t <= v.end]
+    return max(hit, key=lambda v: v.end - v.start) if hit else None
+
+
+def speaker_points(tracks: Tracks, clip_start: float, cfg: dict,
+                   voice: list[SpeakerTurn] | None = None) -> list[tuple[float, float]] | None:
+    """Face centre x over time of the person who talks, or None when there is nobody to choose between (one
+    person, or neither voice turns nor mouth data). voice (M18, speakers.json): a voice matched to a place in
+    the picture decides who talks; while an unmatched voice talks, the mouth motion decides among the faces no
+    other voice owns; without matched voices the mouth motion alone decides (as before M18). A new speaker must
+    talk for speaker_hold_s before the crop moves; when nobody talks, the crop stays on the last speaker."""
     if not cfg.get("speaker_follow", True):
         return None
     weights = _track_weights(tracks)
     total = sum(weights.values())
     big = {tid for tid, v in weights.items() if total and v / total >= cfg.get("speaker_min_share", 0.15)}
-    if len(big) < 2 or not any(f.mouth is not None for s in tracks.samples for f in s.faces):
+    if not cfg.get("speaker_voice", True) or not any(v.face_x is not None for v in voice or ()):
+        voice = []
+    owned = {v.face_x for v in voice if v.face_x is not None}
+    dx = cfg.get("speaker_place_dx", 0.1)
+    if not (voice or (len(big) >= 2 and any(f.mouth is not None for s in tracks.samples for f in s.faces))):
         return None
     win = max(1, int(round(cfg.get("speaker_window_s", 1.0) * tracks.sample_fps)))
     hold = max(1, int(round(cfg.get("speaker_hold_s", 0.6) * tracks.sample_fps)))
     thr = cfg.get("speaker_mouth_min", 4.0)
     hist: dict[int, list[float]] = {}
-    current = tracks.dominant_track_id if tracks.dominant_track_id in big else next(iter(big))
+    current = tracks.dominant_track_id if tracks.dominant_track_id in big else next(iter(big), None)
+    last_x = None
     challenger, count = None, 0
     pts = []
     switches = 0
     for s in tracks.samples:
-        here = {f.track_id: f for f in s.faces if f.track_id in big}
-        for tid in big:
+        everyone = {f.track_id: f for f in s.faces}
+        here = {tid: f for tid, f in everyone.items() if tid in big}
+        for tid in big | set(here):
             m = here[tid].mouth if tid in here and here[tid].mouth is not None else 0.0
             hist.setdefault(tid, []).append(m)
-        level = {tid: statistics.median(h[-win:]) for tid, h in hist.items() if tid in here}   # median: one noisy sample is no speech
-        best = max(level, key=level.get) if level else None
-        if best is not None and best != current and level[best] >= thr and level[best] > level.get(current, 0.0):
+        turn = voice_at(voice, s.t)
+        said = _near(everyone, turn.face_x, dx) if turn else None
+        if said is not None:                      # the voice knows who talks: no guessing from the mouth
+            here[said] = everyone[said]
+            best, talks = said, said != current
+        else:
+            if turn is not None:                  # an unmatched voice: not one of the faces another voice owns
+                cand = {t: f for t, f in here.items() if all(abs(f.x + f.w / 2 - x) > dx for x in owned)}
+            else:
+                cand = here
+            level = {tid: statistics.median(hist[tid][-win:]) for tid in cand}   # median: one noisy sample is no speech
+            best = max(level, key=level.get) if level else None
+            cur = statistics.median(hist[current][-win:]) if current in here and current in hist else 0.0
+            talks = best is not None and best != current and level[best] >= thr and level[best] > cur
+        if talks:
             count = count + 1 if challenger == best else 1
             challenger = best
             if count >= hold or current not in here:
@@ -98,11 +134,13 @@ def speaker_points(tracks: Tracks, clip_start: float, cfg: dict) -> list[tuple[f
                 switches += 1
         else:
             challenger, count = None, 0
-        if current not in here and here:          # the speaker left the picture: take the biggest face there
-            current = max(here, key=lambda k: here[k].w * here[k].h)
+        if current not in here and here:          # the speaker's track ended: the face at the same place, else the biggest
+            same = _near(here, last_x, dx)
+            current = same if same is not None else max(here, key=lambda k: here[k].w * here[k].h)
         f = here.get(current)
         if f is not None:
-            pts.append((s.t - clip_start, f.x + f.w / 2))
+            last_x = f.x + f.w / 2
+            pts.append((s.t - clip_start, last_x))
     return pts if switches and len(pts) >= 2 else None
 
 
@@ -285,7 +323,17 @@ def facecam_box(tracks: Tracks, cfg: dict) -> tuple[float, float, float, float] 
     return s["cx"] - s["w"] / 2, s["cy"] - s["h"] / 2, s["w"], s["h"]
 
 
-def choose_layout(requested: str, tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int, cfg: dict) -> str:
+def voiced_share(voice: list[SpeakerTurn] | None, clip_start: float, clip_end: float | None) -> float:
+    """Share of the clip in which a voice matched to a face talks (M18)."""
+    if not voice or clip_end is None or clip_end <= clip_start:
+        return 0.0
+    return sum(v.end - v.start for v in voice if v.face_x is not None) / (clip_end - clip_start)
+
+
+def choose_layout(requested: str, tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int, cfg: dict,
+                  voiced: float = 0.0) -> str:
+    """voiced: share of the clip with a known speaker (M18); with enough, several people get a crop that
+    jumps to whoever talks instead of blur."""
     if requested != "auto":
         return requested
     cfg = {**DEFAULTS, **cfg}
@@ -302,7 +350,11 @@ def choose_layout(requested: str, tracks: Tracks, src_w: int, src_h: int, out_w:
     seen = sum(1 for s in tracks.samples if any(f.track_id == dom for f in s.faces)) / len(tracks.samples)
     weights = sorted(_track_weights(tracks).values(), reverse=True)
     second = weights[1] / weights[0] if len(weights) > 1 and weights[0] > 0 else 0.0
-    return "crop" if seen >= cfg["auto_face_share"] and second < cfg["auto_second_face"] else "blur"
+    if seen >= cfg["auto_face_share"] and second < cfg["auto_second_face"]:
+        return "crop"
+    if cfg.get("speaker_follow", True) and cfg.get("speaker_voice", True) and voiced >= cfg["auto_speaker_share"]:
+        return "crop"   # several people, and the voice says who talks: follow the speaker
+    return "blur"
 
 
 def fitted_box(region_w: int, region_h: int, out_w: int, out_h: int) -> tuple[int, int, int, int]:
@@ -316,14 +368,17 @@ def fitted_box(region_w: int, region_h: int, out_w: int, out_h: int) -> tuple[in
 def plan(tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int,
          bs: BurnedSubs | None = None, action: str = "keep", layout: str = "crop",
          layout_cfg: dict | None = None, caption_y: float = 0.68, clip_start: float = 0.0,
-         peak: float | None = None, clip_end: float | None = None) -> FormatPlan:
-    """peak: source time of the key moment; with [layout] peak_zoom > 1 the crop punches in there."""
+         peak: float | None = None, clip_end: float | None = None,
+         voice: list[SpeakerTurn] | None = None) -> FormatPlan:
+    """peak: source time of the key moment; with [layout] peak_zoom > 1 the crop punches in there.
+    voice: who talks when (M18 speakers.json), the crop follows the speaker."""
     if action not in ACTIONS:
         raise ValueError(f"unknown burned_subs action '{action}', choose one of {ACTIONS}")
     if layout not in LAYOUTS:
         raise ValueError(f"unknown layout '{layout}', choose one of {LAYOUTS}")
     cfg = {**DEFAULTS, **(layout_cfg or {})}
-    mode = choose_layout(layout, tracks, src_w, src_h, out_w, out_h, cfg)
+    voiced = voiced_share(voice, clip_start, clip_end)
+    mode = choose_layout(layout, tracks, src_w, src_h, out_w, out_h, cfg, voiced)
     note = None
     if mode in ("split", "facecam"):
         chosen = layout == mode
@@ -338,9 +393,9 @@ def plan(tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int,
                 panels = []
             elif covered < cfg["split_full_share"]:
                 rest = outside(tracks, ranges, clip_start)        # decide and follow on the other shots only
-                other = choose_layout("auto", rest, src_w, src_h, out_w, out_h, {**cfg, "auto_split": False})
+                other = choose_layout("auto", rest, src_w, src_h, out_w, out_h, {**cfg, "auto_split": False}, voiced)
                 alt = plan(rest, src_w, src_h, out_w, out_h, bs, action, other, cfg, caption_y,
-                           clip_start, None, clip_end)
+                           clip_start, None, clip_end, voice)
             else:
                 ranges = []
         if panels:
@@ -355,7 +410,7 @@ def plan(tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int,
         if layout == mode:
             note = (split_reason(tracks, cfg) if mode == "split"
                     else "Keine kleine, feste Webcam am Bildrand gefunden.")
-        mode = choose_layout("auto", tracks, src_w, src_h, out_w, out_h, {**cfg, "auto_split": False})
+        mode = choose_layout("auto", tracks, src_w, src_h, out_w, out_h, {**cfg, "auto_split": False}, voiced)
     detected = bool(bs and bs.detected)
     act = action if detected else "none"
 
@@ -401,7 +456,7 @@ def plan(tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int,
     if fc and mode == "crop" and cfg.get("follow") and cw < src_w and manual is None:
         keys = [Keyframe(t=round(t, 3), cx=round(x, 4), cy=round(cy, 4))
                 for t, x in follow_path(tracks, tracks.dominant_track_id, clip_start, cx, cy, half_w, cfg,
-                                        speaker_points(tracks, clip_start, cfg))]
+                                        speaker_points(tracks, clip_start, cfg, voice))]
     zoom = []
     if mode == "crop" and peak is not None and cfg["peak_zoom"] > 1.0:
         a = max(peak - clip_start - cfg["peak_zoom_before_s"], 0.0)
@@ -486,6 +541,8 @@ def run(job, clip, pipeline: dict, caption_y: float) -> dict:
     probe = job.load_model("probe.json", ProbeInfo)
     tracks = job.load_model(f"clips/{clip.clip_id}/tracks.json", Tracks)
     bs = job.load_model(f"clips/{clip.clip_id}/burned_subs.json", BurnedSubs)
+    sp = f"clips/{clip.clip_id}/speakers.json"
+    voice = job.load_model(sp, Speakers).turns if job.path(sp).exists() else None
     o = pipeline["output"]
     formats = {}
     for name in o["formats"]:
@@ -497,7 +554,7 @@ def run(job, clip, pipeline: dict, caption_y: float) -> dict:
             raise ValueError(f"unknown format '{name}', see config/formats.toml")
         formats[name] = plan(tracks, probe.width, probe.height, size["width"], size["height"], bs,
                              pipeline["burned_subs"]["action"], o["layout"], cfg, caption_y,
-                             clip.start, getattr(clip, "peak", None), clip.end)
+                             clip.start, getattr(clip, "peak", None), clip.end, voice)
     out = f"clips/{clip.clip_id}/reframe.json"
     job.save_model(out, Reframe(formats=formats))
     return {"outputs": [out]}

@@ -148,6 +148,11 @@ the numbers: how much signals count, from which score clips are rendered, length
 by itself: "Übernehmen" writes the value to `config/local.toml` under `[learned]`, "Zurücksetzen" removes it. Score
 suggestions need at least 30 clips from 3 videos.
 
+**Who speaks (two or more people):** ClipForge listens to the voices and matches each voice to a face. The crop then
+jumps to whoever talks, also in `auto` (instead of the blurred full picture). It needs the speaker models from
+`uv run clipforge models` (32 MB); without them the crop follows the moving mouth as before. Settings in `[speakers]`
+in `config/pipeline.toml` (`enabled = false` turns it off).
+
 **Storage (e.g. Google Drive):** with Google Drive for desktop your Drive shows up as drive `G:`. Add to
 `config/local.toml`: `[paths]` `copy_to = "G:/My Drive/ClipForge"`. After every run ClipForge copies the finished
 `export/` folder there (`<date>_<title>_<job>`) and Drive uploads it. A new render replaces the old copy. If the folder

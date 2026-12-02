@@ -167,6 +167,11 @@ und den Zahlen ableitet: wie stark Signale zählen, ab welchem Score gerendert w
 Nichts ändert sich von selbst: «Übernehmen» schreibt den Wert in `config/local.toml` unter `[learned]`,
 «Zurücksetzen» nimmt ihn wieder weg. Score-Vorschläge kommen erst ab 30 Clips aus 3 Videos.
 
+**Wer spricht (zwei oder mehr Personen):** ClipForge hört die Stimmen und ordnet jede Stimme einem Gesicht zu. Der
+Ausschnitt springt dann zu der Person, die gerade spricht, auch bei `auto` (statt des unscharfen ganzen Bildes). Dafür
+braucht es die Sprecher-Modelle aus `uv run clipforge models` (32 MB). Ohne sie folgt der Ausschnitt wie bisher dem
+Mund, der sich bewegt. Einstellungen in `[speakers]` in `config/pipeline.toml` (`enabled = false` schaltet es aus).
+
 **Ablage (z. B. Google Drive):** Mit Google Drive für Desktop erscheint dein Drive als Laufwerk `G:`. Trag in
 `config/local.toml` ein:
 ```toml

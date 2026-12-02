@@ -12,7 +12,7 @@ from .jobs import Job, file_key, json_key, make_cache_key
 from .models import ClipQc, Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
 from .stages import (audio, boundaries, captions, cliffhanger, collection, cover, matte, critic, export, fetch_sections, ingest,
                      packaging, postcopy, probe, qc,
-                     quality, render, reframe, score, select, signals, subs, titles, track)
+                     quality, render, reframe, score, select, signals, speakers, subs, titles, track)
 from .stages import transcribe as transcribe_stage
 from .stages import transcribe_srt
 
@@ -394,8 +394,14 @@ def clip_runner(job, settings: Settings, rev, stage, log, warnings: list[str], c
         stage(f"subs:{cid}", subs.VERSION,
               make_cache_key("subs", subs.VERSION, video=vkey, win=win, transcript=tkey, cfg=bs_cfg),
               lambda: subs.run(job, clip, cp))
+        stage(f"speakers:{cid}", speakers.VERSION,          # M18: who talks when (only with 2+ people)
+              make_cache_key("speakers", speakers.VERSION, video=vkey, win=win, cfg=cp.get("speakers", {}),
+                             tracks=json_key(job.path(f"clips/{cid}/tracks.json")),
+                             models=speakers.available(cp)),
+              lambda: speakers.run(job, clip, cp))
         stage(f"reframe:{cid}", reframe.VERSION,
               make_cache_key("reframe", reframe.VERSION, tracks=json_key(job.path(f"clips/{cid}/tracks.json")),
+                             speakers=json_key(job.path(f"clips/{cid}/speakers.json")),
                              subs=json_key(job.path(f"clips/{cid}/burned_subs.json")),
                              action=cp["burned_subs"]["action"], out=cp["output"], layout=cp["layout"],
                              sizes={f: cp["format_sizes"][f] for f in cp["output"]["formats"]},

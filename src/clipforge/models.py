@@ -326,6 +326,21 @@ class Tracks(BaseModel):
     samples: list[FaceSample]
 
 
+class SpeakerTurn(BaseModel):
+    start: float                 # source time
+    end: float
+    voice: int                   # voice cluster of the diarization
+    face_x: float | None = None  # where the face of that voice sits (centre x 0-1, None = not matched)
+
+
+class Speakers(BaseModel):
+    """M18: who talks when (clips/<id>/speakers.json); empty turns + note when not used."""
+    schema_version: int = SCHEMA_VERSION
+    turns: list[SpeakerTurn] = Field(default_factory=list)
+    voices: int = 0
+    note: str | None = None
+
+
 class OcrHit(BaseModel):
     t: float
     text: str

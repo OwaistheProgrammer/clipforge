@@ -22,6 +22,20 @@ url = "https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/f
 mb = 4
 needed = true
 
+[files.diar_seg]
+label = "Who speaks when: segmentation (pyannote 3.0, ONNX)"
+path = "models/speakers/pyannote-segmentation-3.0.onnx"
+url = "https://huggingface.co/csukuangfj/sherpa-onnx-pyannote-segmentation-3-0/resolve/main/model.onnx"
+mb = 6
+needed = false
+
+[files.diar_emb]
+label = "Who speaks when: voice model (WeSpeaker ResNet34, VoxCeleb)"
+path = "models/speakers/wespeaker_en_voxceleb_resnet34_LM.onnx"
+url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/wespeaker_en_voxceleb_resnet34_LM.onnx"
+mb = 26.5
+needed = false
+
 # OpenVINO Whisper: fast on Intel graphics (profiles fast and balanced). Without it, faster-whisper on the CPU.
 [whisper.small]
 label = "Whisper small for Intel GPU (profile fast)"

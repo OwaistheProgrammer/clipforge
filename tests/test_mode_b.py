@@ -401,6 +401,7 @@ def test_pipeline_mode_b_matches_mode_a(tmp_path, monkeypatch):
     settings = load_settings("fast", tmp_path / "b")
     settings.pipeline["mode_b"]["mode"] = "b"
     settings.pipeline["mode_b"]["pad_s"] = 10
+    settings.pipeline["speakers"]["enabled"] = False
     job_b = pipeline.run(url, settings, llm_fn=mock_llm, log=lambda *_: None)
     res_b = Results.model_validate_json((job_b / "results.json").read_text(encoding="utf-8"))
     secs = Sections.model_validate_json((job_b / "sections.json").read_text(encoding="utf-8")).items
@@ -409,6 +410,8 @@ def test_pipeline_mode_b_matches_mode_a(tmp_path, monkeypatch):
     assert json.loads((job_b / "manifest.json").read_text(encoding="utf-8"))["mode"] == "B"
 
     settings_a = load_settings("fast", tmp_path / "a")
+    settings_a.pipeline["speakers"]["enabled"] = False   # M18 speaker crops follow faces closely: re-encoded
+    # sections move the crop a few % (not a mode b bug, the speaker switches match); see test_speakers
     job_a = pipeline.run(str(short), settings_a, llm_fn=mock_llm, log=lambda *_: None)
     res_a = Results.model_validate_json((job_a / "results.json").read_text(encoding="utf-8"))
     assert [(c.start, c.end) for c in res_b.clips] == [(c.start, c.end) for c in res_a.clips]

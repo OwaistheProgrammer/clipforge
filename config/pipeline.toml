@@ -243,6 +243,25 @@ speaker_mouth_min = 4.0        # mean grey change of the mouth patch that counts
 speaker_window_s = 1.0         # median of the mouth motion over this time
 speaker_hold_s = 0.6           # a new speaker must talk this long before the crop moves to them
 speaker_min_share = 0.15       # only people with at least this share of all face area count
+speaker_voice = true           # follow the voice from [speakers] when it is matched to a face (else mouth only)
+speaker_place_dx = 0.1         # a face this close (share of the width) to a voice's place is that voice
+auto_speaker_share = 0.3       # auto: several people and a known speaker this share of the clip -> crop that jumps to the speaker (not blur)
+
+[speakers]                     # M18: who talks when, from the voice (sherpa-onnx, models from clipforge models)
+enabled = true                 # only runs for clips with 2+ people; without the models reframe uses the mouth only
+threshold = 0.35               # voice clustering: lower = more voices (0.25 splits one person, 0.5 merges two)
+threads = 8                    # CPU threads (~8 s per minute of audio with 8)
+min_on_s = 0.3                 # shortest speech piece
+min_off_s = 0.5                # shortest pause between pieces
+pad_s = 2.0                    # audio before/after the clip as context for the voice model
+min_samples = 4                # a voice needs this many face samples with mouth data to be matched ...
+min_margin = 0.5               # ... and the face's mouth must move this much more while that voice talks
+                               #     (in spreads of that face's own mouth motion)
+place_dx = 0.08                # tracks closer than this (share of the width) count as one person's place
+min_place_share = 0.2          # a place counts as a person when a face is there in this share of the frames ...
+min_place_area = 0.2           # ... and its face is at least this big next to the biggest one (no crowd)
+turn_margin = 0.0              # per turn: no other face's mouth may move more than this above the matched one's
+turn_min_samples = 2           # (each against its own usual motion; needs this many face samples in the turn)
 
 [qc]                           # M8: technical checks of each finished clip (first output format)
 enabled = true

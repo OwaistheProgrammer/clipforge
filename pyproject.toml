@@ -21,6 +21,7 @@ dependencies = [
     "uvicorn[standard]>=0.55.0",
     "anthropic>=2.14.0",
     "mcp>=2.3.0",
+    "sherpa-onnx>=2.0.3",
 ]
 
 [project.scripts]
