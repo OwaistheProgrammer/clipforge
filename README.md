@@ -54,6 +54,7 @@ Claude Desktop, Claude Code, Cursor and others drive it.
 | `uv run clipforge mcp` | MCP server for AI assistants (see [docs/MCP.md](docs/MCP.md)) |
 | `uv run clipforge fonts` | caption fonts for Chinese, Arabic, Hindi, Thai and more (about 30 MB, once) |
 | `uv run clipforge clean --older-than 14` | delete old work folders |
+| `uv run clipforge clean --sources` | keep the jobs, delete source videos, sound and duplicate clips |
 | `uv run pytest` | tests |
 
 ## Privacy

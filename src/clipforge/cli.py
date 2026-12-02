@@ -9,6 +9,7 @@ import os
 import shutil
 import sys
 import time
+from pathlib import Path
 
 from .config import STYLES_DIR, load_settings
 
@@ -54,6 +55,8 @@ def _cmd_run(args) -> int:
 
 def _cmd_clean(args) -> int:
     settings = load_settings(None, args.data_dir)
+    if args.sources:
+        return _clean_sources(settings)
     limit = time.time() - args.older_than * 86400
     removed = 0
     if settings.jobs_dir.exists():
@@ -62,6 +65,35 @@ def _cmd_clean(args) -> int:
                 shutil.rmtree(folder)
                 removed += 1
     print(f"{removed} Job-Ordner geloescht (aelter als {args.older_than} Tage).")
+    return 0
+
+
+def _clean_sources(settings) -> int:
+    """clean --sources: older jobs like new ones. Clips once (hard links, no ZIPs), a slim copy in the storage
+    folder, then the source video and audio.wav deleted (downloaded again when the job is rendered again)."""
+    from . import storage
+    from .jobs import Job
+    from .stages import export
+
+    p = settings.pipeline
+    target = str(p.get("storage", {}).get("copy_to") or "").strip()
+    total = 0
+    for folder in sorted(settings.jobs_dir.iterdir()) if settings.jobs_dir.exists() else []:
+        if not (folder / "results.json").exists():
+            continue                      # not finished: leave it alone
+        job = Job(folder)
+        freed = storage.slim_export(job)
+        copied = export.copy_out(job, p, print) if target else None
+        if copied is not None:
+            freed += storage.clean(job, {**p, "storage": {**p["storage"], "clean_after_copy": True}},
+                                   settings.data_dir, print)
+        print(f"{folder.name}: {freed / 1e6:.0f} MB frei")
+        total += freed
+    if target:
+        drive = storage.slim_storage(Path(target).expanduser())
+        print(f"Ablage {target}: {drive / 1e6:.0f} MB doppelte Videos und ZIPs entfernt")
+        total += drive
+    print(f"Zusammen {total / 1e9:.1f} GB frei.")
     return 0
 
 
@@ -471,6 +503,9 @@ def main(argv: list[str] | None = None) -> int:
 
     c = sub.add_parser("clean", help="delete old job folders")
     c.add_argument("--older-than", type=int, default=14, help="days")
+    c.add_argument("--sources", action="store_true",
+                   help="instead: keep the jobs, delete duplicate clips, ZIPs, source videos and audio.wav "
+                        "(after a copy to the storage folder; the source is downloaded again for a new render)")
     c.set_defaults(func=_cmd_clean)
 
     f = sub.add_parser("fonts", help="download caption fonts for other scripts (Chinese, Arabic, Thai, ...)")

@@ -241,3 +241,24 @@ def test_storage_button(env):
     (jd / "export" / "01_clip.mp4").write_bytes(b"1")
     st = c.post(f"/api/jobs/{JOB}/storage").json()
     assert st["folder"] and (Path(st["folder"]) / "01_clip.mp4").exists() and st["copied_at"]
+
+
+def test_kit_zip_made_on_download(env):
+    import io
+    import zipfile
+
+    c, jd, tmp = env
+    kit = jd / "export" / "posting" / "tiktok"
+    kit.mkdir(parents=True)
+    (kit / "01_one.mp4").write_bytes(b"v" * 10)
+    (kit / "01_one.txt").write_text("text")
+    res = Results.model_validate_json((jd / "results.json").read_text(encoding="utf-8"))
+    (jd / "results.json").write_text(res.model_copy(update={"kits": {"tiktok": "export/posting/tiktok"}})
+                                     .model_dump_json(), encoding="utf-8")
+    url = c.get(f"/api/jobs/{JOB}").json()["kits"]["tiktok"]
+    assert url.startswith(f"/api/jobs/{JOB}/kits/tiktok.zip")
+    r = c.get(url)
+    assert r.status_code == 200
+    assert sorted(zipfile.ZipFile(io.BytesIO(r.content)).namelist()) == ["01_one.mp4", "01_one.txt"]
+    assert not list(tmp.glob("*.zip"))                       # the ZIP is not kept
+    assert c.get(f"/api/jobs/{JOB}/kits/reels.zip").status_code == 404

@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from . import options as run_options
-from . import brand, gameplay, platforms, review, sources, tightcut
+from . import brand, gameplay, platforms, review, sources, storage, tightcut
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
 from .models import ClipQc, Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
@@ -86,6 +86,8 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
           lambda: ingest.run(job, source, settings.devices["render"]["encoders"], cookies_from_browser,
                              settings.data_dir / "downloads", heatmap, title, mode_req,
                              prof.get("mode_b_above_minutes"), mb.get("max_height", 1080)))
+    # the source was deleted after the copy to the storage folder (storage.clean): download it again
+    storage.ensure_source(job, settings.data_dir / "downloads", cookies_from_browser, mb.get("max_height", 1080), log)
     src_info = job.load_model("source.json", SourceInfo)
     mode_b = src_info.mode == "b"
     if job.manifest.mode != ("B" if mode_b else "A"):
@@ -101,6 +103,7 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                                                  **({"src": json_key(job.path("source.json"))} if mode_b else {})),
           lambda: probe.run(job))
     stage("audio", audio.VERSION, make_cache_key("audio", audio.VERSION, video=vkey), lambda: audio.run(job))
+    storage.restore(job)       # a re-made audio.wav keeps its old cache identity (no new Whisper run)
     if subs_file := p["transcribe"].get("subs_file"):     # own subtitles instead of Whisper
         stage("transcribe", transcribe_srt.VERSION,
               make_cache_key("transcribe_srt", transcribe_srt.VERSION, subs=file_key(Path(subs_file)),
@@ -372,9 +375,12 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
     job.run_stage("export", export.VERSION, f"run:{time.time()}", lambda: export.run(job, settings.profile_name, all_warnings, p["clips"]["render_min_score"],
                                      p["output"]["formats"], qc_on, skipped, rev, p), log)
     try:
-        export.copy_out(job, p, log)          # [storage] copy_to, e.g. Google Drive
+        copied = export.copy_out(job, p, log)          # [storage] copy_to, e.g. Google Drive
     except OSError as e:
+        copied = None
         log(f"WARNUNG: Kopie in die Ablage fehlgeschlagen: {e}")
+    if copied is not None:     # the clips are safe there: free the disk ([storage] clean_after_copy)
+        storage.clean(job, p, settings.data_dir, log)
     log(f"Fertig in {time.perf_counter() - t_start:.0f}s -> {job.path('export')}")
     return job.dir
 
@@ -510,6 +516,8 @@ def plate(job_dir: Path, clip_id: str, settings: Settings, log=print) -> Path:
     if clip is None:
         raise ValueError(f"unknown clip {clip_id}")
     warnings: list[str] = []
+    storage.ensure_source(job, settings.data_dir / "downloads", None,
+                          settings.pipeline.get("mode_b", {}).get("max_height", 1080), log)
     runner = clip_runner(job, settings, rev, lambda n, v, k, fn: job.run_stage(n, v, k, fn, log), log, warnings)
     runner(clip, plate=True)
     fmt = review.clip_settings(settings.pipeline, clip.edit)["output"]["formats"][0]

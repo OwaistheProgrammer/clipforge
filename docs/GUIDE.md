@@ -161,6 +161,8 @@ in `config/pipeline.toml` (`enabled = false` turns it off).
 is missing, everything runs as usual, just without the copy. If Drive was not running, copy later from the review
 page's download menu: **Copy to Google Drive** (it also shows whether and when the clips were copied).
 
+**Saving space:** the storage folder gets every clip once (posting folders there hold only cover and text, no ZIPs). After the copy ClipForge deletes the downloaded source video and the sound on your PC (`[storage] clean_after_copy = true`). Clips and the review page stay. A later render downloads the source again; Whisper and the AI selection do not run again. The review page's ZIP kits are made when downloaded. Tidy up older jobs once with `uv run clipforge clean --sources`.
+
 **Trend radar** (watch channels): use the "Trend-Radar" page, or `uv run clipforge radar add @channel twitch.tv/name`.
 Every 30 minutes ClipForge looks at the newest videos of these channels. When one runs much better than usual for that
 channel (trend score 75 or more, about twice the usual views at the same age), it is queued by itself (no daily limit unless you set `max_per_day`).
@@ -207,4 +209,4 @@ example: "Make TikTok clips from this link and tell me which ones are good." Set
 | `config/local.toml` | your choices (AI, Whisper, profile, data folder) |
 | `config/*.toml`, `styles/` | all defaults. You can change them, but they apply to everyone |
 
-To delete old work folders, run `uv run clipforge clean --older-than 14`.
+To delete old work folders, run `uv run clipforge clean --older-than 14`. Only source videos, sound and duplicate clips (jobs stay): `uv run clipforge clean --sources`.

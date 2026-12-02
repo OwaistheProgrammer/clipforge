@@ -185,6 +185,8 @@ Wird ein Video neu gerendert, ersetzt die Kopie die alte. Fehlt das Laufwerk, l�
 Lief Drive beim Lauf nicht, kopierst du später in der Prüfliste über das Download-Menü: **In Google Drive kopieren**
 (der Eintrag zeigt auch, ob und wann schon kopiert wurde).
 
+**Platz sparen:** In der Ablage liegt jeder Clip nur einmal (die Posting-Ordner haben dort nur Titelbild und Text, keine ZIPs). Nach der Kopie löscht ClipForge auf dem PC das heruntergeladene Quellvideo und den Ton (`[storage] clean_after_copy = true`). Die Clips und die Prüfliste bleiben. Renderst du das Video später neu, lädt ClipForge die Quelle wieder herunter; Whisper und die KI-Auswahl laufen nicht nochmals. Die ZIP-Pakete der Prüfliste entstehen erst beim Herunterladen. Alte Jobs räumst du einmal so auf: `uv run clipforge clean --sources`.
+
 **Trend-Radar** (Kanäle beobachten): auf der Seite «Trend-Radar» oder mit
 `uv run clipforge radar add @kanal twitch.tv/name`. Alle 30 Minuten schaut ClipForge die neuesten Videos dieser
 Kanäle an. Läuft ein Video viel besser als sonst bei diesem Kanal (Trend-Score ab 75, also etwa doppelt so viele
@@ -234,4 +236,4 @@ z. B.: «Mach Clips aus diesem Link für TikTok und sag mir, welche gut sind.» 
 | `config/local.toml` | deine Wahl (KI, Whisper, Profil, Datenordner) |
 | `config/*.toml`, `styles/` | alle Standardwerte. Du kannst sie ändern, sie gelten aber für alle |
 
-Alte Arbeitsordner löschst du mit `uv run clipforge clean --older-than 14`.
+Alte Arbeitsordner löschst du mit `uv run clipforge clean --older-than 14`. Nur Quellvideos, Ton und doppelte Clips (die Jobs bleiben): `uv run clipforge clean --sources`.

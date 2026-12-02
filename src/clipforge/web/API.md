@@ -101,6 +101,9 @@ Corrections count for every clip of this job.
 (`[storage] copy_to`, set as `[paths] copy_to` in config/local.toml), replacing an older copy. 409 when no folder is
 set, the folder is missing (Drive not running), the job is rendering, nothing is rendered yet or a copy is running.
 `GET /api/jobs/{job_id}` has `storage`: `{configured, ready, folder, copied_at}` (looked up every `state_cache_s`).
+After a copy the source video and audio.wav are deleted (`[storage] clean_after_copy`, `storage.py`); a new render downloads the source again.
+
+`GET /api/jobs/{job_id}/kits/{platform}.zip` → the posting kit of one platform, zipped on download from `export/posting/<platform>/` (not kept). `kits` in `GET /api/jobs/{job_id}` points there (older jobs: the stored ZIP under `/media/`).
 
 Run options (M19): `parts` (seconds per part, the whole video in order instead of moments), `parts_from`, `parts_to`
 Run options (M21): `content` = `auto` | `talk` | `gameplay`. `GET /api/jobs/{id}` has `content` (`{kind, silent, wpm, why}` from content.json, null before the transcript); `GET /api/options` has `contents`.

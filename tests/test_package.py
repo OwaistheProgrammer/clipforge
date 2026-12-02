@@ -103,7 +103,9 @@ def test_write_kits_zip(tmp_path):
     post = postcopy.PostCopy(title="T", description="D", tags=["x"])
     items = [{"base": "01_a", "folder": folder, "videos": {"9x16": "export/01_a.mp4"}, "posts": {"tiktok": post}}]
     kits = export.write_kits(out, items, ["tiktok"], ["9x16"], {"tiktok": {"format": "9x16"}})
-    assert kits == {"tiktok": "export/kit_tiktok.zip"}
-    with zipfile.ZipFile(out / "kit_tiktok.zip") as z:
+    assert kits == {"tiktok": "export/posting/tiktok"} and not list(out.glob("*.zip"))
+    video = out / "posting" / "tiktok" / "01_a.mp4"
+    assert video.read_bytes() == b"video" and video.stat().st_nlink == 2      # a hard link, no second copy
+    with zipfile.ZipFile(export.zip_kit(out / "posting" / "tiktok", tmp_path / "kit.zip")) as z:
         assert sorted(z.namelist()) == ["01_a.mp4", "01_a.txt", "01_a_cover.jpg"]
         assert z.read("01_a.txt").decode("utf-8") == "T\n\nD\n\n#x\n"

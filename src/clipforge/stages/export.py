@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import time
@@ -25,6 +26,26 @@ def slug(text: str, max_len: int = 40) -> str:
     return (t[:max_len].rstrip("-")) or "clip"
 
 
+def place(src: Path, dst: Path) -> None:
+    """Put a finished file into export/ without a second copy on disk: a hard link (same file, no extra space;
+    export/ is rebuilt on every run), a normal copy where links do not work (other drive, FAT)."""
+    if dst.exists():
+        dst.unlink()
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+
+
+def zip_kit(folder: Path, dest: Path) -> Path:
+    """The posting folder of one platform as a ZIP (built when downloaded, not kept on disk)."""
+    with zipfile.ZipFile(dest, "w", zipfile.ZIP_STORED) as z:   # videos do not compress: store only
+        for f in sorted(folder.iterdir()):
+            if f.is_file():
+                z.write(f, f.name)
+    return dest
+
+
 def final_clips(job, qc_on: bool, skip: set[str] | None = None, rev=None) -> list:
     """The clips that get exported: review decisions, quality fixes, minus clips that were not rendered."""
     plan = job.load_model("plan.json", Plan)
@@ -42,8 +63,9 @@ def kit_formats(pipeline: dict, formats: list[str]) -> list[str]:
 
 
 def write_kits(out_dir: Path, items: list[dict], names: list[str], formats: list[str], pl: dict) -> dict[str, str]:
-    """export/posting/<platform>/ with video, cover and post text per clip, plus one ZIP per platform.
-    items: {"base", "folder", "videos", "posts"} per clip in rank order."""
+    """export/posting/<platform>/ with video, cover and post text per clip (videos and covers are hard links,
+    no extra space). The ZIP per platform is made when it is downloaded (zip_kit, review page).
+    items: {"base", "folder", "videos", "posts"} per clip in rank order. Returns platform -> folder."""
     kits = {}
     for n in names:
         fmt = pl[n]["format"] if pl[n]["format"] in formats else formats[0]
@@ -54,11 +76,11 @@ def write_kits(out_dir: Path, items: list[dict], names: list[str], formats: list
             if fmt not in it["videos"]:
                 continue
             video = d / f"{it['base']}.mp4"
-            shutil.copy2(out_dir / Path(it["videos"][fmt]).name, video)
+            place(out_dir / Path(it["videos"][fmt]).name, video)
             files.append(video)
             cov = it["folder"] / f"cover_{fmt}.jpg"
             if cov.exists():
-                shutil.copy2(cov, d / f"{it['base']}_cover.jpg")
+                place(cov, d / f"{it['base']}_cover.jpg")
                 files.append(d / f"{it['base']}_cover.jpg")
             post = it["posts"].get(n)
             if post:
@@ -66,11 +88,7 @@ def write_kits(out_dir: Path, items: list[dict], names: list[str], formats: list
                 files.append(d / f"{it['base']}.txt")
         if not files:
             continue
-        zpath = out_dir / f"kit_{n}.zip"
-        with zipfile.ZipFile(zpath, "w", zipfile.ZIP_STORED) as z:   # videos do not compress: store only
-            for f in files:
-                z.write(f, f.name)
-        kits[n] = f"export/{zpath.name}"
+        kits[n] = f"export/posting/{n}"
     return kits
 
 
@@ -110,7 +128,7 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
         videos = {}
         for fmt in formats:
             name = f"{base}.mp4" if len(formats) == 1 else f"{base}_{fmt}.mp4"
-            shutil.copy2(folder / f"clip_{fmt}.mp4", out_dir / name)
+            place(folder / f"clip_{fmt}.mp4", out_dir / name)
             videos[fmt] = f"export/{name}"
             outputs.append(f"export/{name}")
         cut_list = tightcut.load(folder)
@@ -175,7 +193,7 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
             vids = {}
             for f in have:
                 name = "best_of.mp4" if len(have) == 1 else f"best_of_{f}.mp4"
-                shutil.copy2(job.path(col.videos[f]), out_dir / name)
+                place(job.path(col.videos[f]), out_dir / name)
                 vids[f] = f"export/{name}"
                 outputs.append(f"export/{name}")
             best = {"title": col.title, "video": vids[have[0]], "videos": vids, "duration_s": col.duration_s,
@@ -225,6 +243,11 @@ def storage_state(job, pipeline: dict, fresh: bool = False) -> dict:
     return out
 
 
+def _storage_ignore(folder: str, names: list[str]) -> set[str]:
+    in_posting = Path(folder).parent.name == "posting"
+    return {n for n in names if n.endswith(".zip") or (in_posting and n.endswith(".mp4"))}
+
+
 def copy_out(job, pipeline: dict, log=print) -> Path | None:
     """[storage] copy_to (e.g. a Google Drive folder, set in config/local.toml [paths] copy_to): a copy of export/
     goes to <copy_to>/<date>_<title>_<job>/ after every run (replaced when the job is rendered again).
@@ -243,7 +266,8 @@ def copy_out(job, pipeline: dict, log=print) -> Path | None:
     tmp = root / f".{name}.part"                  # copy first: a failed copy keeps the old one
     if tmp.exists():
         shutil.rmtree(tmp)
-    shutil.copytree(src, tmp)
+    # every video once: no ZIPs, the posting folders get only cover and post text (the video is in the main folder)
+    shutil.copytree(src, tmp, ignore=_storage_ignore)
     for old in root.glob(f"*_{jid[-6:]}"):       # the same job again (title may have changed): replace
         if old.is_dir() and old.name.startswith(jid[:8]):
             shutil.rmtree(old)

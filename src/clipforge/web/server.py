@@ -60,6 +60,14 @@ def media_url(job: Job, rel: str) -> str | None:
     return f"/media/{job.manifest.job_id}/{rel}?v={int(p.stat().st_mtime)}"
 
 
+def kit_url(job: Job, name: str, rel: str) -> str | None:
+    """Posting kit download: older jobs kept a ZIP, newer ones only the folder (zipped on download)."""
+    if rel.endswith(".zip"):
+        return media_url(job, rel)
+    p = job.path(rel)
+    return f"/api/jobs/{job.manifest.job_id}/kits/{name}.zip?v={int(p.stat().st_mtime)}" if p.is_dir() else None
+
+
 def job_title(job: Job, src: SourceInfo | None) -> str:
     if src and src.title:
         return src.title
@@ -294,7 +302,7 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
                 "options_known": opts is not None, "dirty": dirty, "busy": store.tasks.busy_job(job_id),
                 "storage": export.storage_state(job, settings.pipeline),
                 "clips": clips, "moments": moments, "warnings": res.warnings if res else [],
-                "kits": {n: u for n, rel in (res.kits if res else {}).items() if (u := media_url(job, rel))},
+                "kits": {n: u for n, rel in (res.kits if res else {}).items() if (u := kit_url(job, n, rel))},
                 "collection": ({**res.collection, "url": media_url(job, res.collection["video"]),
                                 "urls": {f: media_url(job, v) for f, v in res.collection["videos"].items()}}
                                if res and res.collection else None)}
@@ -1183,6 +1191,25 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
             raise HTTPException(404, "Vorlage nicht gefunden")
         f.unlink()
         return {"deleted": template_id}
+
+    @app.get("/api/jobs/{job_id}/kits/{name}.zip")
+    def kit_zip(job_id: str, name: str):
+        """The posting kit of one platform as a ZIP, made now and deleted after sending (no copy kept on disk)."""
+        import tempfile
+
+        from starlette.background import BackgroundTask
+
+        job = store.job(job_id)
+        res = _load(job, "results.json", Results)
+        rel = (res.kits if res else {}).get(name)
+        folder = job.path(rel) if rel and not rel.endswith(".zip") else None
+        if folder is None or not folder.is_dir():
+            raise HTTPException(404, "Paket nicht gefunden")
+        fd, tmp = tempfile.mkstemp(suffix=".zip", dir=settings.data_dir)
+        os.close(fd)
+        export.zip_kit(folder, Path(tmp))
+        return FileResponse(tmp, media_type="application/zip", filename=f"kit_{name}.zip",
+                            background=BackgroundTask(os.unlink, tmp))
 
     @app.get("/media/{job_id}/{rel:path}")
     def media(job_id: str, rel: str):

@@ -302,3 +302,45 @@ def test_gameplay_run(short_video, tmp_path):
     for c in res.clips:
         rf = Reframe.model_validate_json((job_dir / "clips" / c.clip_id / "reframe.json").read_text(encoding="utf-8"))
         assert all(p.layout in ("facecam", "blur") for p in rf.formats.values()), [p.layout for p in rf.formats.values()]
+
+
+@pytest.mark.slow
+def test_clean_after_copy_and_render_again(short_video, tmp_path, monkeypatch):
+    """Storage: clips once in the storage folder, then the source and audio.wav go; a new render downloads the
+    source again and keeps Whisper and the LLM selection cached."""
+    from clipforge.stages import ingest
+
+    calls = []
+
+    def fake_download(url, downloads_dir, cookies=None, max_height=1080):
+        downloads_dir.mkdir(parents=True, exist_ok=True)
+        dst = downloads_dir / "generic_test.mp4"
+        shutil.copy2(short_video, dst)      # a new file: new modification time, like a real new download
+        calls.append(url)
+        return dst, {"id": "test", "title": "Test video", "heatmap": []}
+
+    monkeypatch.setattr(ingest, "download", fake_download)
+    drive = tmp_path / "drive"
+    drive.mkdir()
+    settings = load_settings("fast", tmp_path / "data")
+    settings.pipeline["storage"]["copy_to"] = str(drive)
+    url = "https://example.com/video.mp4"
+    logs: list[str] = []
+    job_dir = pipeline.run(url, settings, llm_fn=mock_llm, log=logs.append)
+    res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
+    assert res.clips and len(calls) == 1
+    # cleaned: source download and audio.wav gone, recorded in cleaned.json
+    assert not (tmp_path / "data" / "downloads" / "generic_test.mp4").exists()
+    assert not (job_dir / "audio.wav").exists() and (job_dir / "cleaned.json").exists()
+    # export: hard links, no ZIPs; storage folder: every video once
+    first = job_dir / res.clips[0].video
+    assert first.stat().st_nlink >= 2 and not list((job_dir / "export").glob("*.zip"))
+    copy = next(drive.iterdir())
+    assert not list(copy.rglob("*.zip")) and not list((copy / "posting").rglob("*.mp4"))
+    assert len(list(copy.glob("*.mp4"))) == len(res.clips)
+
+    logs.clear()
+    pipeline.run(url, settings, llm_fn=lambda p: pytest.fail("LLM asked again"), log=logs.append, job_dir=job_dir)
+    assert len(calls) == 2                                           # the source was downloaded again
+    text = "\n".join(logs)
+    assert "[cache] transcribe" in text and "[cache] select" in text, text
