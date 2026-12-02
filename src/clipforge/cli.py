@@ -148,6 +148,45 @@ def _cmd_watch(args) -> int:
     return 0
 
 
+def _cmd_radar(args) -> int:
+    """Trend radar: channels in <data>/radar.json. check scores now; queueing happens in the review page (clipforge ui)."""
+    import time
+    from pathlib import Path
+
+    from .config import load_settings
+    from .radar import Radar
+
+    settings = load_settings(None, args.data_dir)
+    r = Radar(Path(settings.data_dir), None, settings.pipeline.get("radar"), settings=settings)
+    try:
+        if args.action == "add":
+            if not args.channels:
+                raise SystemExit("Bitte einen Kanal angeben, z. B.: clipforge radar add @MrBeast twitch.tv/xqc")
+            r.add_channels(args.channels)
+        elif args.action == "remove":
+            r.remove_channels(args.channels)
+        elif args.action in ("on", "off"):
+            r.set(enabled=args.action == "on")
+        elif args.action == "check":
+            found = r.check(force=True)
+            print(f"{len(found)} neue(r) Treffer.")
+    except ValueError as e:
+        raise SystemExit(str(e))
+    v = r.view()
+    print(f"Trend-Radar: {'an' if v['enabled'] else 'aus'}, alle {v['interval_min']} min, Treffer ab Score "
+          f"{v['min_score']}, max. {v['max_per_day']} pro Tag eingereiht")
+    for c in v["channels"]:
+        print(f"  {c['platform']:>7}  {c.get('name') or c['key']}" + (f"  FEHLER: {c['error']}" if c.get("error") else ""))
+    if not v["channels"]:
+        print("  (kein Kanal) – hinzufügen: clipforge radar add @kanal twitch.tv/name")
+    for h in v["hits"][:15]:
+        when = time.strftime("%d.%m. %H:%M", time.localtime(h["found"]))
+        print(f"  {h['score']:>5.0f}  {when}  {h['status']:<8} {h['channel']}: {h['title'][:60]}"
+              + (f"  ({h['note']})" if h.get("note") else ""))
+    print("Treffer werden eingereiht, solange die Prüfliste läuft (clipforge ui).")
+    return 0
+
+
 def _cmd_queue(args) -> int:
     """The review server's queue (M14): add videos, list, pause, cancel."""
     if args.action == "add":
@@ -398,6 +437,11 @@ def main(argv: list[str] | None = None) -> int:
     wa.add_argument("action", choices=["list", "add", "remove", "on", "off"])
     wa.add_argument("folders", nargs="*")
     wa.set_defaults(func=_cmd_watch)
+    ra = sub.add_parser("radar", help="trend radar (M16): watch YouTube/Twitch channels, queue videos that run "
+                                       "much better than usual")
+    ra.add_argument("action", choices=["list", "add", "remove", "check", "on", "off"])
+    ra.add_argument("channels", nargs="*", help="@name, a YouTube channel link, twitch.tv/name or twitch:name")
+    ra.set_defaults(func=_cmd_radar)
 
     q = sub.add_parser("queue", help="queue of the review page: add videos, list, pause, cancel (M14)")
     q.add_argument("action", choices=["add", "list", "pause", "resume", "cancel"])

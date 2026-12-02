@@ -136,13 +136,18 @@ def to_render(cands: Candidates, min_score: int, max_count: int) -> list:
     return sorted(chosen, key=lambda c: c.start)
 
 
+CROWD = ("heat", "chat", "clips")
+
+
 def scored_moments(cands: Candidates, tr: Transcript, sig: Signals | None, pipeline: dict) -> tuple[Candidates, int]:
     """LLM candidates + signals (heatmap) -> all moments with final scores. Returns (moments, added)."""
     sc = dict(pipeline["signals"])
     weights = dict(sc["weights"])
-    use_heat = bool(sig and weights.get("heat", 0) > 0 and sig.series.get("heat"))
+    # crowd signals: what viewers did (YouTube heatmap, Twitch chat and clips) - much stronger than sound alone
+    crowd = [k for k in CROWD if sig and weights.get(k, 0) > 0 and sig.series.get(k)]
+    use_heat = bool(crowd)
     if use_heat and not sc.get("events_with_heat", True):
-        weights = {"heat": weights["heat"]}
+        weights = {k: weights[k] for k in crowd}
     if not use_heat:
         sc["weight"] = sc.get("weight_no_heat", sc["weight"])
     series = combined(sig.series, weights) if sig else []
@@ -150,7 +155,8 @@ def scored_moments(cands: Candidates, tr: Transcript, sig: Signals | None, pipel
         return with_rubric(cands, pipeline.get("scoring", {})), 0
     cc = pipeline["clips"]
     cands = with_rubric(cands, pipeline.get("scoring", {}))
-    reason = ("Zuschauer haben diese Stelle besonders oft angesehen (YouTube-Heatmap)." if use_heat
+    reason = ("Zuschauer haben diese Stelle besonders oft angesehen (YouTube-Heatmap)." if "heat" in crowd
+              else "Der Chat ist hier explodiert oder Zuschauer haben die Stelle geclippt (Twitch)." if crowd
               else "Starke Reaktion im Ton (Lachen, Applaus oder Rufe).")
     mixed, added = apply_signals(cands.candidates, tr.segments, series, sc, cc["min_s"], cc["max_s"], reason)
     mixed.sort(key=lambda c: c.start)

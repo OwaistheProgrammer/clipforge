@@ -250,3 +250,15 @@ local model (it loads first).
 `POST /api/watch` with any of `{"folders": ["…"], "enabled": true, "options": {…run options…}}` → same view
 (422 when a folder does not exist). New video files there are queued once their size has not changed for
 `[watch] stable_s` seconds; files that were there when the folder was added are not queued. CLI: `clipforge watch add|remove|list|on|off`.
+
+### Trend radar (M16)
+
+`GET /api/radar` → `{"enabled", "auto_queue", "min_score", "interval_min", "max_per_day", "queued_today", "last_check",
+"options", "channels": [{"platform": "youtube|twitch", "key", "url", "name", "error"}], "hits": [{"key", "platform",
+"channel", "id", "url", "title", "views", "score", "age_h", "duration", "found", "status": "new|queued|skipped|error",
+"note", "category", "task_id"}]}` (hits newest first).
+`POST /api/radar` with any of `{"add": ["@name", "twitch.tv/name"], "remove": ["key or link"], "enabled": true,
+"options": {…run options…}}` → same view; 422 for a channel that is not found.
+`POST /api/radar/check` → checks all channels now, view + `{"found": n}`. `POST /api/radar/queue` `{"key"}` queues one hit
+by hand (404 if unknown). Trend score: 50 = usual views for the channel at this age, 75 = 2x, 100 = 4x or more.
+CLI: `clipforge radar add|remove|list|check|on|off`.

@@ -20,7 +20,7 @@ import numpy as np
 from ..config import ROOT
 from ..models import HeatPoint, ProbeInfo, Segment, Signals
 
-VERSION = "4"
+VERSION = "5"
 
 
 def heat_per_second(heat: list[HeatPoint], duration_s: float, ignore_first_s: float) -> list[float]:
@@ -155,13 +155,71 @@ def reaction_series(audio: np.ndarray, sr: int = 16000, ahead_s: int = 2, before
     return out
 
 
-def run(job, pipeline: dict) -> dict:
+def twitch_signals(job, pipeline: dict, duration_s: float, log=print) -> tuple[dict[str, list[float]], list[str]]:
+    """M15: chat spikes and viewer clips of a Twitch VOD. The raw data is kept in twitch.json (no second fetch)."""
+    import json
+
+    import httpx
+
+    from .. import twitch
+    from ..models import SourceInfo
+
+    tc = pipeline.get("twitch", {})
+    if not tc.get("enabled", True) or not job.path("source.json").exists():
+        return {}, []
+    src = job.load_model("source.json", SourceInfo)
+    vid = twitch.vod_id(src.url or src.original, src.video_id if "twitch" in (src.original or "") else None)
+    if not vid:
+        return {}, []
+    raw_key = {"vod": vid, "step": tc.get("chat_step_s", 20), "chat": tc.get("chat", True), "clips": tc.get("clips", True)}
+    cache = job.path("twitch.json")
+    raw = None
+    if cache.exists():
+        try:
+            raw = json.loads(cache.read_text(encoding="utf-8"))
+            raw = raw if raw.get("key") == raw_key else None
+        except ValueError:
+            raw = None
+    warnings = []
+    if raw is None:
+        raw = {"key": raw_key, "rates": [], "clips": []}
+        with httpx.Client(timeout=tc.get("timeout_s", 20)) as client:
+            if tc.get("chat", True):
+                log(f"          Twitch chat of VOD {vid} (every {raw_key['step']} s)")
+                raw["rates"] = twitch.chat_rates(vid, duration_s, raw_key["step"], tc.get("workers", 6), client=client)
+                expected = max(1, int(duration_s // raw_key["step"]))
+                if len(raw["rates"]) < expected * 0.5:
+                    warnings.append(f"Twitch chat: only {len(raw['rates'])} of {expected} samples loaded")
+            if tc.get("clips", True):
+                try:
+                    raw["clips"] = twitch.vod_clips(vid, tc.get("clip_pages", 20), client=client)
+                except (httpx.HTTPError, ValueError, KeyError) as e:
+                    warnings.append(f"Twitch clips not loaded: {str(e)[:120]}")
+        if raw["rates"] or raw["clips"]:
+            cache.write_text(json.dumps(raw), encoding="utf-8")
+    out = {}
+    if raw["rates"]:
+        out["chat"] = twitch.chat_series([tuple(r) for r in raw["rates"]], duration_s, tc.get("chat_delay_s", 6.0),
+                                         tc.get("baseline_s", 1800.0), tc.get("chat_peak", 3.0))
+        skip = min(int(tc.get("chat_ignore_first_s", 0)), len(out["chat"]))   # stream start: everyone says hi
+        out["chat"][:skip] = [0.0] * skip
+    if raw["clips"]:
+        out["clips"] = twitch.clip_series(raw["clips"], duration_s)
+    if not out:
+        warnings.append("Twitch: no chat and no clips found for this VOD")
+    return out, warnings
+
+
+def run(job, pipeline: dict, log=print) -> dict:
     cfg = pipeline["signals"]
     probe = job.load_model("probe.json", ProbeInfo)
     series: dict[str, list[float]] = {}
     warnings: list[str] = []
     if cfg["use_heatmap"] and probe.heatmap:
         series["heat"] = heat_per_second(probe.heatmap, probe.duration_s, cfg["heat_ignore_first_s"])
+    tw, tw_warn = twitch_signals(job, pipeline, probe.duration_s, log)
+    series.update(tw)
+    warnings += tw_warn
     if cfg.get("audio_events"):
         model_path = ROOT / cfg["event_model"]
         if model_path.exists():

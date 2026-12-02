@@ -81,3 +81,11 @@ def test_ui_not_running_without_start(monkeypatch):
     monkeypatch.setattr(mcp_server.httpx, "get", down)
     with pytest.raises(mcp_server.ToolError, match="clipforge ui"):
         mcp_server.Ui(9, start=False).ensure()
+
+
+def test_radar_tools(mcp):
+    server, c, tmp = mcp
+    r = call(server, "radar_watch", {"add": ["youtube.com/channel/UCX6OQ3DkcsbYNE6H8uQQuVA", "twitch.tv/xqc"]})
+    assert len(r["channels"]) == 2 and r["hits"] == []
+    assert call(server, "radar_watch", {"remove": ["twitch:xqc"]})["channels"] == ["UCX6OQ3DkcsbYNE6H8uQQuVA"]
+    assert call(server, "radar_hits")["enabled"] is True

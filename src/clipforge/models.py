@@ -617,3 +617,13 @@ class Results(BaseModel):
     kits: dict[str, str] = {}    # platform -> ZIP with video, cover and post text of every clip
     collection: dict | None = None   # best-of video: {"title", "video", "videos", "chapters", "duration_s"}
     warnings: list[str] = []
+
+
+class LlmRadarCategory(BaseModel):
+    id: int
+    category: str
+
+
+class LlmRadarCategories(BaseModel):
+    """LLM answer of the trend radar (M16): one category per video title."""
+    items: list[LlmRadarCategory]

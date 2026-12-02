@@ -404,3 +404,53 @@ export function uploadFile(
     xhr.send(file);
   });
 }
+
+// ---------------------------------------------------------------- trend radar
+
+export interface RadarChannel {
+  platform: 'youtube' | 'twitch';
+  key: string;
+  url: string;
+  name?: string;
+  channel_id?: string;
+  error?: string | null;
+}
+
+export interface RadarHit {
+  key: string;
+  platform: string;
+  channel: string;
+  channel_key: string;
+  id: string;
+  url: string;
+  title: string;
+  views: number;
+  score: number;
+  age_h: number;
+  published: number;
+  duration: number | null;
+  found: number;
+  status: 'new' | 'queued' | 'skipped' | 'error';
+  note: string | null;
+  category: string | null;
+  task_id?: string;
+}
+
+export interface RadarView {
+  enabled: boolean;
+  auto_queue: boolean;
+  min_score: number;
+  interval_min: number;
+  max_per_day: number;
+  queued_today: number;
+  last_check: number | null;
+  options: Record<string, unknown>;
+  channels: RadarChannel[];
+  hits: RadarHit[];
+}
+
+export const getRadar = () => api<RadarView>('GET', '/api/radar');
+export const setRadar = (body: {add?: string[]; remove?: string[]; enabled?: boolean}) =>
+  api<RadarView>('POST', '/api/radar', body);
+export const checkRadar = () => api<RadarView & {found: number}>('POST', '/api/radar/check', {});
+export const queueRadarHit = (key: string) => api<RadarHit>('POST', '/api/radar/queue', {key});

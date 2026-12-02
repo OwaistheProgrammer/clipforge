@@ -201,3 +201,22 @@ def test_upload_refused(env):
     assert c.post("/api/upload?name=a.mp4", content=b"x",
                   headers={"origin": "https://evil.example"}).status_code == 403
     assert c.post("/api/upload?name=..%2F..%2Fa.mp4", content=b"x").json()["name"] == "a.mp4"
+
+
+def test_export_copy_to_storage(env):
+    from clipforge.jobs import Job
+    from clipforge.stages import export
+    c, jd, tmp = env
+    job = Job(jd)
+    (jd / "export").mkdir(exist_ok=True)
+    (jd / "export" / "01_clip.mp4").write_bytes(b"1")
+    drive = tmp / "drive"
+    assert export.copy_out(job, {"storage": {"copy_to": ""}}) is None
+    assert export.copy_out(job, {"storage": {"copy_to": str(drive)}}, log=lambda *a: None) is None   # missing folder
+    drive.mkdir()
+    dest = export.copy_out(job, {"storage": {"copy_to": str(drive)}}, log=lambda *a: None)
+    assert (dest / "01_clip.mp4").exists() and dest.parent == drive
+    (jd / "export" / "01_clip.mp4").unlink()
+    (jd / "export" / "02_new.mp4").write_bytes(b"2")
+    dest2 = export.copy_out(job, {"storage": {"copy_to": str(drive)}}, log=lambda *a: None)
+    assert [p.name for p in drive.iterdir()] == [dest2.name] and sorted(x.name for x in dest2.iterdir()) == ["02_new.mp4"]

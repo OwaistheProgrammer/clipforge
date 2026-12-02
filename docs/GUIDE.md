@@ -73,6 +73,8 @@ The key is stored only in `.env` in your project folder.
 These help much more:
 - **YouTube links with a "most replayed" curve.** ClipForge uses it automatically, and it is by far the strongest
   signal.
+- **Twitch VODs (`twitch.tv/videos/...`).** ClipForge reads where the chat explodes and where viewers made clips.
+  No account or key needed; settings in `[twitch]` in `config/pipeline.toml`.
 - **Laughter and applause in the sound.** The model comes from `clipforge models`.
 - **Your own decisions on the review page:** accept, reject and trim. The review page always lists every moment it
   found, not only the rendered clips.
@@ -134,6 +136,17 @@ Useful options (on the review page when adding a video, or in the terminal with 
 | `--burned-subs crop\|cover\|keep` | what to do with subtitles already in the video |
 | `--clips 5` | at most this many finished clips |
 | `--cookies-from-browser chrome` | for videos that need a login |
+
+**Storage (e.g. Google Drive):** with Google Drive for desktop your Drive shows up as drive `G:`. Add to
+`config/local.toml`: `[paths]` `copy_to = "G:/My Drive/ClipForge"`. After every run ClipForge copies the finished
+`export/` folder there (`<date>_<title>_<job>`) and Drive uploads it. A new render replaces the old copy. If the folder
+is missing, everything runs as usual, just without the copy.
+
+**Trend radar** (watch channels): use the "Trend-Radar" page, or `uv run clipforge radar add @channel twitch.tv/name`.
+Every 30 minutes ClipForge looks at the newest videos of these channels. When one runs much better than usual for that
+channel (trend score 75 or more, about twice the usual views at the same age), it is queued by itself (no daily limit unless you set `max_per_day`).
+No account or key needed. `radar check` checks now, `radar list` shows channels and hits, `radar off` pauses.
+Settings (score, limit, length, words, AI categories) are in `[radar]` in `config/pipeline.toml`.
 
 ## 7. Drive it with an AI assistant (MCP)
 

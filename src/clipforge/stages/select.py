@@ -326,6 +326,10 @@ def select(transcript: Transcript, llm_fn: LlmFn | None, n_clips: int, min_s: fl
     warnings: list[str] = []
     picked: list[Candidate] = []
     heat = (signals.series.get("heat") if signals else None) or []
+    if signals and not heat:       # Twitch (M15): chat spikes and viewer clips are marked HOT the same way
+        from .signals import combined
+        crowd = {k: v for k, v in signals.series.items() if k in ("chat", "clips") and v}
+        heat = combined(crowd, {k: 1.0 for k in crowd}) if crowd else []
     schema = schema_for(template)
     stories: list[Story] = []
     if llm_fn is not None:

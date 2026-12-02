@@ -115,6 +115,8 @@ def load_settings(profile: str | None = None, data_dir: str | Path | None = None
         prof["transcribe_cloud"] = dict(local["transcribe"])
 
     paths = local.get("paths") if isinstance(local.get("paths"), dict) else {}
+    if use_local and paths.get("copy_to"):                     # one person's storage folder (e.g. Google Drive)
+        pipeline.setdefault("storage", {})["copy_to"] = str(paths["copy_to"])
     data = Path(data_dir or os.environ.get("CLIPFORGE_DATA_DIR") or paths.get("data_dir") or ROOT / "data").expanduser()
     return Settings(
         profile_name=name,

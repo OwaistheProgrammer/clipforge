@@ -71,6 +71,8 @@ Key und fügst ihn im Assistenten ein. Der Key landet nur in der Datei `.env` in
 **Ehrlich gemessen:** Ohne weitere Hinweise wählt eine KI nur nach dem Text nicht viel besser als der Zufall.
 Viel besser wird die Auswahl durch:
 - **YouTube-Links mit «Meistgesehen»-Kurve:** ClipForge nutzt diese Daten automatisch. Mit Abstand am wirksamsten.
+- **Twitch-VODs (`twitch.tv/videos/…`):** ClipForge liest den Chat (wo er explodiert) und die Clips der Zuschauer.
+  Ohne Konto und ohne Key, Einstellungen unter `[twitch]` in `config/pipeline.toml`.
 - **Lachen und Applaus im Ton:** die Datei aus `clipforge models`.
 - **Deine Entscheide in der Prüfliste:** Du nimmst an, lehnst ab und kürzt. Die Prüfliste zeigt immer alle
   gefundenen Momente, nicht nur die fertigen Clips.
@@ -146,6 +148,22 @@ und kommt sofort in die Warteschlange. Die Kopie kannst du später mit dem Ordne
 **Ordner beobachten** (z. B. für OBS-Aufnahmen): `uv run python -m clipforge watch add "C:\Pfad\zu\OBS"`.
 Solange die Prüfliste läuft, kommen neue Aufnahmen dort automatisch in die Warteschlange, sobald die Datei
 fertig geschrieben ist. `watch list` zeigt die Ordner, `watch off` pausiert.
+
+**Ablage (z. B. Google Drive):** Mit Google Drive für Desktop erscheint dein Drive als Laufwerk `G:`. Trag in
+`config/local.toml` ein:
+```toml
+[paths]
+copy_to = "G:/Meine Ablage/ClipForge"
+```
+Nach jedem Lauf kopiert ClipForge den fertigen Ordner `export/` dorthin (`<Datum>_<Titel>_<Job>`), Drive lädt ihn hoch.
+Wird ein Video neu gerendert, ersetzt die Kopie die alte. Fehlt das Laufwerk, läuft alles normal weiter, nur ohne Kopie.
+
+**Trend-Radar** (Kanäle beobachten): auf der Seite «Trend-Radar» oder mit
+`uv run clipforge radar add @kanal twitch.tv/name`. Alle 30 Minuten schaut ClipForge die neuesten Videos dieser
+Kanäle an. Läuft ein Video viel besser als sonst bei diesem Kanal (Trend-Score ab 75, also etwa doppelt so viele
+Aufrufe wie üblich im gleichen Alter), kommt es von selbst in die Warteschlange (ohne Tageslimit, ausser du setzt `max_per_day`).
+Kein Konto und kein Key nötig. `radar check` prüft sofort, `radar list` zeigt Kanäle und Treffer, `radar off` pausiert.
+Einstellungen (Score, Limit, Länge, Wörter, KI-Kategorien) unter `[radar]` in `config/pipeline.toml`.
 
 ## 7. Mit einem KI-Assistenten steuern (MCP)
 

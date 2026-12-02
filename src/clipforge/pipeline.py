@@ -119,8 +119,9 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                          else None,
                          cfg={k: p["signals"].get(k) for k in ("use_heatmap", "heat_ignore_first_s", "audio_events",
                                                                "event_model", "event_classes", "ranker_model",
-                                                               "ranker_ignore_first_s", "reaction", "reaction_peak")}),
-          lambda: signals.run(job, p))
+                                                               "ranker_ignore_first_s", "reaction", "reaction_peak")},
+                         twitch=p.get("twitch") if ref.kind == "url" and "twitch" in ref.value else None),
+          lambda: signals.run(job, p, log))
     if stop_after == "signals":   # e.g. training data: transcript and signals only, no LLM
         log(f"stop after signals ({time.perf_counter() - t_start:.0f} s)")
         return job.dir
@@ -351,6 +352,10 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
     # export always reruns (cheap) so results.json reflects all warnings of this run
     job.run_stage("export", export.VERSION, f"run:{time.time()}", lambda: export.run(job, settings.profile_name, all_warnings, p["clips"]["render_min_score"],
                                      p["output"]["formats"], qc_on, skipped, rev, p), log)
+    try:
+        export.copy_out(job, p, log)          # [storage] copy_to, e.g. Google Drive
+    except OSError as e:
+        log(f"WARNUNG: Kopie in die Ablage fehlgeschlagen: {e}")
     log(f"Fertig in {time.perf_counter() - t_start:.0f}s -> {job.path('export')}")
     return job.dir
 

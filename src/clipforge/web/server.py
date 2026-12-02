@@ -25,6 +25,7 @@ from pydantic import ValidationError
 from .. import options as run_options
 from .. import brand, platforms, review, sources
 from ..stages import matte
+from ..radar import Radar
 from .watch import Watcher
 from .queue import Queue, QueueLocked
 from ..config import STYLES_DIR, Settings, load_settings, shared_profile
@@ -945,6 +946,52 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
             return watcher.set(body.get("folders"), body.get("enabled"), opts)
         except ValueError as e:
             raise HTTPException(422, str(e))
+
+    # trend radar (M16): channels are checked every [radar] interval_min, hits are queued by themselves
+    def radar_add(url: str, opts: dict) -> str:
+        o = run_options.clean(opts)
+        for k in run_options.ENGINES:
+            o.pop(k, None)
+        return store.tasks.add("run", {"source": url, "options": o}, label="Radar")["task_id"]
+
+    radar = Radar(Path(settings.data_dir), radar_add, settings.pipeline.get("radar"), settings=settings)
+    app.state.radar = radar
+    if start_queue:
+        radar.start()
+
+    @app.get("/api/radar")
+    def get_radar():
+        return radar.view()
+
+    @app.post("/api/radar")
+    def set_radar(body: dict = Body(...)):
+        opts = body.get("options")
+        if opts is not None:
+            opts = run_options.clean(opts)
+            try:
+                run_options.settings_for(opts, settings.data_dir)
+            except ValueError as e:
+                raise HTTPException(422, str(e))
+        try:
+            if body.get("add"):
+                radar.add_channels([str(x) for x in body["add"]])
+            if body.get("remove"):
+                radar.remove_channels([str(x) for x in body["remove"]])
+            return radar.set(body.get("enabled"), opts)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+
+    @app.post("/api/radar/check")
+    def check_radar(body: dict = Body(default={})):
+        found = radar.check(force=True)
+        return {**radar.view(), "found": len(found)}
+
+    @app.post("/api/radar/queue")
+    def queue_radar_hit(body: dict = Body(...)):
+        try:
+            return radar.queue_hit(str(body.get("key", "")))
+        except KeyError:
+            raise HTTPException(404, "Treffer nicht gefunden")
 
     # --- templates: saved looks for any clip
     def templates_dir() -> Path:

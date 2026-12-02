@@ -199,3 +199,27 @@ def run(job, profile_name: str, warnings: list[str], render_min_score: int = 70,
                                            overview="export/overview.html", warnings=warnings,
                                            kits=kits, collection=best))
     return {"outputs": outputs}
+
+
+def copy_out(job, pipeline: dict, log=print) -> Path | None:
+    """[storage] copy_to (e.g. a Google Drive folder, set in config/local.toml [paths] copy_to): a copy of export/
+    goes to <copy_to>/<date>_<title>_<job>/ after every run (replaced when the job is rendered again).
+    Only a local folder copy: the Drive app uploads it, nothing here needs internet. Returns the folder or None."""
+    target = str((pipeline.get("storage") or {}).get("copy_to") or "").strip()
+    src = job.path("export")
+    if not target or not src.is_dir():
+        return None
+    root = Path(target).expanduser()
+    if not root.is_dir():
+        log(f"WARNUNG: Ablage-Ordner nicht gefunden ({root}), Kopie übersprungen. Läuft Google Drive?")
+        return None
+    info = job.load_model("source.json", SourceInfo)
+    jid = job.manifest.job_id
+    name = f"{jid[:8]}_{slug(info.title or Path(info.original).stem)}_{jid[-6:]}"
+    for old in root.glob(f"*_{jid[-6:]}"):       # the same job again (title may have changed): replace
+        if old.is_dir() and old.name.startswith(jid[:8]):
+            shutil.rmtree(old)
+    dest = root / name
+    shutil.copytree(src, dest)
+    log(f"Kopie in der Ablage: {dest}")
+    return dest

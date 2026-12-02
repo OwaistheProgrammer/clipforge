@@ -161,6 +161,28 @@ def build(port: int = 8765, start_ui: bool = True, data_dir: str | None = None) 
         """Render the changes of one video again (only changed clips are made new). Returns the task id."""
         return ui.call("POST", f"/api/jobs/{job_id}/render")
 
+    @mcp.tool(annotations=READ)
+    def radar_hits(limit: int = 15) -> dict:
+        """Trend radar: watched YouTube/Twitch channels and videos that run much better than usual (score 0-100,
+        50 = usual, 75 = 2x, 100 = 4x). Hits with status 'queued' are already being clipped."""
+        v = ui.call("GET", "/api/radar")
+        keep = ("channel", "platform", "title", "url", "score", "views", "age_h", "status", "note", "key")
+        return {"enabled": v["enabled"], "channels": [c.get("name") or c["key"] for c in v["channels"]],
+                "hits": [{k: h.get(k) for k in keep} for h in v["hits"][:limit]]}
+
+    @mcp.tool(annotations=WRITE)
+    def radar_watch(add: list[str] | None = None, remove: list[str] | None = None, check_now: bool = False,
+                    queue_key: str | None = None) -> dict:
+        """Trend radar: add/remove channels (@name, youtube.com/@name, twitch.tv/name), check all channels now,
+        or queue one hit by its key. Returns the radar's channels and newest hits."""
+        if add or remove:
+            ui.call("POST", "/api/radar", json={"add": add or [], "remove": remove or []})
+        if queue_key:
+            ui.call("POST", "/api/radar/queue", json={"key": queue_key})
+        if check_now:
+            ui.call("POST", "/api/radar/check", json={})
+        return radar_hits()
+
     @mcp.tool(annotations=WRITE)
     def cancel_task(task_id: str) -> dict:
         """Cancel a waiting task at once, or a running one after its current step."""

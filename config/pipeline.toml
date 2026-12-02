@@ -59,7 +59,22 @@ applause = 0.0
 shout = 0.0
 music = 0.0
 reaction = 0.0                 # loud reactions: see eval/reaction_eval.py
+chat = 0.5                     # Twitch chat spikes (M15): ~2x random at finding viewer clips, weaker than clips
+clips = 1.0                    # Twitch viewer clips (M15)
 ranker = 0.0                   # trained ranker: golden set 0.447 vs laugh 0.412 (40 s windows, 2026-11-28)
+
+[twitch]                       # M15: signals of Twitch VODs (twitch.tv/videos/...), no account or key needed
+enabled = true
+chat = true                    # chat speed, sampled every chat_step_s seconds (~0.4 s per sample, 6 at once)
+clips = true                   # viewers' clips of this VOD (start, length, views)
+chat_step_s = 20
+workers = 6
+timeout_s = 20
+clip_pages = 20                # at most 20 x 100 clips
+chat_delay_s = 6               # chat reacts a few seconds after the moment
+baseline_s = 1800              # usual chat speed = median of the last/next 30 min (eval/twitch_eval.py: 0.16 vs 0.09 with 10 min, random 0.07)
+chat_peak = 3.0                # 3x the usual speed counts as a full spike
+chat_ignore_first_s = 300      # stream start: everyone greets in chat, not a highlight
 
 [signals.event_classes]        # YAMNet class names per signal (see the label list inside the model file)
 laugh = ["Laughter", "Giggle", "Snicker", "Belly laugh", "Chuckle, chortle"]
@@ -292,10 +307,36 @@ position_y = [0.1, 0.95]       # caption centre, share of the height
 outline = [0, 20]
 words_per_line = [1, 8]
 
+[storage]
+copy_to = ""                   # copy every finished export/ folder here (e.g. Google Drive); set your own path in
+                               # config/local.toml: [paths] copy_to = "G:/Meine Ablage/ClipForge"
+
 [watch]                        # watch folders (clipforge watch add <folder> or the review page)
 poll_s = 10                    # look for new files this often
 stable_s = 20                  # a file counts as finished when its size did not change this long
 extensions = [".mp4", ".mkv", ".mov", ".flv", ".webm", ".ts"]
+
+[radar]                        # trend radar (M16): clipforge radar add @channel / twitch.tv/name, or the radar page
+enabled = true
+interval_min = 30              # look at all channels this often (while clipforge ui runs)
+min_score = 75                 # trend score 0-100: 50 = usual views for this channel and age, 75 = 2x, 100 = 4x
+max_age_h = 72                 # only videos younger than this
+auto_queue = true              # hits go into the queue by themselves
+max_per_day = 0                # at most this many automatic hits per 24 h (0 = no limit; each video takes ~7 min)
+min_duration_s = 240           # skip shorter videos (YouTube Shorts are skipped anyway)
+max_duration_s = 14400         # skip longer videos (4 h)
+mature_h = 72.0                # a video has most of its views after this long
+growth = 0.5                   # views grow like (age / mature_h) ^ growth until then
+min_history = 3                # other videos of the channel needed to know its usual views
+skip_shorts = true
+keep_hits = 200                # hits kept in the list
+timeout_s = 20
+include_words = []             # only titles with one of these words (empty: all)
+exclude_words = []             # never titles with one of these words
+categories = false             # one short LLM call per check with hits sorts titles into category_list
+category_list = ["gaming", "comedy", "podcast", "reaction", "sports", "music", "news", "education", "irl"]
+wanted_categories = []         # only queue these categories (empty: all), needs categories = true
+prompt = "radar_v1"
 
 [queue]                        # task queue of the review page (M14)
 keep_finished = 100            # finished tasks kept in the list

@@ -11,21 +11,24 @@ import {
   FilmIcon,
   QueueListIcon,
   ScissorsIcon,
+  SignalIcon,
 } from '@heroicons/react/24/outline';
 import {
   Cog6ToothIcon as Cog6ToothSolid,
   FilmIcon as FilmSolid,
   QueueListIcon as QueueListSolid,
+  SignalIcon as SignalSolid,
 } from '@heroicons/react/24/solid';
 import {lazy, Suspense} from 'react';
 import {Spinner} from '@astryxdesign/core/Spinner';
 import {QueueProvider, useQueue} from './lib/queue';
 import {UploadProvider} from './lib/uploads';
 import {GlobalDrop} from './components/GlobalDrop';
-import {hrefQueue, hrefSettings, hrefVideos, RouterLink, useRoute} from './lib/router';
+import {hrefQueue, hrefRadar, hrefSettings, hrefVideos, RouterLink, useRoute} from './lib/router';
 import {VideosPage} from './pages/VideosPage';
 import {ReviewPage} from './pages/ReviewPage';
 import {QueuePage} from './pages/QueuePage';
+import {RadarPage} from './pages/RadarPage';
 import {SettingsPage} from './pages/SettingsPage';
 
 // The editor (with JASSUB glue, sliders, templates) is only loaded when someone opens it.
@@ -71,6 +74,13 @@ function Nav() {
             ) : undefined
           }
         />
+        <SideNavItem
+          label="Trend-Radar"
+          icon={SignalIcon}
+          selectedIcon={SignalSolid}
+          href={hrefRadar()}
+          isSelected={route.page === 'radar'}
+        />
       </SideNavSection>
       <Divider />
       <SideNavSection title="System" isHeaderHidden>
@@ -99,6 +109,8 @@ function Page() {
       );
     case 'queue':
       return <QueuePage />;
+    case 'radar':
+      return <RadarPage />;
     case 'settings':
       return <SettingsPage />;
     default:
