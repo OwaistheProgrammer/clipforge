@@ -272,6 +272,11 @@ by hand (404 if unknown). Trend score: 50 = usual views for the channel at this 
 CLI: `clipforge radar add|remove|list|check|on|off`.
 
 
+`GET /api/radar/videos?channel=<key>&tab=videos&page=0` (M20) → `{channel, tab, tabs, page, videos, more}`: all videos of a
+watched channel, newest first (`tabs`: videos/shorts/streams on YouTube, videos/highlights/uploads on Twitch). Each video:
+`id, title, url, duration, views, published, thumb, short, live, score, status, job` (`job`: a job of this link exists).
+`POST /api/radar/videos/queue` `{url}` → `{task_id}`: clip it with the radar's run options.
+
 ### Posted clips and self-learning (M17)
 
 `GET /api/posts?job=<id>` → `{"posts": [{"id", "job_id", "clip_id", "candidate_id", "platform", "url", "added",

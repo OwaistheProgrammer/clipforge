@@ -149,3 +149,46 @@ def test_radar_api(tmp_path):
     v = c.post("/api/radar", json={"remove": ["twitch.tv/xqc"], "enabled": False}).json()
     assert len(v["channels"]) == 1 and v["enabled"] is False
     assert c.post("/api/radar/queue", json={"key": "nope"}).status_code == 404
+    assert c.get("/api/radar/videos", params={"channel": "@nobody"}).status_code == 404
+    assert c.post("/api/radar/videos/queue", json={"url": "nope"}).status_code == 422
+
+
+def test_all_videos_of_a_channel(tmp_path):
+    calls = []
+
+    def page(url, tab, n, size):
+        calls.append((url, tab, n))
+        return {"name": "Chan", "more": n == 0,
+                "videos": [{"id": f"y{n}_{i}", "title": f"Video {i}", "url": f"https://www.youtube.com/watch?v=y{n}_{i}",
+                            "duration": 600, "views": 1000, "published": None, "thumb": None, "short": False,
+                            "live": False} for i in range(3)]}
+
+    def tw(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        n = body["variables"]["first"]
+        edges = [{"node": {"id": str(100 - i), "title": f"VOD {i}", "viewCount": 5, "lengthSeconds": 3600,
+                           "publishedAt": iso(i), "previewThumbnailURL": "x.jpg"}} for i in range(min(n, 4))]
+        return httpx.Response(200, json={"data": {"user": {"displayName": "Tw", "videos": {
+            "edges": edges, "pageInfo": {"hasNextPage": n < 4}}}}})
+    queued = []
+    r = Radar(tmp_path, lambda url, o: queued.append((url, o)) or "t1", CFG, log=lambda *a: None, page_lookup=page,
+              client_factory=lambda: httpx.Client(transport=httpx.MockTransport(tw)))
+    r.add_channels(["youtube.com/channel/UCX6OQ3DkcsbYNE6H8uQQuVA", "twitch.tv/xqc"])
+    d = r.load()
+    d["hits"] = [{"key": "youtube:y0_1", "score": 88, "status": "queued"}]
+    r.save(d)
+    got = r.channel_videos("UCX6OQ3DkcsbYNE6H8uQQuVA")
+    assert [v["id"] for v in got["videos"]] == ["y0_0", "y0_1", "y0_2"] and got["more"]
+    assert got["videos"][1]["score"] == 88 and got["videos"][0]["score"] is None
+    r.channel_videos("UCX6OQ3DkcsbYNE6H8uQQuVA")                       # cached
+    r.channel_videos("UCX6OQ3DkcsbYNE6H8uQQuVA", page=1)
+    assert [c[2] for c in calls] == [0, 1] and calls[0][1] == "videos"
+    r.cfg["list_page"] = 2
+    t = r.channel_videos("xqc", page=1)
+    assert [v["id"] for v in t["videos"]] == ["v98", "v97"] and t["channel"]["name"] == "Tw"
+    assert t["tabs"] == ["videos", "highlights", "uploads"]
+    with pytest.raises(ValueError):
+        r.channel_videos("xqc", tab="shorts")
+    with pytest.raises(KeyError):
+        r.channel_videos("@nobody")
+    assert r.queue_url("https://www.twitch.tv/videos/98") == "t1" and queued[0][0].endswith("/98")

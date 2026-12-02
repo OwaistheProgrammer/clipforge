@@ -468,6 +468,34 @@ export const setRadar = (body: {add?: string[]; remove?: string[]; enabled?: boo
 export const checkRadar = () => api<RadarView & {found: number}>('POST', '/api/radar/check', {});
 export const queueRadarHit = (key: string) => api<RadarHit>('POST', '/api/radar/queue', {key});
 
+export interface ChannelVideo {
+  id: string;
+  title: string;
+  url: string;
+  duration: number | null;
+  views: number | null;
+  published: number | null;
+  thumb: string | null;
+  short: boolean;
+  live: boolean;
+  score: number | null;
+  status: string | null;
+  job: boolean;
+}
+
+export interface ChannelVideos {
+  channel: {key: string; name: string; platform: string; url: string};
+  tab: string;
+  tabs: string[];
+  page: number;
+  videos: ChannelVideo[];
+  more: boolean;
+}
+
+export const getChannelVideos = (channel: string, tab: string, page: number) =>
+  api<ChannelVideos>('GET', `/api/radar/videos?channel=${encodeURIComponent(channel)}&tab=${encodeURIComponent(tab)}&page=${page}`);
+export const queueRadarVideo = (url: string) => api<{task_id: string}>('POST', '/api/radar/videos/queue', {url});
+
 // ---------------------------------------------------------------- posted clips (M17)
 
 export interface PostStat {

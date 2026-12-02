@@ -17,19 +17,21 @@ import {Switch} from '@astryxdesign/core/Switch';
 import {Heading, Text} from '@astryxdesign/core/Text';
 import {TextInput} from '@astryxdesign/core/TextInput';
 import {useToast} from '@astryxdesign/core/Toast';
-import {ArrowPathIcon, SignalIcon, TrashIcon} from '@heroicons/react/24/outline';
+import {ArrowPathIcon, FilmIcon, SignalIcon, TrashIcon} from '@heroicons/react/24/outline';
 import {
   checkRadar,
   errorText,
   getRadar,
   queueRadarHit,
   setRadar,
+  type RadarChannel,
   type RadarHit,
   type RadarView,
 } from '../lib/api';
 import {fmtDuration, plural} from '../lib/format';
 import {useDocumentTitle} from '../lib/router';
 import {ScoreRing} from '../components/ScoreRing';
+import {ChannelVideos} from './radar/ChannelVideos';
 
 const PLATFORM_LABEL: Record<string, string> = {youtube: 'YouTube', twitch: 'Twitch'};
 const STATUS: Record<RadarHit['status'], {label: string; variant: 'info' | 'success' | 'neutral' | 'error'}> = {
@@ -58,6 +60,7 @@ const fmtViews = (n: number) => `${(n || 0).toLocaleString('de-CH')} Aufrufe`;
 
 export function RadarPage() {
   const showToast = useToast();
+  const [openChannel, setOpenChannel] = useState<RadarChannel | null>(null);
   const [view, setView] = useState<RadarView | null>(null);
   const [error, setError] = useState('');
   const [input, setInput] = useState('');
@@ -240,6 +243,14 @@ export function RadarPage() {
                                 ) : undefined
                               }
                               endContent={
+                                <HStack gap={1} vAlign="center">
+                                <Button
+                                  label="Alle Videos"
+                                  size="sm"
+                                  variant="secondary"
+                                  icon={<Icon icon={FilmIcon} size="sm" />}
+                                  onClick={() => setOpenChannel(c)}
+                                />
                                 <IconButton
                                   label="Entfernen"
                                   tooltip="Entfernen"
@@ -248,6 +259,7 @@ export function RadarPage() {
                                   icon={<Icon icon={TrashIcon} size="sm" />}
                                   onClick={() => void remove(c.key)}
                                 />
+                                </HStack>
                               }
                             />
                           ))}
@@ -325,6 +337,7 @@ export function RadarPage() {
               </>
             ) : null}
           </VStack>
+          <ChannelVideos key={openChannel?.key || 'none'} channel={openChannel} onClose={() => setOpenChannel(null)} />
         </LayoutContent>
       }
     />

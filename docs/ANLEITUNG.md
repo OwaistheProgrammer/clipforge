@@ -190,6 +190,8 @@ Kanäle an. Läuft ein Video viel besser als sonst bei diesem Kanal (Trend-Score
 Aufrufe wie üblich im gleichen Alter), kommt es von selbst in die Warteschlange (ohne Tageslimit, ausser du setzt `max_per_day`).
 Kein Konto und kein Key nötig. `radar check` prüft sofort, `radar list` zeigt Kanäle und Treffer, `radar off` pausiert.
 Einstellungen (Score, Limit, Länge, Wörter, KI-Kategorien) unter `[radar]` in `config/pipeline.toml`.
+Mit **Alle Videos** neben einem Kanal siehst du alle seine Videos (auch Shorts und Livestreams bzw. Twitch-Highlights),
+neueste zuerst. Pro Video: **Clips finden** oder **In Teile** (ganzes Video der Reihe nach in Teile schneiden).
 
 ## 7. Mit einem KI-Assistenten steuern (MCP)
 

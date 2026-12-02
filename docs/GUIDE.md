@@ -165,6 +165,8 @@ Every 30 minutes ClipForge looks at the newest videos of these channels. When on
 channel (trend score 75 or more, about twice the usual views at the same age), it is queued by itself (no daily limit unless you set `max_per_day`).
 No account or key needed. `radar check` checks now, `radar list` shows channels and hits, `radar off` pauses.
 Settings (score, limit, length, words, AI categories) are in `[radar]` in `config/pipeline.toml`.
+**Alle Videos** next to a channel lists all its videos (also Shorts and live streams, or Twitch highlights), newest
+first. Per video: **Clips finden** (find clips) or **In Teile** (cut the whole video into parts in order).
 
 ## 7. Drive it with an AI assistant (MCP)
 

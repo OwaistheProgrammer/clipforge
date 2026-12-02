@@ -32,7 +32,7 @@ DEFAULTS = {"enabled": True, "interval_min": 30, "min_score": 75, "max_age_h": 7
             "auto_queue": True, "min_duration_s": 240, "max_duration_s": 4 * 3600, "mature_h": 72.0,
             "growth": 0.5, "min_history": 3, "skip_shorts": True, "keep_hits": 200, "timeout_s": 20,
             "categories": False, "category_list": [], "wanted_categories": [], "prompt": "radar_v1",
-            "include_words": [], "exclude_words": []}
+            "include_words": [], "exclude_words": [], "list_page": 30, "list_cache_min": 10}
 
 YT_FEED = "https://www.youtube.com/feeds/videos.xml"
 NS = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015",
@@ -123,6 +123,58 @@ def twitch_videos(client: httpx.Client, login: str) -> tuple[str, list[dict]]:
     return user.get("displayName") or login, out
 
 
+
+TWITCH_PAGE_Q = ("query($login: String!, $first: Int!, $type: BroadcastType) { user(login: $login) { "
+                 "displayName videos(first: $first, type: $type, sort: TIME) { edges { node { "
+                 "id title viewCount lengthSeconds publishedAt previewThumbnailURL(width: 320, height: 180) } } "
+                 "pageInfo { hasNextPage } } } }")
+YT_TABS = {"videos": "videos", "shorts": "shorts", "streams": "streams"}
+TWITCH_TABS = {"videos": "ARCHIVE", "highlights": "HIGHLIGHT", "uploads": "UPLOAD"}
+
+
+def youtube_page(url: str, tab: str, page: int, size: int) -> dict:
+    """One page of all videos of a YouTube channel tab (newest first, yt-dlp flat list, no download)."""
+    import yt_dlp
+
+    a = page * size + 1
+    opts = {"extract_flat": "in_playlist", "playliststart": a, "playlistend": a + size, "quiet": True,
+            "skip_download": True, "no_warnings": True}
+    with yt_dlp.YoutubeDL(opts) as y:
+        d = y.extract_info(url.rstrip("/") + "/" + YT_TABS[tab], download=False)
+    entries = [e for e in d.get("entries") or [] if e.get("id")]
+    out = []
+    for e in entries[:size]:
+        short = tab == "shorts" or "/shorts/" in str(e.get("url") or "")
+        link = f"https://www.youtube.com/shorts/{e['id']}" if short else f"https://www.youtube.com/watch?v={e['id']}"
+        out.append({"id": e["id"], "title": e.get("title") or "", "url": link,
+                    "duration": e.get("duration"), "views": e.get("view_count"),
+                    "published": e.get("timestamp") or e.get("release_timestamp"),
+                    "thumb": f"https://i.ytimg.com/vi/{e['id']}/mqdefault.jpg", "short": short,
+                    "live": e.get("live_status") == "is_live"})
+    return {"name": d.get("channel") or d.get("uploader"), "videos": out, "more": len(entries) > size}
+
+
+def twitch_page(client: httpx.Client, login: str, tab: str, page: int, size: int) -> dict:
+    """One page of a Twitch channel's videos. The public endpoint ignores the paging cursor, so the first
+    (page + 1) * size videos are asked for (at most 100; Twitch keeps VODs only for weeks anyway)."""
+    want = min(100, (page + 1) * size)
+    d = twitch._post(client, {"query": TWITCH_PAGE_Q, "variables": {"login": login, "first": want,
+                                                                     "type": TWITCH_TABS[tab]}})
+    user = (d.get("data") or {}).get("user")
+    if not user:
+        raise ValueError(f"Twitch-Kanal nicht gefunden: {login}")
+    vids = user.get("videos") or {}
+    edges = (vids.get("edges") or [])[page * size:(page + 1) * size]
+    out = [{"id": f"v{n['id']}", "title": n.get("title") or "", "url": f"https://www.twitch.tv/videos/{n['id']}",
+            "duration": float(n.get("lengthSeconds") or 0), "views": int(n.get("viewCount") or 0),
+            "published": _epoch(n["publishedAt"]) if n.get("publishedAt") else None,
+            "thumb": None if "404_processing" in str(n.get("previewThumbnailURL")) else n.get("previewThumbnailURL"),
+            "short": False, "live": False}
+           for n in (e["node"] for e in edges)]
+    more = want < 100 and bool((vids.get("pageInfo") or {}).get("hasNextPage"))
+    return {"name": user.get("displayName") or login, "videos": out, "more": more}
+
+
 # --- score --------------------------------------------------------------------------------------------------------
 def age_factor(age_h: float, mature_h: float, growth: float) -> float:
     """Share of its final views a video usually has at this age (rough curve, 1 when mature)."""
@@ -152,13 +204,16 @@ def trend_scores(videos: list[dict], now: float, cfg: dict) -> dict[str, float |
 # --- radar --------------------------------------------------------------------------------------------------------
 class Radar:
     def __init__(self, data_dir: Path, add_task: Callable[[str, dict], str] | None, cfg: dict | None = None,
-                 log=print, settings=None, lookup=youtube_channel, client_factory=None):
+                 log=print, settings=None, lookup=youtube_channel, client_factory=None,
+                 page_lookup=youtube_page):
         self.file = Path(data_dir) / "radar.json"
         self.add_task = add_task          # (url, options) -> task id; None: only score (CLI)
         self.cfg = {**DEFAULTS, **(cfg or {})}
         self.log = log
         self.settings = settings          # for the optional LLM categories
         self.lookup = lookup
+        self.page_lookup = page_lookup    # (channel url, tab, page, size) -> one page of all videos (M20)
+        self.pages: dict[tuple, tuple[float, dict]] = {}
         self.client_factory = client_factory or (lambda: httpx.Client(timeout=self.cfg["timeout_s"],
                                                                      follow_redirects=True))
         self.lock = threading.Lock()
@@ -238,6 +293,45 @@ class Radar:
                 d["options"] = options
             self.save(d)
         return self.view()
+
+    # --- all videos of one channel (M20), for the radar page
+    def channel_videos(self, key: str, tab: str = "videos", page: int = 0) -> dict:
+        """One page of all videos of a watched channel, newest first, with the trend score where the radar knows it.
+        Kept [radar] list_cache_min minutes (a YouTube page needs a yt-dlp call of a few seconds)."""
+        d = self.load()
+        c = next((x for x in d["channels"] if x["key"].lower() == key.lower()), None)
+        if c is None:
+            raise KeyError(key)
+        tabs = TWITCH_TABS if c["platform"] == "twitch" else YT_TABS
+        if tab not in tabs:
+            raise ValueError(f"unknown tab {tab}, choose from {', '.join(tabs)}")
+        size = int(self.cfg["list_page"])
+        ck = (c["key"], tab, page)
+        hit = self.pages.get(ck)
+        if hit and time.time() - hit[0] < self.cfg["list_cache_min"] * 60:
+            res = hit[1]
+        else:
+            if c["platform"] == "twitch":
+                with self.client_factory() as client:
+                    res = twitch_page(client, c["key"], tab, page, size)
+            else:
+                url = f"https://www.youtube.com/channel/{c['channel_id']}" if c.get("channel_id") else c["url"]
+                res = self.page_lookup(url, tab, page, size)
+            self.pages[ck] = (time.time(), res)
+        hits = {h["key"]: h for h in d["hits"]}
+        out = []
+        for v in res["videos"]:
+            h = hits.get(f"{c['platform']}:{v['id']}")
+            out.append({**v, "score": h["score"] if h else None, "status": h["status"] if h else None})
+        return {"channel": {"key": c["key"], "name": res.get("name") or c.get("name") or c["key"],
+                            "platform": c["platform"], "url": c["url"]},
+                "tab": tab, "tabs": list(tabs), "page": page, "videos": out, "more": res["more"]}
+
+    def queue_url(self, url: str) -> str:
+        """Queue any video of a watched channel with the radar's run options."""
+        if self.add_task is None:
+            raise ValueError("Einreihen geht nur, wenn die Prüfliste läuft")
+        return self.add_task(url, self.load()["options"])
 
     # --- one pass
     def _videos(self, client: httpx.Client, c: dict) -> tuple[str, list[dict]]:

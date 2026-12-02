@@ -1100,6 +1100,38 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
         learn.reset([str(k) for k in body.get("keys", [])] or None)
         return learn_view()
 
+    @app.get("/api/radar/videos")
+    def radar_videos(channel: str, tab: str = "videos", page: int = 0):
+        """M20: all videos of a watched channel, one page (newest first)."""
+        try:
+            res = radar.channel_videos(channel, tab, max(0, page))
+        except KeyError:
+            raise HTTPException(404, "Kanal nicht in der Watchlist")
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        except Exception as e:      # noqa: BLE001  (network, yt-dlp)
+            raise HTTPException(502, f"Videos konnten nicht geladen werden: {str(e)[:160]}")
+        done = set()
+        for f in (store.jobs_dir.iterdir() if store.jobs_dir.exists() else []):
+            try:
+                done.add(Job(f).manifest.source.value)
+            except (OSError, ValueError):
+                continue
+        for v in res["videos"]:
+            v["job"] = v["url"] in done
+        return res
+
+    @app.post("/api/radar/videos/queue")
+    def queue_radar_video(body: dict = Body(...)):
+        """M20: queue any video from a channel's list with the radar's run options."""
+        url = str(body.get("url", "")).strip()
+        if not ingest.is_url(url):
+            raise HTTPException(422, "Kein Link")
+        try:
+            return {"task_id": radar.queue_url(url)}
+        except ValueError as e:
+            raise HTTPException(409, str(e))
+
     @app.post("/api/radar/queue")
     def queue_radar_hit(body: dict = Body(...)):
         try:
