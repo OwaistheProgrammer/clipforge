@@ -17,7 +17,7 @@ import {TextArea} from '@astryxdesign/core/TextArea';
 import {useToast} from '@astryxdesign/core/Toast';
 import {InformationCircleIcon, SparklesIcon} from '@heroicons/react/24/outline';
 import {api, errorText, type Options} from '../lib/api';
-import {fmtFormat, fmtMaxLen, FORMAT_LABEL, LAYOUT_LABEL, parseSources, STYLE_LABEL} from '../lib/format';
+import {CONTENT_LABEL, fmtFormat, fmtMaxLen, FORMAT_LABEL, LAYOUT_LABEL, parseSources, STYLE_LABEL} from '../lib/format';
 import {useQueue} from '../lib/queue';
 import {hrefQueue, navigate} from '../lib/router';
 type Section = 'basics' | 'look' | 'extras';
@@ -86,6 +86,7 @@ export function NewJobDialog({
   const [brandOutro, setBrandOutro] = useState(true);
   const [capLang, setCapLang] = useState('');
   const [depth, setDepth] = useState('off');
+  const [content, setContent] = useState('auto');
   const [profile, setProfile] = useState('');
   const [variant, setVariant] = useState('');
   const [clipsN, setClipsN] = useState('');
@@ -123,6 +124,7 @@ export function NewJobDialog({
         setHookStyle(d.hook_style || 'box');
         setProgress(!!d.progress_bar);
         setDepth(d.depth || 'off');
+        setContent('auto');
       }
       setO(opts);
     });
@@ -149,6 +151,7 @@ export function NewJobDialog({
   if (collection !== !!dd?.collection) changed.push(collection ? 'Best-of' : 'Ohne Best-of');
   if (brandOn !== !!dd?.brand) changed.push(brandOn ? 'Brand' : 'Ohne Brand');
   if (depth !== (dd?.depth || 'off')) changed.push('Tiefen-Look');
+  if (content !== 'auto') changed.push(CONTENT_LABEL[content] || content);
   if (capLang.trim()) changed.push(`Übersetzt: ${capLang.trim().toLowerCase()}`);
   if (profile) changed.push(PROFILE_LABEL[profile] || profile);
   if (clipsNum && mode === 'moments') changed.push(clipsNum + ' Clips');
@@ -194,6 +197,7 @@ export function NewJobDialog({
           ...(brandOn && hasLogo && !brandLogo ? {brand_logo: false} : {}),
           ...(brandOn && hasOutro && !brandOutro ? {brand_outro: false} : {}),
           ...(depth !== (o?.defaults.depth || 'off') ? {depth} : {}),
+          ...(content !== 'auto' ? {content} : {}),
           ...(profile ? {profile} : {}),
           ...(variant && mode === 'moments' ? {variant} : {}),
           ...(clipsNum && mode === 'moments' ? {clips: clipsNum} : {}),
@@ -412,6 +416,13 @@ export function NewJobDialog({
                         value={layout}
                         onChange={v => setLayout(v || 'auto')}
                         options={opts.layouts.map(s => ({value: s, label: LAYOUT_LABEL[s] || s}))}
+                      />
+                      <Selector
+                        label="Inhalt"
+                        description="Gameplay: Action und Reaktionen zählen, Facecam oben, Spiel unten"
+                        value={content}
+                        onChange={v => setContent(v || 'auto')}
+                        options={(opts.contents || ['auto', 'talk', 'gameplay']).map(s => ({value: s, label: CONTENT_LABEL[s] || s}))}
                       />
                     </Grid>
                     <Grid columns={{minWidth: 220, max: 2}} gap={4}>

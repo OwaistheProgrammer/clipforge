@@ -103,6 +103,7 @@ set, the folder is missing (Drive not running), the job is rendering, nothing is
 `GET /api/jobs/{job_id}` has `storage`: `{configured, ready, folder, copied_at}` (looked up every `state_cache_s`).
 
 Run options (M19): `parts` (seconds per part, the whole video in order instead of moments), `parts_from`, `parts_to`
+Run options (M21): `content` = `auto` | `talk` | `gameplay`. `GET /api/jobs/{id}` has `content` (`{kind, silent, wpm, why}` from content.json, null before the transcript); `GET /api/options` has `contents`.
 (seconds or `m:ss`). `GET /api/options` has `parts_choices`. Job clips from parts have `series.id = "parts"`.
 
 ## Upload (drag & drop)

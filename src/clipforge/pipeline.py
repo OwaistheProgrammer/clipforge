@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import dataclasses
 import time
 from pathlib import Path
 
 from . import options as run_options
-from . import brand, platforms, review, sources, tightcut
+from . import brand, gameplay, platforms, review, sources, tightcut
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
 from .models import ClipQc, Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
@@ -111,6 +112,15 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                              cfg=prof["transcribe"], seg=p["segments"], tr=p["transcribe"],
                              **({"cloud": prof["transcribe_cloud"]} if prof.get("transcribe_cloud") else {})),
               lambda: transcribe_stage.run(job, prof, settings.devices, p, log))
+    # M21: gameplay or talk? Gameplay changes signals, selection and layout (a changed copy of the settings)
+    content = gameplay.detect(src_info, job.load_model("transcript.json", Transcript),
+                              job.load_model("probe.json", ProbeInfo).duration_s,
+                              bool(job.load_model("probe.json", ProbeInfo).has_video or src_info.has_video), p)
+    job.save_model("content.json", content)
+    if content.kind == "gameplay":
+        log(f"Gameplay erkannt ({content.why}){': Momente aus Ton und Bewegung' if content.silent else ''}")
+        p = gameplay.adjust(p, content)
+        settings = dataclasses.replace(settings, pipeline=p)
     stage("signals", signals.VERSION,
           make_cache_key("signals", signals.VERSION, probe=json_key(job.path("probe.json")),
                          audio=file_key(job.path("audio.wav")), transcript=json_key(job.path("transcript.json")),
@@ -120,6 +130,7 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
                          cfg={k: p["signals"].get(k) for k in ("use_heatmap", "heat_ignore_first_s", "audio_events",
                                                                "event_model", "event_classes", "ranker_model",
                                                                "ranker_ignore_first_s", "reaction", "reaction_peak")},
+                         **({"motion": p["signals"].get("motion_fps", 2)} if p["signals"].get("motion") else {}),
                          twitch=p.get("twitch") if ref.kind == "url" and "twitch" in ref.value else None),
           lambda: signals.run(job, p, log))
     if stop_after == "signals":   # e.g. training data: transcript and signals only, no LLM

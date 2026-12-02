@@ -73,6 +73,8 @@ export const REVIEW_LABEL: Record<Review, string> = {
   rejected: 'Abgelehnt',
 };
 export const STYLE_LABEL: Record<string, string> = {default: 'Standard', clean: 'Clean', pop: 'Pop', minimal: 'Minimal'};
+export const CONTENT_LABEL: Record<string, string> = {auto: 'Automatisch', talk: 'Gespräch', gameplay: 'Gameplay'};
+
 export const LAYOUT_LABEL: Record<string, string> = {
   auto: 'Automatisch',
   crop: 'Zuschneiden auf Gesicht',

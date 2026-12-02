@@ -142,6 +142,34 @@ window_s = 6.0                 # near the target a question or a pause wins over
 cliffhanger = "template"       # end card of each part: template = "Teil 2 folgt" | llm = teaser line too | off
 choices = [30, 60, 90, 180]    # lengths offered on the review page
 
+[gameplay]                     # M21: game videos (Roblox, Minecraft, Fortnite ...), with or without a talking player
+enabled = true
+content = "auto"               # auto | talk | gameplay (CLI --content, review page "Inhalt")
+# only clear game names (short or common words like "lol", "rust", "mario", "gaming" gave false hits)
+title_words = ["roblox", "minecraft", "fortnite", "gta", "valorant", "league of legends", "cs2", "csgo",
+               "counter-strike", "apex legends", "warzone", "call of duty", "overwatch", "rocket league",
+               "ea fc", "brawl stars", "clash royale", "among us", "elden ring", "pokemon", "pokémon", "zelda",
+               "dayz", "phasmophobia", "lethal company", "rainbow six", "pubg", "dota",
+               "hearthstone", "terraria", "geometry dash", "subway surfers", "gameplay", "let's play", "lets play",
+               "speedrun", "walkthrough", "playthrough", "zocken"]
+title_max_wpm = 190            # auto: a game word in the title, but faster talk than this = a talk/challenge show
+auto_silent = true            # auto: a video with a picture and almost no speech counts as gameplay too
+silent_wpm = 20                # fewer words per minute = "silent": no LLM selection, moments from sound + motion
+silent_moments = 10            # silent gameplay: this many peaks become clips
+fill_peaks = 5                 # gameplay with speech: the LLM picks, plus clips around this many signal peaks
+weight = 1.2                   # signal weight in the score (like signals.weight_no_heat)
+motion = true                  # motion in the picture as a signal (decodes the video at motion_fps, ~1-2 min/h)
+motion_fps = 2
+
+[gameplay.weights]             # replaces [signals.weights] for gameplay (only these count)
+reaction = 1.0                 # loud reactions (screams, explosions, sudden noise)
+shout = 0.7
+laugh = 0.7
+motion = 0.6
+heat = 1.0                     # YouTube heatmap and Twitch chat/clips still count most when there
+chat = 0.5
+clips = 1.0
+
 [mode_b]                        # M9: long URLs: metadata + audio first, then only the chosen sections in full quality
 mode = "auto"                  # auto: mode b when the URL is longer than mode_b_above_minutes (config/profiles.toml)
                                # a: always download the whole video | b: always sections (CLI: --mode auto|a|b)

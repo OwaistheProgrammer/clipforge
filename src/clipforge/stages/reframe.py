@@ -320,7 +320,7 @@ def facecam_box(tracks: Tracks, cfg: dict) -> tuple[float, float, float, float] 
         return None   # in the middle: a person, not a webcam overlay
     others = [o for o in spots(tracks, 0.1, 0.25)
               if o["share"] >= cfg["split_min_share"] and (abs(o["cx"] - s["cx"]) > 0.1 or abs(o["cy"] - s["cy"]) > 0.25)]
-    if others:
+    if others and not cfg.get("gameplay"):     # in a game other "faces" are characters, not people
         return None   # another face is on screen most of the time: people talking, not a webcam over a game
     return s["cx"] - s["w"] / 2, s["cy"] - s["h"] / 2, s["w"], s["h"]
 
@@ -339,6 +339,8 @@ def choose_layout(requested: str, tracks: Tracks, src_w: int, src_h: int, out_w:
     if requested != "auto":
         return requested
     cfg = {**DEFAULTS, **cfg}
+    if cfg.get("gameplay"):      # M21: webcam on top and the game below, else the whole game (no crop on a character)
+        return "facecam" if out_w / out_h < 1 and facecam_box(tracks, cfg) else "blur"
     if abs(math.log((src_w / src_h) / (out_w / out_h))) <= cfg["auto_same_aspect"]:
         return "crop"  # almost the same shape: cropping loses little
     if out_w / out_h < 1 and cfg.get("auto_split", True):   # stacking only makes sense for tall outputs

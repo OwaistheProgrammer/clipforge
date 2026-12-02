@@ -670,6 +670,9 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
                     <Badge variant="info" label={`Hook: ${job.options.hook_style === 'card' ? 'Karte' : 'Impact'}`} />
                   )}
                   {job.options?.collection && <Badge variant="info" label="Best-of" />}
+                  {job.content?.kind === 'gameplay' && (
+                    <Badge variant="purple" label={job.content.silent ? 'Gameplay ohne Sprache' : 'Gameplay'} />
+                  )}
                   {job.options?.parts ? <Badge variant="purple" label={`Teile à ${job.options.parts} s`} /> : null}
                   {job.options?.caption_lang ? <Badge variant="info" label={`Untertitel ${job.options.caption_lang.toUpperCase()}`} /> : null}
                 </HStack>

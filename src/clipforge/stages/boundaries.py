@@ -157,6 +157,7 @@ def scored_moments(cands: Candidates, tr: Transcript, sig: Signals | None, pipel
     cands = with_rubric(cands, pipeline.get("scoring", {}))
     reason = ("Zuschauer haben diese Stelle besonders oft angesehen (YouTube-Heatmap)." if "heat" in crowd
               else "Der Chat ist hier explodiert oder Zuschauer haben die Stelle geclippt (Twitch)." if crowd
+              else "Viel Action: laute Reaktion und Bewegung im Bild." if sc.get("motion")
               else "Starke Reaktion im Ton (Lachen, Applaus oder Rufe).")
     mixed, added = apply_signals(cands.candidates, tr.segments, series, sc, cc["min_s"], cc["max_s"], reason)
     mixed.sort(key=lambda c: c.start)

@@ -302,6 +302,14 @@ def apply_signals(picked: list[Candidate], segs: list[Segment], series: list[flo
         if any(c.start < pe and c.end > ps for c in out):
             continue  # the LLM already has a clip there
         r = around(segs, ps, pe, min_s, max_s)
+        if r is None and cfg.get("time_moments"):
+            # M21 gameplay: no sentence there (game sound only), the peak window itself is the moment
+            sig = signal_score(series, ps, pe)
+            out.append(Candidate(id="", start_seg=0, end_seg=0, title=f"Highlight {added + 1}", reason=reason,
+                                 score=mix(cfg["fill_llm_score"], sig), start=ps, end=pe, llm_score=None,
+                                 signal_score=sig, signal_reason=reason))
+            added += 1
+            continue
         if r is None:
             continue
         a, b = r
@@ -403,6 +411,10 @@ def run(job, settings, llm_fn: LlmFn | None = None, log=print) -> dict:
     sel_cfg, clip_cfg = p["select"], p["clips"]
     transcript = job.load_model("transcript.json", Transcript)
     warnings: list[str] = []
+    if sel_cfg.get("skip_llm"):        # M21 silent gameplay: no words to read, the signals pick (boundaries)
+        job.save_model("candidates.json", Candidates(prompt_version=active_prompt(p), model="", candidates=[]))
+        log("          keine KI-Auswahl: kaum Sprache, die Momente kommen aus Ton und Bewegung")
+        return {"outputs": ["candidates.json"], "device": "CPU", "warnings": []}
     if llm_fn is None:
         try:
             llm_fn = make_llm(settings, schema_for(prompt_text(active_prompt(p))), sel_cfg["timeout_s"])

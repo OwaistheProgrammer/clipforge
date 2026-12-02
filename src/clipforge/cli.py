@@ -25,7 +25,7 @@ def _run_options(args) -> dict:
                           "brand": args.brand, "subs": args.subs, "collection": args.collection,
                           "hook_style": args.hook_style, "progress_bar": args.progress_bar,
                           "depth": args.depth, "parts": args.parts, "parts_from": args.parts_from,
-                          "parts_to": args.parts_to})
+                          "parts_to": args.parts_to, "content": args.content})
 
 
 def _cmd_run(args) -> int:
@@ -424,6 +424,9 @@ def _add_run_options(r) -> None:
                    help="cut long pauses between words out of the clips (jump-cut feel)")
     r.add_argument("--collection", choices=["on", "off"], default=None,
                    help="also make one best-of video from the finished clips (chapter cards between them)")
+    r.add_argument("--content", choices=["auto", "talk", "gameplay"], default=None,
+                   help="gameplay: game video (Roblox, Minecraft ...): moments from sound and motion, facecam on top; "
+                        "talk: always as speech; auto (default): a game word in the title or very little speech")
     r.add_argument("--parts", default=None, metavar="SECONDS",
                    help="cut the whole video (or --parts-from/--parts-to) into parts of about this length, in order "
                         "(Part 1/N ...), instead of picking moments; e.g. --parts 60")

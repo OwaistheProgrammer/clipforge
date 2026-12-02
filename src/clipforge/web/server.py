@@ -32,7 +32,7 @@ from .watch import Watcher
 from .queue import Queue, QueueLocked
 from ..config import STYLES_DIR, Settings, load_settings, shared_profile
 from ..jobs import Job
-from ..models import (Candidates, ClipEdit, ClipQc, ClipReview, Plan, Transcript, PlannedClip, ProbeInfo, Reframe,
+from ..models import (Candidates, ClipEdit, ClipQc, ClipReview, Content, Plan, Transcript, PlannedClip, ProbeInfo, Reframe,
                       Results, SourceInfo)
 from ..stages import boundaries, export, ingest, quality
 
@@ -254,6 +254,7 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
                 "depth_modes": ["off", "blur", "title", "both"],
                 "depth_ready": matte.available(p),
                 "parts_choices": p.get("parts", {}).get("choices", [30, 60, 90, 180]),
+                "contents": ["auto", "talk", "gameplay"],
                 "brand": {"logo": brand.logo_file({**p, "brand": {**p.get("brand", {}), "enabled": True}}) is not None,
                           "outro": brand.outro_file({**p, "brand": {**p.get("brand", {}), "enabled": True}}) is not None}}
 
@@ -275,7 +276,9 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
         o = p["output"]
         return {"job_id": job_id, "title": job_title(job, src), "source": job.manifest.source.value,
                 "duration_s": probe.duration_s if probe else None, "language": res.language if res else None,
-                "mode": job.manifest.mode, "heatmap": [h.model_dump() for h in probe.heatmap] if probe else [],
+                "mode": job.manifest.mode,
+                "content": c.model_dump() if (c := _load(job, "content.json", Content)) else None,   # M21
+                "heatmap": [h.model_dump() for h in probe.heatmap] if probe else [],
                 "options": {"style": o["style"], "formats": o["formats"], "captions": o.get("captions", True),
                             "hook": o.get("hook", True), "layout": o.get("layout", "auto"),
                             "platforms": platforms.chosen(p),

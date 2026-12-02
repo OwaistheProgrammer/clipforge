@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from ..config import ROOT
-from ..models import HeatPoint, ProbeInfo, Segment, Signals
+from ..models import HeatPoint, ProbeInfo, Segment, Signals, SourceInfo
 
 VERSION = "5"
 
@@ -155,6 +155,24 @@ def reaction_series(audio: np.ndarray, sr: int = 16000, ahead_s: int = 2, before
     return out
 
 
+def motion_series(video: Path, duration_s: float, fps: float = 2.0, width: int = 64, height: int = 36) -> list[float]:
+    """M21: how much the picture changes per second (mean grey difference of frames 1/fps apart, tiny picture).
+    Game action (explosions, chases, fast turns) is lots of change; menus and lobbies little. Scene cuts are one
+    spike each. Decodes the whole video once at a low fps (about 1-2 min per hour of 1080p)."""
+    from .. import tools
+
+    out = [0.0] * max(1, int(math.ceil(duration_s)))
+    prev = None
+    for t, frame in tools.read_frames(video, 0.0, duration_s + 1.0, fps, width, height):
+        g = frame.mean(axis=2)
+        if prev is not None:
+            i = int(t)
+            if 0 <= i < len(out):
+                out[i] = max(out[i], float(np.abs(g - prev).mean()))
+        prev = g
+    return [round(v, 3) for v in out]
+
+
 def twitch_signals(job, pipeline: dict, duration_s: float, log=print) -> tuple[dict[str, list[float]], list[str]]:
     """M15: chat spikes and viewer clips of a Twitch VOD. The raw data is kept in twitch.json (no second fetch)."""
     import json
@@ -233,6 +251,12 @@ def run(job, pipeline: dict, log=print) -> dict:
         from .audio import load_wav_16k
 
         series["reaction"] = reaction_series(load_wav_16k(job.path("audio.wav")), peak=cfg.get("reaction_peak", 3.0))
+    if cfg.get("motion"):             # M21 gameplay: action in the picture (needs the full video: not in mode b)
+        src = job.load_model("source.json", SourceInfo)
+        if src.mode != "b" and probe.has_video:
+            series["motion"] = motion_series(Path(src.path), probe.duration_s, cfg.get("motion_fps", 2))
+        else:
+            warnings.append("no motion signal: only the sound was downloaded (mode b)")
     model = ROOT / cfg["ranker_model"] if cfg.get("ranker_model") else None
     if model and model.exists() and job.path("transcript.json").exists():
         import json

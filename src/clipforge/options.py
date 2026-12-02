@@ -16,11 +16,12 @@ OPTIONS = "options.json"
 CHOICES = {"layout": ("auto", "crop", "blur", "black", "split", "facecam"), "variant": ("short", "medium", "long"),
            "mode": ("auto", "a", "b"), "burned_subs": ("keep", "crop", "cover", "delogo", "ignore"),
            "profile": ("fast", "balanced", "quality"), "hook_style": ("box", "card", "impact"),
-           "depth": ("off", "blur", "title", "both")}
+           "depth": ("off", "blur", "title", "both"),
+           "content": ("auto", "talk", "gameplay")}
 KEYS = ("profile", "clips", "min_score", "captions", "style", "hook", "series", "variant", "formats", "layout",
         "zoom", "burned_subs", "mode", "language", "platforms", "llm", "transcribe_cloud", "tight_cut",
         "caption_lang", "brand", "brand_logo", "brand_outro", "subs", "collection",
-        "hook_style", "progress_bar", "depth", "parts", "parts_from", "parts_to")
+        "hook_style", "progress_bar", "depth", "parts", "parts_from", "parts_to", "content")
 ENGINES = ("llm", "transcribe_cloud")       # dicts: which LLM / cloud Whisper made the job
 
 
@@ -97,6 +98,8 @@ def apply(settings: Settings, opts: dict) -> Settings:
         p["output"]["hook"] = bool(o["hook"])
     if "series" in o:
         p["series"]["enabled"] = bool(o["series"])
+    if "content" in o:         # M21: auto | talk | gameplay
+        p.setdefault("gameplay", {})["content"] = o["content"]
     if o.get("parts"):         # M19: whole video / range in parts instead of picked moments
         pc = p.setdefault("parts", {})
         pc.update(length_s=float(o["parts"]), start_s=float(o.get("parts_from") or 0), end_s=float(o.get("parts_to") or 0))

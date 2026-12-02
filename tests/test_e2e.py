@@ -282,3 +282,23 @@ def test_whole_video_in_parts(short_video, tmp_path):
     assert not any('"candidates"' in p for p in asked)                        # no LLM selection
     ass = (job_dir / "clips" / got[0].clip_id / "captions_9x16.ass").read_text(encoding="utf-8")
     assert f"PART 1/{n}" in ass and "PART 2 COMING UP" in ass.upper()
+
+
+@pytest.mark.slow
+def test_gameplay_run(short_video, tmp_path):
+    """M21: content gameplay: content.json, motion signal, gameplay layout (facecam or blur, never crop)."""
+    settings = load_settings("fast", tmp_path)
+    from clipforge import options
+    from clipforge.models import Content, Reframe
+    opts = {"content": "gameplay"}
+    settings = options.apply(settings, opts)
+    job_dir = pipeline.run(str(short_video), settings, llm_fn=mock_llm, log=lambda *_: None, options=opts)
+    content = Content.model_validate_json((job_dir / "content.json").read_text(encoding="utf-8"))
+    assert content.kind == "gameplay"
+    sig = json.loads((job_dir / "signals.json").read_text(encoding="utf-8"))
+    assert "motion" in json.dumps(sig)
+    res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
+    assert res.clips
+    for c in res.clips:
+        rf = Reframe.model_validate_json((job_dir / "clips" / c.clip_id / "reframe.json").read_text(encoding="utf-8"))
+        assert all(p.layout in ("facecam", "blur") for p in rf.formats.values()), [p.layout for p in rf.formats.values()]

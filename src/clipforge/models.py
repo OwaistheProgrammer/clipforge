@@ -244,6 +244,15 @@ class Candidate(LlmCandidate):
     variants: dict[str, tuple[float, float]] = {}  # short/medium/long (start, end), filled by boundaries
 
 
+class Content(BaseModel):
+    """M21: what kind of video this is (gameplay changes signals, selection and layout), content.json."""
+    schema_version: int = SCHEMA_VERSION
+    kind: Literal["talk", "gameplay"] = "talk"
+    silent: bool = False        # gameplay with (almost) no speech: moments from the signals only
+    wpm: float = 0.0            # words per minute in the transcript
+    why: str = ""               # shown on the review page (German)
+
+
 class Signals(BaseModel):
     """Per-second hints about where interesting moments are (all optional)."""
     schema_version: int = SCHEMA_VERSION

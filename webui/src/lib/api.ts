@@ -36,6 +36,7 @@ export interface RunOptions {
   parts?: number;
   parts_from?: string;
   parts_to?: string;
+  content?: string;
 }
 
 export interface Options {
@@ -50,6 +51,7 @@ export interface Options {
   brand?: {logo: boolean; outro: boolean};
   depth_modes?: string[];
   depth_ready?: boolean;
+  contents?: string[];
   parts_choices?: number[];
 }
 
@@ -146,6 +148,7 @@ export interface Job {
   duration_s: number;
   language: string;
   mode: string;
+  content?: {kind: 'talk' | 'gameplay'; silent: boolean; wpm: number; why: string} | null;
   heatmap: {start: number; end: number; value: number}[];
   options: Partial<RunOptions>;
   safe_zones: Record<string, SafeZone>;
