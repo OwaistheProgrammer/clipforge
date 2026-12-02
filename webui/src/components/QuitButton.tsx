@@ -8,15 +8,17 @@ import {useToast} from '@astryxdesign/core/Toast';
 import {PowerIcon} from '@heroicons/react/24/outline';
 import {ApiError, api, errorText} from '../lib/api';
 
-export function QuitButton({onStopped}: {onStopped: () => void}) {
+export type StartInfo = {folder: string; start: string; start_anywhere: string};
+
+export function QuitButton({onStopped}: {onStopped: (info: StartInfo) => void}) {
   const showToast = useToast();
   const [ask, setAsk] = useState<null | {busy: string | null}>(null);
 
   const stop = async (force: boolean) => {
     try {
-      await api('POST', '/api/shutdown', {force});
+      const info = await api<StartInfo>('POST', '/api/shutdown', {force});
       setAsk(null);
-      onStopped();
+      onStopped(info);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) setAsk({busy: e.message});
       else {
@@ -43,7 +45,7 @@ export function QuitButton({onStopped}: {onStopped: () => void}) {
         description={
           ask?.busy
             ? `${ask.busy}. Beim nächsten Start macht ClipForge dort weiter, wo es aufgehört hat.`
-            : 'Die Prüfliste wird geschlossen. Starten kannst du sie wieder mit «uv run clipforge ui».'
+            : 'Die Prüfliste wird geschlossen. Danach siehst du, wie du ClipForge wieder startest.'
         }
         actionLabel={ask?.busy ? 'Trotzdem beenden' : 'Beenden'}
         cancelLabel="Abbrechen"

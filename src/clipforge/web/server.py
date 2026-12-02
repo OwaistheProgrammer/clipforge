@@ -63,6 +63,14 @@ def media_url(job: Job, rel: str) -> str | None:
     return f"/media/{job.manifest.job_id}/{rel}?v={int(p.stat().st_mtime)}"
 
 
+def start_commands() -> dict:
+    """How to start ClipForge again (shown after "Beenden"): from its folder, and as one line from anywhere."""
+    from ..config import ROOT
+    folder = str(ROOT)
+    return {"folder": folder, "start": "uv run clipforge ui",
+            "start_anywhere": f'uv run --directory "{folder}" clipforge ui'}
+
+
 def kit_url(job: Job, name: str, rel: str) -> str | None:
     """Posting kit download: older jobs kept a ZIP, newer ones only the folder (zipped on download)."""
     if rel.endswith(".zip"):
@@ -1233,7 +1241,7 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
         if stop is None:
             raise HTTPException(501, "Beenden geht nur, wenn ClipForge mit `clipforge ui` gestartet wurde")
         threading.Timer(0.5, stop).start()          # answer first, then stop
-        return {"ok": True}
+        return {"ok": True, **start_commands()}
 
     @app.get("/api/storage/usage")
     def storage_usage(fresh: bool = False):
@@ -1306,4 +1314,4 @@ def serve(data_dir=None, host: str = "127.0.0.1", port: int = 8765, open_browser
                                            timeout_graceful_shutdown=3))
     app.state.stop = lambda: setattr(server, "should_exit", True)      # the "Beenden" button (/api/shutdown)
     server.run()
-    print("ClipForge Prüfliste beendet.")
+    print(f"ClipForge Prüfliste beendet. Wieder starten (aus jedem Ordner): {start_commands()['start_anywhere']}")

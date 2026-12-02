@@ -28,7 +28,10 @@ import {Spinner} from '@astryxdesign/core/Spinner';
 import {QueueProvider, useQueue} from './lib/queue';
 import {UploadProvider} from './lib/uploads';
 import {GlobalDrop} from './components/GlobalDrop';
-import {QuitButton} from './components/QuitButton';
+import {QuitButton, type StartInfo} from './components/QuitButton';
+import {CodeBlock} from '@astryxdesign/core/CodeBlock';
+import {VStack} from '@astryxdesign/core/Stack';
+import {Text} from '@astryxdesign/core/Text';
 import {EmptyState} from '@astryxdesign/core/EmptyState';
 import {PowerIcon} from '@heroicons/react/24/outline';
 import {useState} from 'react';
@@ -44,7 +47,7 @@ import {StoragePage} from './pages/StoragePage';
 // The editor (with JASSUB glue, sliders, templates) is only loaded when someone opens it.
 const EditorPage = lazy(() => import('./pages/editor/EditorPage').then(m => ({default: m.EditorPage})));
 
-function Nav({onStopped}: {onStopped: () => void}) {
+function Nav({onStopped}: {onStopped: (info: StartInfo) => void}) {
   const route = useRoute();
   const q = useQueue();
   const open = q.counts.running + q.counts.waiting;
@@ -148,16 +151,25 @@ function Page() {
 }
 
 export function App() {
-  const [stopped, setStopped] = useState(false);
+  const [stopped, setStopped] = useState<StartInfo | null>(null);
   if (stopped) {
     return (
       <AppShell contentPadding={8}>
-        <EmptyState
-          icon={<Icon icon={PowerIcon} size="lg" color="secondary" />}
-          title="ClipForge ist beendet."
-          description="Du kannst dieses Fenster schliessen. Wieder starten: uv run clipforge ui"
-          headingLevel={1}
-        />
+        <VStack gap={6} hAlign="center">
+          <EmptyState
+            icon={<Icon icon={PowerIcon} size="lg" color="secondary" />}
+            title="ClipForge ist beendet."
+            description="Du kannst dieses Fenster schliessen. So startest du ClipForge wieder in PowerShell:"
+            headingLevel={1}
+          />
+          <VStack gap={2}>
+            <Text type="supporting">Aus jedem Ordner (ein Befehl):</Text>
+            <CodeBlock code={stopped.start_anywhere} language="plaintext" />
+            <Text type="supporting">Oder zuerst in den ClipForge-Ordner wechseln, dann starten:</Text>
+            <CodeBlock code={`cd "${stopped.folder}"
+${stopped.start}`} language="plaintext" />
+          </VStack>
+        </VStack>
       </AppShell>
     );
   }
@@ -165,7 +177,7 @@ export function App() {
     <LinkProvider component={RouterLink}>
       <QueueProvider>
         <UploadProvider>
-          <AppShell contentPadding={0} sideNav={<Nav onStopped={() => setStopped(true)} />}>
+          <AppShell contentPadding={0} sideNav={<Nav onStopped={setStopped} />}>
             <Page />
           </AppShell>
           <GlobalDrop />

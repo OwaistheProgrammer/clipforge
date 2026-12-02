@@ -303,4 +303,4 @@ every `[learn] poll_min` minutes after the `stats_days` days.
 for new runs, never for eval/benchmarks). `POST /api/learn/reset` `{"keys"?: [...]}` removes them (no keys: all).
 CLI: `clipforge learn [apply|reset] [keys]`.
 
-`POST /api/shutdown` `{force?}` → stops the server (the menu's "ClipForge beenden" button). A running task: 409 with its name; `force: true` stops anyway (the task continues at its last stage on the next start). 501 when the app was not started by `clipforge ui`.
+`POST /api/shutdown` `{force?}` → `{ok, folder, start, start_anywhere}` (how to start again) and stops the server (the menu's "ClipForge beenden" button). A running task: 409 with its name; `force: true` stops anyway (the task continues at its last stage on the next start). 501 when the app was not started by `clipforge ui`.

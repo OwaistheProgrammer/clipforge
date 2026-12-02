@@ -304,7 +304,8 @@ def test_shutdown_button(env):
     assert c.post("/api/shutdown", json={}).status_code == 501            # TestClient: not started by serve()
     stopped = []
     c.app.state.stop = lambda: stopped.append(1)
-    assert c.post("/api/shutdown", json={}).json() == {"ok": True}
+    r = c.post("/api/shutdown", json={}).json()
+    assert r["ok"] and r["start"] == "uv run clipforge ui" and r["folder"] in r["start_anywhere"]
     import time
     time.sleep(0.8)
     assert stopped == [1]
