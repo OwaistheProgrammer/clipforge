@@ -293,3 +293,61 @@ def slim_storage(root: Path) -> int:
             freed += f.stat().st_size
             f.unlink()
     return freed
+
+
+ARCHIVE = "archive.json"        # in the data folder: files moved to the archive folder (clean --archive)
+
+
+def _archive_list(data_dir: Path) -> dict[str, int]:
+    f = Path(data_dir) / ARCHIVE
+    try:
+        return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def archive(data_dir: Path, target: Path, folders: list[str], min_mb: float, log=print) -> int:
+    """Move the big files of the test and measurement folders (golden set, eval runs, ...) to target (e.g. Google
+    Drive). Small files (heatmaps, transcripts, results) stay, so lists and results keep working. Each file is
+    copied first, checked by size and only then deleted. archive.json lists them for unarchive(). Bytes moved."""
+    data_dir, target = Path(data_dir), Path(target)
+    moved = _archive_list(data_dir)
+    done = 0
+    for name in folders:
+        root = data_dir / name
+        for f in sorted(root.rglob("*")) if root.is_dir() else []:
+            if not f.is_file() or f.stat().st_size < min_mb * 1e6 or f.name.endswith(".part"):
+                continue
+            rel = f.relative_to(data_dir).as_posix()
+            dest = target / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            tmp = dest.with_name(dest.name + ".part")
+            shutil.copy2(f, tmp)
+            size = f.stat().st_size
+            if tmp.stat().st_size != size:
+                tmp.unlink()
+                log(f"WARNUNG: {rel} nicht gleich gross kopiert, bleibt auf dem PC")
+                continue
+            os.replace(tmp, dest)
+            f.unlink()
+            moved[rel] = size
+            done += size
+            (data_dir / ARCHIVE).write_text(json.dumps(moved, indent=1), encoding="utf-8")
+            log(f"  {rel}: {size / 1e6:.0f} MB")
+    return done
+
+
+def unarchive(data_dir: Path, target: Path, log=print) -> int:
+    """Copy the archived files back to the data folder (e.g. for a new golden set measurement). Bytes back."""
+    data_dir, target = Path(data_dir), Path(target)
+    moved = _archive_list(data_dir)
+    back = 0
+    for rel, size in list(moved.items()):
+        src, dst = target / rel, data_dir / rel
+        if dst.exists() or not src.is_file():
+            continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dst)
+        back += size
+        log(f"  {rel}: {size / 1e6:.0f} MB")
+    return back

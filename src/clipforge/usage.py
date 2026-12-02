@@ -76,6 +76,11 @@ def _disk(path: Path) -> str | None:
     return p.anchor or "/"
 
 
+def cloud_name(path: str) -> bool:
+    """A folder of a cloud app (Google Drive, OneDrive, Dropbox, iCloud)?"""
+    return any(w in path.lower() for w in ("drive", "ablage", "onedrive", "dropbox", "icloud"))
+
+
 def ollama_dir(cfg: dict) -> Path:
     own = str(cfg.get("ollama_dir") or "").strip() or os.environ.get("OLLAMA_MODELS", "")
     return Path(own).expanduser() if own else Path.home() / ".ollama" / "models"
@@ -148,12 +153,23 @@ def _measure(settings: Settings, cfg: dict) -> dict:
         ready = root.is_dir()
         size, n = du(root) if ready else (0, 0)
         jobs = [d for d in root.iterdir() if d.is_dir() and not d.name.startswith(".")] if ready else []
-        cloud = any(w in target.lower() for w in ("drive", "ablage", "onedrive", "dropbox", "icloud"))
+        cloud = cloud_name(target)
         locs.append({"id": "storage", "label": "Google Drive" if "meine ablage" in target.lower() or
                      "my drive" in target.lower() else "Ablage", "kind": "cloud" if cloud else "local",
                      "path": str(root), "bytes": size, "files": n, "ready": ready, "parts": [],
                      "note": f"Fertige Clips von {len(jobs)} Videos" if ready else
                      "Ordner nicht gefunden. Läuft Google Drive?"})
+
+    arch = str(st.get("archive_to") or "").strip()
+    if arch:
+        root = Path(arch).expanduser()
+        ready = root.is_dir()
+        size, n = du(root) if ready else (0, 0)
+        locs.append({"id": "archive", "label": "Google Drive (Archiv)" if "meine ablage" in arch.lower() else
+                     "Archiv", "kind": "cloud" if cloud_name(arch) else "local", "path": str(root), "bytes": size,
+                     "files": n, "ready": ready, "parts": [],
+                     "note": "Testvideos und Messläufe (zurückholen: clipforge clean --unarchive)" if ready else
+                     "Noch leer oder nicht erreichbar"})
 
     size, n = du(MODELS_DIR)
     locs.append({"id": "models", "label": "Modelle von ClipForge", "kind": "local", "path": str(MODELS_DIR),

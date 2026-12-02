@@ -187,6 +187,8 @@ Lief Drive beim Lauf nicht, kopierst du später in der Prüfliste über das Down
 
 **Platz sparen:** In der Ablage liegt jeder Clip nur einmal (die Posting-Ordner haben dort nur Titelbild und Text, keine ZIPs). Nach der Kopie löscht ClipForge auf dem PC das heruntergeladene Quellvideo und den Ton (`[storage] clean_after_copy = true`). Auch die fertigen Clips werden auf dem PC gelöscht (`[storage] clean_clips_after_copy = true`): sie liegen dann nur noch in der Ablage, und die Prüfliste spielt sie von dort ab (Google Drive muss laufen). Renderst du das Video später neu, holt ClipForge die Clips aus der Ablage zurück und lädt die Quelle wieder herunter; Whisper, die KI-Auswahl und unveränderte Clips laufen nicht nochmals. Die ZIP-Pakete der Prüfliste entstehen erst beim Herunterladen. Alte Jobs räumst du einmal so auf: `uv run clipforge clean --sources`.
 
+**Archiv:** Testvideos und Messläufe (Golden Set, `data/eval`, `data/bench`, `data/train`) verschiebst du mit `uv run clipforge clean --archive` in den Ordner aus `config/local.toml` `[paths] archive_to` (z. B. Google Drive). Kleine Dateien bleiben. Vor einer neuen Messung holst du sie mit `uv run clipforge clean --unarchive` zurück.
+
 **Speicher-Seite:** Im Menü unter **Speicher** siehst du, wo ClipForge Dateien ablegt (Arbeitsordner, Google Drive, Modelle, Sprach-KI, Programm), wie viele GB jeder Ort belegt und wie viel Prozent der Festplatte. «Ordner öffnen» zeigt den Ordner im Explorer. Für Prozente beim Google-Speicher trägst du seine Grösse in `config/local.toml` ein: unter `[pipeline]` die Zeile `"usage.storage_quota_gb" = 15`.
 
 **Trend-Radar** (Kanäle beobachten): auf der Seite «Trend-Radar» oder mit

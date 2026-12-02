@@ -163,6 +163,8 @@ page's download menu: **Copy to Google Drive** (it also shows whether and when t
 
 **Saving space:** the storage folder gets every clip once (posting folders there hold only cover and text, no ZIPs). After the copy ClipForge deletes the downloaded source video and the sound on your PC (`[storage] clean_after_copy = true`). The finished clips are deleted on your PC too (`[storage] clean_clips_after_copy = true`): they are only in the storage folder then, and the review page plays them from there (Google Drive must be running). A later render copies the clips back and downloads the source again; Whisper, the AI selection and unchanged clips do not run again. The review page's ZIP kits are made when downloaded. Tidy up older jobs once with `uv run clipforge clean --sources`.
 
+**Archive:** move test videos and measurement runs (golden set, `data/eval`, `data/bench`, `data/train`) with `uv run clipforge clean --archive` to the folder in `config/local.toml` `[paths] archive_to` (e.g. Google Drive). Small files stay. Before a new measurement, copy them back with `uv run clipforge clean --unarchive`.
+
 **Storage page:** **Storage** (Speicher) in the menu shows where ClipForge keeps files (work folder, Google Drive, models, language AI, program), how many GB each place takes and the percent of the disk. "Open folder" shows it in the file explorer. For percent of the Google storage, put its size in `config/local.toml`: under `[pipeline]` the line `"usage.storage_quota_gb" = 15`.
 
 **Trend radar** (watch channels): use the "Trend-Radar" page, or `uv run clipforge radar add @channel twitch.tv/name`.

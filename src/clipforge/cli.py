@@ -57,6 +57,8 @@ def _cmd_clean(args) -> int:
     settings = load_settings(None, args.data_dir)
     if args.sources:
         return _clean_sources(settings)
+    if args.archive or args.unarchive:
+        return _archive(settings, back=args.unarchive)
     limit = time.time() - args.older_than * 86400
     removed = 0
     if settings.jobs_dir.exists():
@@ -65,6 +67,29 @@ def _cmd_clean(args) -> int:
                 shutil.rmtree(folder)
                 removed += 1
     print(f"{removed} Job-Ordner geloescht (aelter als {args.older_than} Tage).")
+    return 0
+
+
+def _archive(settings, back: bool = False) -> int:
+    """clean --archive: big files of the golden set and measurement folders to [storage] archive_to (e.g. Google
+    Drive), small files stay. clean --unarchive: copy them back (before a new measurement)."""
+    from . import storage
+
+    st = settings.pipeline.get("storage", {})
+    target = Path(str(st.get("archive_to") or "").strip()).expanduser()
+    if not str(st.get("archive_to") or "").strip():
+        print("Kein Archiv-Ordner: in config/local.toml unter [paths] archive_to = \"G:/Meine Ablage/...\" eintragen.")
+        return 1
+    if not target.parent.is_dir():
+        print(f"Archiv-Ordner nicht erreichbar: {target}. Läuft Google Drive?")
+        return 1
+    if back:
+        n = storage.unarchive(settings.data_dir, target, print)
+        print(f"Zusammen {n / 1e9:.1f} GB zurückgeholt.")
+    else:
+        n = storage.archive(settings.data_dir, target, st.get("archive_folders", []),
+                            st.get("archive_min_mb", 5), print)
+        print(f"Zusammen {n / 1e9:.1f} GB ins Archiv verschoben: {target}")
     return 0
 
 
@@ -506,6 +531,10 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--sources", action="store_true",
                    help="instead: keep the jobs, delete duplicate clips, ZIPs, source videos and audio.wav "
                         "(after a copy to the storage folder; the source is downloaded again for a new render)")
+    c.add_argument("--archive", action="store_true",
+                   help="instead: move the big files of the golden set and measurement folders to "
+                        "[paths] archive_to (e.g. Google Drive)")
+    c.add_argument("--unarchive", action="store_true", help="instead: copy the archived files back")
     c.set_defaults(func=_cmd_clean)
 
     f = sub.add_parser("fonts", help="download caption fonts for other scripts (Chinese, Arabic, Thai, ...)")

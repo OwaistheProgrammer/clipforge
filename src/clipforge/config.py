@@ -129,6 +129,8 @@ def load_settings(profile: str | None = None, data_dir: str | Path | None = None
                 cur[last] = value
     if use_local and paths.get("copy_to"):                     # one person's storage folder (e.g. Google Drive)
         pipeline.setdefault("storage", {})["copy_to"] = str(paths["copy_to"])
+    if use_local and paths.get("archive_to"):                  # big test files (golden set, eval runs)
+        pipeline.setdefault("storage", {})["archive_to"] = str(paths["archive_to"])
     data = Path(data_dir or os.environ.get("CLIPFORGE_DATA_DIR") or paths.get("data_dir") or ROOT / "data").expanduser()
     return Settings(
         profile_name=name,

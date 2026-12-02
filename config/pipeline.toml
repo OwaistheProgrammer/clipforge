@@ -392,6 +392,9 @@ copy_to = ""                   # copy every finished export/ folder here (e.g. G
                                # config/local.toml: [paths] copy_to = "G:/Meine Ablage/ClipForge"
 clean_after_copy = true        # after the copy: delete the downloaded source video, audio.wav and mode b sections
                                # (cleaned.json); a new render downloads the source again, Whisper/LLM stay cached
+archive_to = ""                # clean --archive moves big test files here; set it in config/local.toml [paths]
+archive_folders = ["golden", "eval", "bench", "train"]   # folders of the data folder that clean --archive moves
+archive_min_mb = 5             # only files of this size and more (small files: heatmaps, results stay)
 clean_clips_after_copy = true  # also the clip videos (they are in the storage folder): the review page plays them
                                # from there, a new render copies them back first
 state_cache_s = 10.0          # the review page asks if a copy exists; looked up again after this many seconds

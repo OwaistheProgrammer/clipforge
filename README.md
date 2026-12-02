@@ -55,6 +55,7 @@ Claude Desktop, Claude Code, Cursor and others drive it.
 | `uv run clipforge fonts` | caption fonts for Chinese, Arabic, Hindi, Thai and more (about 30 MB, once) |
 | `uv run clipforge clean --older-than 14` | delete old work folders |
 | `uv run clipforge clean --sources` | keep the jobs, delete source videos, sound and duplicate clips |
+| `uv run clipforge clean --archive` | move big test files to `[paths] archive_to` (`--unarchive`: back) |
 | `uv run pytest` | tests |
 
 ## Privacy

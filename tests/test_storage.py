@@ -95,3 +95,15 @@ def test_clips_only_in_storage_then_back(tmp_path):
     assert set(storage.remote_files(job, jd / "export" / "posting" / "tiktok")) == {"01_a.mp4"}
     assert storage.restore_clips(job) == 1                        # the clip back, export/ is made again by the run
     assert file_key(clip) == key and not exp.exists() and not storage.clips_away(job)
+
+
+def test_archive_and_back(tmp_path):
+    data = tmp_path / "data"
+    (data / "golden").mkdir(parents=True)
+    (data / "golden" / "v.mp4").write_bytes(b"x" * 2000)
+    (data / "golden" / "v.json").write_text("{}")
+    target = tmp_path / "drive" / "Archiv"
+    assert storage.archive(data, target, ["golden", "missing"], 0.001) == 2000
+    assert not (data / "golden" / "v.mp4").exists() and (data / "golden" / "v.json").exists()   # small stays
+    assert (target / "golden" / "v.mp4").stat().st_size == 2000 and not list(target.rglob("*.part"))
+    assert storage.unarchive(data, target) == 2000 and (data / "golden" / "v.mp4").exists()
