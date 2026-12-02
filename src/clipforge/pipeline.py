@@ -12,7 +12,7 @@ from .jobs import Job, file_key, json_key, make_cache_key
 from .models import ClipQc, Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
 from .stages import (audio, boundaries, captions, cliffhanger, collection, cover, matte, critic, export, fetch_sections, ingest,
                      packaging, postcopy, probe, qc,
-                     quality, render, reframe, score, select, signals, speakers, subs, titles, track)
+                     parts, quality, render, reframe, score, select, signals, speakers, subs, titles, track)
 from .stages import transcribe as transcribe_stage
 from .stages import transcribe_srt
 
@@ -125,29 +125,37 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
     if stop_after == "signals":   # e.g. training data: transcript and signals only, no LLM
         log(f"stop after signals ({time.perf_counter() - t_start:.0f} s)")
         return job.dir
-    stage("select", select.VERSION,
-          make_cache_key("select", select.VERSION, transcript=json_key(job.path("transcript.json")),
-                         llm=prof["llm"], prompt=select.prompt_hash(select.active_prompt(p)),
-                         cfg=p["select"], clips=p["clips"],
-                         marks={k: p["signals"][k] for k in ("use_heatmap", "hot_share", "warm_share")},
-                         heat=json_key(job.path("probe.json")), heat_skip=p["signals"]["heat_ignore_first_s"],
-                         source=json_key(job.path("source.json")), mocked=llm_fn is not None,
-                         # stories only for select_v5+ prompts (older prompts keep their cache keys)
-                         **({"series": {k: p["series"][k] for k in ("max_stories", "story_min_s", "story_max_s")}}
-                            if "stories" in select.prompt_text(select.active_prompt(p)) else {})),
-          lambda: select.run(job, settings, llm_fn, log))
+    if parts.enabled(p):          # M19: whole video / range in parts, no LLM selection
+        stage("parts", parts.VERSION,
+              make_cache_key("parts", parts.VERSION, probe=json_key(job.path("probe.json")),
+                             source=json_key(job.path("source.json")),
+                             cfg={k: p["parts"].get(k) for k in ("start_s", "end_s", "title")}),
+              lambda: parts.run(job, p))
+    else:
+        stage("select", select.VERSION,
+              make_cache_key("select", select.VERSION, transcript=json_key(job.path("transcript.json")),
+                             llm=prof["llm"], prompt=select.prompt_hash(select.active_prompt(p)),
+                             cfg=p["select"], clips=p["clips"],
+                             marks={k: p["signals"][k] for k in ("use_heatmap", "hot_share", "warm_share")},
+                             heat=json_key(job.path("probe.json")), heat_skip=p["signals"]["heat_ignore_first_s"],
+                             source=json_key(job.path("source.json")), mocked=llm_fn is not None,
+                             # stories only for select_v5+ prompts (older prompts keep their cache keys)
+                             **({"series": {k: p["series"][k] for k in ("max_stories", "story_min_s", "story_max_s")}}
+                                if "stories" in select.prompt_text(select.active_prompt(p)) else {})),
+              lambda: select.run(job, settings, llm_fn, log))
+    cands_file = parts.FILE if parts.enabled(p) else "candidates.json"     # parts: own file, the LLM picks stay
     stage("boundaries", boundaries.VERSION,
-          make_cache_key("boundaries", boundaries.VERSION, cands=json_key(job.path("candidates.json")),
+          make_cache_key("boundaries", boundaries.VERSION, cands=json_key(job.path(cands_file)),
                          sig=json_key(job.path("signals.json")), sig_cfg=p["signals"],
                          cfg=p["boundaries"], clips=p["clips"], scoring=p.get("scoring"), variants=p["variants"],
-                         series=p["series"]),
+                         series=p["series"], **({"parts": p["parts"]} if parts.enabled(p) else {})),
           lambda: boundaries.run(job, p))
     if stop_after == "scores":    # evaluation: clip times and scores are final, titles do not matter
         log(f"stop after boundaries, no titles ({time.perf_counter() - t_start:.0f} s)")
         return job.dir
     stage("titles", titles.VERSION,
           make_cache_key("titles", titles.VERSION, boundaries=boundaries.VERSION,
-                         cands=json_key(job.path("candidates.json")), sig=json_key(job.path("signals.json")),
+                         cands=json_key(job.path(cands_file)), sig=json_key(job.path("signals.json")),
                          transcript=json_key(job.path("transcript.json")), source=json_key(job.path("source.json")),
                          sig_cfg=p["signals"], clips=p["clips"], prompt=select.prompt_hash(titles.prompt_name(p)),
                          llm=prof["llm"], lang=p["select"]["reason_language"], mocked=llm_fn is not None),

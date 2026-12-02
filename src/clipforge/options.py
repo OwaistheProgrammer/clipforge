@@ -20,7 +20,7 @@ CHOICES = {"layout": ("auto", "crop", "blur", "black", "split", "facecam"), "var
 KEYS = ("profile", "clips", "min_score", "captions", "style", "hook", "series", "variant", "formats", "layout",
         "zoom", "burned_subs", "mode", "language", "platforms", "llm", "transcribe_cloud", "tight_cut",
         "caption_lang", "brand", "brand_logo", "brand_outro", "subs", "collection",
-        "hook_style", "progress_bar", "depth")
+        "hook_style", "progress_bar", "depth", "parts", "parts_from", "parts_to")
 ENGINES = ("llm", "transcribe_cloud")       # dicts: which LLM / cloud Whisper made the job
 
 
@@ -59,6 +59,26 @@ def check(o: dict) -> None:
     for k in ("clips", "min_score"):
         if k in o and not isinstance(o[k], int | float):
             raise ValueError(f"{k} must be a number")
+    for k in ("parts", "parts_from", "parts_to"):
+        if k in o:
+            o[k] = seconds(o[k])
+    if o.get("parts") and not 5 <= o["parts"] <= 3600:
+        raise ValueError("parts: length per part between 5 and 3600 seconds")
+    if o.get("parts_to") and o["parts_to"] <= o.get("parts_from", 0):
+        raise ValueError("parts: the end must lie after the start")
+
+
+def seconds(v) -> float:
+    """60, "60", "1:30", "1:02:03" -> seconds."""
+    if isinstance(v, int | float):
+        return float(v)
+    try:
+        n = 0.0
+        for x in str(v).strip().split(":"):
+            n = n * 60 + float(x)
+        return n
+    except ValueError:
+        raise ValueError(f"not a time: {v!r} (seconds or m:ss)") from None
 
 
 def apply(settings: Settings, opts: dict) -> Settings:
@@ -77,6 +97,10 @@ def apply(settings: Settings, opts: dict) -> Settings:
         p["output"]["hook"] = bool(o["hook"])
     if "series" in o:
         p["series"]["enabled"] = bool(o["series"])
+    if o.get("parts"):         # M19: whole video / range in parts instead of picked moments
+        pc = p.setdefault("parts", {})
+        pc.update(length_s=float(o["parts"]), start_s=float(o.get("parts_from") or 0), end_s=float(o.get("parts_to") or 0))
+        p["series"]["cliffhanger"] = pc.get("cliffhanger", "template")
     if "caption_lang" in o:
         p.setdefault("captions", {})["translate_to"] = "" if o["caption_lang"] in ("off", "none") else str(o["caption_lang"])
     if "subs" in o:

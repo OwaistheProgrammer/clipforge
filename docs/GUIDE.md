@@ -128,6 +128,7 @@ Useful options (on the review page when adding a video, or in the terminal with 
 |---|---|
 | `--variant short\|medium\|long` | short (~25 s), normal or long clips (~55 s) |
 | `--series on` | cut longer stories into parts ("Part 1/3") with a cliffhanger at the end |
+| `--parts 60` | cut the whole video in order into parts of about 60 s (Part 1, Part 2 ...), no AI selection; `--parts-from 2:30 --parts-to 12:00` for a range. Review page: "Neues Video" → "Ganzes Video in Teilen", or "In Teile schneiden" on a video's page |
 | `--layout auto\|crop\|blur\|black\|split\|facecam` | picture layout. Use `split` for two people and `facecam` for gaming |
 | `--style default\|clean\|pop\|minimal` | caption look |
 | `--hook on\|off` | title at the top for the first seconds |

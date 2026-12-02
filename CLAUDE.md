@@ -30,6 +30,7 @@ uv sync                                   # install dependencies
 uv run clipforge run <file-or-url>        # full pipeline
 uv run clipforge run <src> --profile fast # choose profile
 uv run clipforge run <src> --platform tiktok,shorts  # formats + safe zones of these platforms
+uv run clipforge run <src> --parts 60 [--parts-from 2:30 --parts-to 12:00]  # whole video in parts, in order
 uv run clipforge clean --older-than 14    # remove work files
 uv run clipforge fonts                    # download caption fonts for other scripts (once, ~30 MB)
 uv run clipforge setup                    # choose AI provider, cloud Whisper, profile, data folder; keys to .env (--check)

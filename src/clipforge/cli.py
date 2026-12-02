@@ -24,7 +24,8 @@ def _run_options(args) -> dict:
                           "tight_cut": args.tight_cut, "caption_lang": args.caption_lang,
                           "brand": args.brand, "subs": args.subs, "collection": args.collection,
                           "hook_style": args.hook_style, "progress_bar": args.progress_bar,
-                          "depth": args.depth})
+                          "depth": args.depth, "parts": args.parts, "parts_from": args.parts_from,
+                          "parts_to": args.parts_to})
 
 
 def _cmd_run(args) -> int:
@@ -423,6 +424,11 @@ def _add_run_options(r) -> None:
                    help="cut long pauses between words out of the clips (jump-cut feel)")
     r.add_argument("--collection", choices=["on", "off"], default=None,
                    help="also make one best-of video from the finished clips (chapter cards between them)")
+    r.add_argument("--parts", default=None, metavar="SECONDS",
+                   help="cut the whole video (or --parts-from/--parts-to) into parts of about this length, in order "
+                        "(Part 1/N ...), instead of picking moments; e.g. --parts 60")
+    r.add_argument("--parts-from", default=None, metavar="TIME", help="parts start here (seconds or m:ss)")
+    r.add_argument("--parts-to", default=None, metavar="TIME", help="parts end here (seconds or m:ss)")
     r.add_argument("--series", choices=["on", "off"], default=None,
                    help="also find longer stories and cut them into parts (Part 1/3 ...)")
     r.add_argument("--captions", choices=["on", "off"], default=None,

@@ -36,3 +36,23 @@ def read_wav_range(path: Path, start_s: float, dur_s: float) -> np.ndarray:
         wf.setpos(a)
         data = wf.readframes(max(0, int(round(dur_s * 16000))))
     return np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
+
+
+def loudness_per_second(path: Path, chunk_s: int = 600) -> list[float]:
+    """RMS level per second of a 16 kHz mono WAV (read in chunks: sources can be hours long)."""
+    out: list[float] = []
+    with wave.open(str(path), "rb") as wf:
+        if wf.getframerate() != 16000 or wf.getnchannels() != 1:
+            raise ValueError("expected 16 kHz mono wav")
+        while True:
+            data = wf.readframes(16000 * chunk_s)
+            if not data:
+                break
+            x = np.frombuffer(data, dtype=np.int16).astype(np.float32) / 32768.0
+            n = len(x) // 16000
+            if n:
+                out += np.sqrt((x[: n * 16000].reshape(n, 16000) ** 2).mean(axis=1)).round(5).tolist()
+            if len(x) % 16000:
+                rest = x[n * 16000:]
+                out.append(round(float(np.sqrt((rest ** 2).mean())), 5))
+    return out

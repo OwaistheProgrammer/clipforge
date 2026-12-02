@@ -167,16 +167,24 @@ def scored_moments(cands: Candidates, tr: Transcript, sig: Signals | None, pipel
 def run(job, pipeline: dict) -> dict:
     tr = job.load_model("transcript.json", Transcript)
     sig = job.load_model("signals.json", Signals) if job.path("signals.json").exists() else None
-    cands, added = scored_moments(job.load_model("candidates.json", Candidates), tr, sig, pipeline)
+    from . import parts as parts_mode
+    whole = parts_mode.enabled(pipeline)       # M19: the range in parts, no moments
+    if whole:
+        cands, added = job.load_model(parts_mode.FILE, Candidates), 0
+    else:
+        cands, added = scored_moments(job.load_model("candidates.json", Candidates), tr, sig, pipeline)
     cc = pipeline["clips"]
     vcfg = pipeline["variants"]
     cands = cands.model_copy(update={"candidates": [
         c.model_copy(update={"variants": variants(tr.segments, c, cands.candidates, vcfg, cc["min_s"], cc["max_s"])})
         for c in cands.candidates]})
     sc = pipeline["series"]
-    stories = [s.model_copy(update={"parts": split_parts(tr.segments, s, sc["part_min_s"], sc["part_max_s"]),
-                                    "title": clean_story_title(s.title)})
-               for s in cands.stories]
+    if whole:
+        stories = [s.model_copy(update={"parts": parts_mode.parts_of(job, pipeline, tr.segments)}) for s in cands.stories]
+    else:
+        stories = [s.model_copy(update={"parts": split_parts(tr.segments, s, sc["part_min_s"], sc["part_max_s"]),
+                                        "title": clean_story_title(s.title)})
+                   for s in cands.stories]
     cands = cands.model_copy(update={"stories": stories})
     job.save_model("moments.json", cands)
     probe = job.load_model("probe.json", ProbeInfo)
@@ -185,7 +193,7 @@ def run(job, pipeline: dict) -> dict:
     b = pipeline["boundaries"]
     which = vcfg["render"]
     clips = []
-    for i, c in enumerate(to_render(cands, cc["render_min_score"], cc["render_max"]), 1):
+    for i, c in enumerate(to_render(cands, cc["render_min_score"], cc["render_max"]) if cands.candidates else [], 1):
         start, end = c.variants.get(which, (c.start, c.end))
         # a hard-cut candidate (one very long segment) ends mid-segment: snap to the last word inside
         inside = [w for w in words if start - 1e-3 <= w.start and w.end <= end + 1e-3]
@@ -195,11 +203,13 @@ def run(job, pipeline: dict) -> dict:
         peak = seg_by_id[c.peak_seg].start if c.peak_seg in seg_by_id else None
         clips.append(PlannedClip(clip_id=f"c{i:02d}", candidate_id=c.id, start=s, end=e, title=c.title,
                                  reason=c.reason, score=c.score, variant=which, peak=peak))
-    chosen = [s for s in sorted(stories, key=lambda s: s.score, reverse=True)
-              if s.score >= sc["render_min_score"] and len(s.parts) > 1][:sc["render_max"]]
+    chosen = stories if whole else [s for s in sorted(stories, key=lambda s: s.score, reverse=True)
+                                    if s.score >= sc["render_min_score"] and len(s.parts) > 1][:sc["render_max"]]
     for si, s in enumerate(sorted(chosen, key=lambda s: s.start), 1):
         for k, (ps, pe) in enumerate(s.parts, 1):
             a, e = padded(ps, pe, words, b["pad_before_s"], b["pad_after_s"], probe.duration_s)
+            if whole:      # parts touch each other: no pad into the next part, never outside the range
+                a, e = max(a, ps if k > 1 else s.start), min(e, pe if k < len(s.parts) else s.end)
             clips.append(PlannedClip(clip_id=f"s{si:02d}p{k}", candidate_id=s.id, start=a, end=e, title=s.title,
                                      reason=s.reason, score=s.score, series_id=s.id, part=k, parts=len(s.parts)))
     job.save_model("plan.json", Plan(clips=clips))

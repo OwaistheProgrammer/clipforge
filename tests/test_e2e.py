@@ -257,3 +257,28 @@ def test_depth_look(short_video, tmp_path):
         assert "Hook" in (folder / "captions_back_9x16.ass").read_text(encoding="utf-8")
         assert ",Hook," not in (folder / "captions_9x16.ass").read_text(encoding="utf-8")
         assert (job_dir / c.video).stat().st_size > 100_000
+
+
+@pytest.mark.slow
+def test_whole_video_in_parts(short_video, tmp_path):
+    settings = load_settings("fast", tmp_path)
+    from clipforge import options
+    opts = {"parts": 40, "parts_from": "0:10"}
+    options.apply(settings, opts)
+    asked: list[str] = []
+
+    def llm(prompt):
+        asked.append(prompt)
+        return mock_llm(prompt)
+    job_dir = pipeline.run(str(short_video), settings, llm_fn=llm, log=lambda *_: None, options=opts)
+    res = Results.model_validate_json((job_dir / "results.json").read_text(encoding="utf-8"))
+    got = sorted(res.clips, key=lambda c: c.part or 0)
+    n = len(got)
+    assert n >= 3 and all(c.series_id == "parts" and c.parts == n for c in got)
+    assert [c.part for c in got] == list(range(1, n + 1))
+    assert got[0].start >= 9.9 and got[-1].end >= 149.0                       # from 0:10 to the end
+    assert all(a.end <= b.start + 1e-3 for a, b in zip(got, got[1:]))         # in order, no overlap
+    assert all(25 <= c.duration_s <= 60 for c in got), [c.duration_s for c in got]
+    assert not any('"candidates"' in p for p in asked)                        # no LLM selection
+    ass = (job_dir / "clips" / got[0].clip_id / "captions_9x16.ass").read_text(encoding="utf-8")
+    assert f"PART 1/{n}" in ass and "PART 2 COMING UP" in ass.upper()

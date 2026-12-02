@@ -102,6 +102,9 @@ Corrections count for every clip of this job.
 set, the folder is missing (Drive not running), the job is rendering, nothing is rendered yet or a copy is running.
 `GET /api/jobs/{job_id}` has `storage`: `{configured, ready, folder, copied_at}` (looked up every `state_cache_s`).
 
+Run options (M19): `parts` (seconds per part, the whole video in order instead of moments), `parts_from`, `parts_to`
+(seconds or `m:ss`). `GET /api/options` has `parts_choices`. Job clips from parts have `series.id = "parts"`.
+
 ## Upload (drag & drop)
 `POST /api/upload?name=<file name>&size=<bytes>`, raw file as body (`application/octet-stream`), only from this computer
 and this page → `{"path", "name", "size", "existing"}`. The file lands in `<data>/uploads/` (same name + size = no second

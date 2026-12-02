@@ -24,6 +24,7 @@ import {
   ArrowDownTrayIcon,
   ArrowLeftIcon,
   ArrowPathIcon,
+  ScissorsIcon,
   ArchiveBoxArrowDownIcon,
   CloudArrowUpIcon,
   FilmIcon,
@@ -37,7 +38,7 @@ import {fmtDuration, slug, isEndState, isOpenState, isPending, lsGet, lsSet, KIN
 import {useQueue} from '../lib/queue';
 import {hrefEditor, hrefJob, hrefQueue, hrefVideos, navigate, useDocumentTitle} from '../lib/router';
 import {TaskCard} from '../components/TaskCard';
-import {loadOptions} from './NewJobDialog';
+import {loadOptions, NewJobDialog} from './NewJobDialog';
 import {ClipList, visibleClips, type ClipFilter} from './review/ClipList';
 import {ClipDetails, Player, shownFormat} from './review/ClipStage';
 import {CollectionCard} from './review/CollectionCard';
@@ -108,6 +109,7 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
   const [zoneOn, setZoneOn] = useState(() => lsGet('cf.safezone') === '1');
   const [shownTaskId, setShownTaskId] = useState<string | null>(null);
   const [copying, setCopying] = useState(false);
+  const [partsOpen, setPartsOpen] = useState(false);
   const [rendering, setRendering] = useState(false);
   const [showBest, setShowBest] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -668,10 +670,20 @@ export function ReviewPage({jobId, clipId}: {jobId: string; clipId: string | nul
                     <Badge variant="info" label={`Hook: ${job.options.hook_style === 'card' ? 'Karte' : 'Impact'}`} />
                   )}
                   {job.options?.collection && <Badge variant="info" label="Best-of" />}
+                  {job.options?.parts ? <Badge variant="purple" label={`Teile à ${job.options.parts} s`} /> : null}
                   {job.options?.caption_lang ? <Badge variant="info" label={`Untertitel ${job.options.caption_lang.toUpperCase()}`} /> : null}
                 </HStack>
               </VStack>
             </StackItem>
+            <Button
+              label="In Teile schneiden"
+              size="sm"
+              variant="secondary"
+              tooltip="Ganzes Video oder einen Bereich der Reihe nach in Teile schneiden (Teil 1, Teil 2 …)"
+              icon={<Icon icon={ScissorsIcon} size="sm" />}
+              onClick={() => setPartsOpen(true)}
+            />
+            <NewJobDialog isOpen={partsOpen} onOpenChange={setPartsOpen} initialSource={job.source} initialMode="parts" />
             <DropdownMenu
               alignment="end"
               button={{label: 'Herunterladen', size: 'sm', icon: <Icon icon={ArrowDownTrayIcon} size="sm" />}}

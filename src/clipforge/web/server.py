@@ -253,6 +253,7 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
                 "hook_styles": ["box", "card", "impact"],
                 "depth_modes": ["off", "blur", "title", "both"],
                 "depth_ready": matte.available(p),
+                "parts_choices": p.get("parts", {}).get("choices", [30, 60, 90, 180]),
                 "brand": {"logo": brand.logo_file({**p, "brand": {**p.get("brand", {}), "enabled": True}}) is not None,
                           "outro": brand.outro_file({**p, "brand": {**p.get("brand", {}), "enabled": True}}) is not None}}
 

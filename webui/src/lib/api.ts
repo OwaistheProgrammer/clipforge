@@ -33,6 +33,9 @@ export interface RunOptions {
   variant?: string;
   language?: string;
   series?: boolean;
+  parts?: number;
+  parts_from?: string;
+  parts_to?: string;
 }
 
 export interface Options {
@@ -47,6 +50,7 @@ export interface Options {
   brand?: {logo: boolean; outro: boolean};
   depth_modes?: string[];
   depth_ready?: boolean;
+  parts_choices?: number[];
 }
 
 export interface JobSummary {

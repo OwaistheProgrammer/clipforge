@@ -136,6 +136,9 @@ def test_new_job_validation(env):
     assert c.post("/api/jobs", json={"source": ""}).status_code == 422
     assert c.post("/api/jobs", json={"source": "C:/does/not/exist.mp4"}).status_code == 422
     assert c.post("/api/jobs", json={"source": "https://youtu.be/x", "options": {"formats": ["7x7"]}}).status_code == 422
+    bad = {"parts": 60, "parts_from": "5:00", "parts_to": "1:00"}
+    assert c.post("/api/jobs", json={"source": "https://youtu.be/x", "options": bad}).status_code == 422
+    assert 30 in c.get("/api/options").json()["parts_choices"]
 
 
 def test_edits_refused_while_rendering(env):

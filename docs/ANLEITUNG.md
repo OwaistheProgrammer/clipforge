@@ -125,6 +125,7 @@ Nützliche Optionen (in der Prüfliste beim Hinzufügen oder im Terminal bei `cl
 |---|---|
 | `--variant short\|medium\|long` | kurze (ca. 25 s), normale oder lange Clips (ca. 55 s) |
 | `--series on` | längere Geschichten in Teile schneiden («Teil 1/3») mit Cliffhanger am Ende |
+| `--parts 60` | das ganze Video der Reihe nach in gleich lange Teile von ca. 60 s schneiden (Teil 1, Teil 2 …), ohne KI-Auswahl; `--parts-from 2:30 --parts-to 12:00` nur ein Bereich. In der Prüfliste: «Neues Video» → «Ganzes Video in Teilen» oder auf der Seite eines Videos «In Teile schneiden» |
 | `--layout auto\|crop\|blur\|black\|split\|facecam` | Bildaufteilung. `split` für zwei Personen, `facecam` für Gaming |
 | `--style default\|clean\|pop\|minimal` | Aussehen der Untertitel |
 | `--hook on\|off` | Titel oben in den ersten Sekunden |

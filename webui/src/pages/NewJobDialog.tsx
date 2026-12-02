@@ -21,6 +21,7 @@ import {fmtFormat, fmtMaxLen, FORMAT_LABEL, LAYOUT_LABEL, parseSources, STYLE_LA
 import {useQueue} from '../lib/queue';
 import {hrefQueue, navigate} from '../lib/router';
 type Section = 'basics' | 'look' | 'extras';
+export type Mode = 'moments' | 'parts';
 const DEPTH_LABEL: Record<string, string> = {
   off: 'Aus',
   blur: 'Hintergrund weich',
@@ -59,10 +60,12 @@ export function NewJobDialog({
   isOpen,
   onOpenChange,
   initialSource = '',
+  initialMode = 'moments',
 }: {
   isOpen: boolean;
   onOpenChange: (o: boolean) => void;
   initialSource?: string;
+  initialMode?: Mode;
 }) {
   const showToast = useToast();
   const q = useQueue();
@@ -88,6 +91,10 @@ export function NewJobDialog({
   const [clipsN, setClipsN] = useState('');
   const [lang, setLang] = useState('');
   const [series, setSeries] = useState(false);
+  const [mode, setMode] = useState<Mode>(initialMode);
+  const [partLen, setPartLen] = useState('60');
+  const [partFrom, setPartFrom] = useState('');
+  const [partTo, setPartTo] = useState('');
   const [section, setSection] = useState<Section>('basics');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -95,7 +102,8 @@ export function NewJobDialog({
 
   useEffect(() => {
     if (isOpen && initialSource) setSrc(initialSource);
-  }, [isOpen, initialSource]);
+    if (isOpen) setMode(initialMode);
+  }, [isOpen, initialSource, initialMode]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -143,13 +151,20 @@ export function NewJobDialog({
   if (depth !== (dd?.depth || 'off')) changed.push('Tiefen-Look');
   if (capLang.trim()) changed.push(`Übersetzt: ${capLang.trim().toLowerCase()}`);
   if (profile) changed.push(PROFILE_LABEL[profile] || profile);
-  if (clipsNum) changed.push(clipsNum + ' Clips');
-  if (variant) changed.push(VARIANT_LABEL[variant] || variant);
+  if (clipsNum && mode === 'moments') changed.push(clipsNum + ' Clips');
+  if (variant && mode === 'moments') changed.push(VARIANT_LABEL[variant] || variant);
   if (lang.trim()) changed.push('Sprache ' + lang.trim().toLowerCase());
-  if (series) changed.push('Serie');
+  if (series && mode === 'moments') changed.push('Serie');
+  if (mode === 'parts') changed.unshift(`Teile à ${partLen} s`);
+  const timeOk = (t: string) => !t.trim() || /^\d+(:\d{1,2}){0,2}$/.test(t.trim());
+  const partsErr = mode === 'parts' && (!timeOk(partFrom) || !timeOk(partTo)) ? 'Zeit als Sekunden oder m:ss, z. B. 2:30' : null;
   const summary = changed.length ? changed.join(' · ') : 'Standard-Einstellungen';
 
   const submit = async () => {
+    if (partsErr) {
+      setErr(partsErr);
+      return;
+    }
     if (!n) {
       setErr('Bitte zuerst einen Link oder Dateipfad einfügen.');
       return;
@@ -180,10 +195,17 @@ export function NewJobDialog({
           ...(brandOn && hasOutro && !brandOutro ? {brand_outro: false} : {}),
           ...(depth !== (o?.defaults.depth || 'off') ? {depth} : {}),
           ...(profile ? {profile} : {}),
-          ...(variant ? {variant} : {}),
-          ...(clipsNum ? {clips: clipsNum} : {}),
+          ...(variant && mode === 'moments' ? {variant} : {}),
+          ...(clipsNum && mode === 'moments' ? {clips: clipsNum} : {}),
           ...(lang.trim() ? {language: lang.trim().toLowerCase()} : {}),
-          ...(series ? {series: true} : {}),
+          ...(series && mode === 'moments' ? {series: true} : {}),
+          ...(mode === 'parts'
+            ? {
+                parts: parseInt(partLen, 10) || 60,
+                ...(partFrom.trim() ? {parts_from: partFrom.trim()} : {}),
+                ...(partTo.trim() ? {parts_to: partTo.trim()} : {}),
+              }
+            : {}),
           ...(capLang.trim() ? {caption_lang: capLang.trim().toLowerCase()} : {}),
         },
       });
@@ -236,7 +258,11 @@ export function NewJobDialog({
         header={
           <DialogHeader
             title="Neues Video"
-            subtitle="ClipForge findet die besten Momente und schneidet sie als Clips. Läuft schon etwas, kommt das Video in die Warteschlange."
+            subtitle={
+              mode === 'parts'
+                ? 'ClipForge schneidet das Video der Reihe nach in Teile. Läuft schon etwas, kommt das Video in die Warteschlange.'
+                : 'ClipForge findet die besten Momente und schneidet sie als Clips. Läuft schon etwas, kommt das Video in die Warteschlange.'
+            }
             onOpenChange={onOpenChange}
           />
         }
@@ -278,6 +304,10 @@ export function NewJobDialog({
                   </Text>
                 </HStack>
               )}
+              <SegmentedControl label="Was soll entstehen?" value={mode} onChange={v => setMode(v as Mode)} layout="fill">
+                <SegmentedControlItem value="moments" label="Beste Momente" />
+                <SegmentedControlItem value="parts" label="Ganzes Video in Teilen" />
+              </SegmentedControl>
               <VStack gap={3}>
                 <VStack gap={0.5}>
                   <Text weight="semibold">Optionen</Text>
@@ -292,6 +322,23 @@ export function NewJobDialog({
                 </SegmentedControl>
                 {section === 'basics' && (
                   <VStack gap={5}>
+                    {mode === 'parts' && (
+                      <VStack gap={2}>
+                        <Grid columns={{minWidth: 160, max: 3}} gap={4}>
+                          <Selector
+                            label="Länge pro Teil"
+                            value={partLen}
+                            onChange={v => setPartLen(v || '60')}
+                            options={(opts.parts_choices || [30, 60, 90, 180]).map(c => ({value: String(c), label: `${c} s`}))}
+                          />
+                          <TextInput label="Von" placeholder="Anfang" value={partFrom} onChange={v => setPartFrom(v.slice(0, 8))} />
+                          <TextInput label="Bis" placeholder="Ende" value={partTo} onChange={v => setPartTo(v.slice(0, 8))} />
+                        </Grid>
+                        <Text type="supporting" color="secondary">
+                          {'Schneidet das Video der Reihe nach in gleich lange Teile (Teil 1, Teil 2 …), immer am Satzende. Von/Bis als m:ss, leer = ganzes Video.'}
+                        </Text>
+                      </VStack>
+                    )}
                     <Grid columns={{minWidth: 220, max: 2}} gap={4}>
                       <Selector
                         label="Profil"
@@ -299,18 +346,22 @@ export function NewJobDialog({
                         onChange={v => setProfile(v || '')}
                         options={Object.entries(PROFILE_LABEL).map(([value, label]) => ({value, label}))}
                       />
-                      <Selector
-                        label="Länge"
-                        value={variant}
-                        onChange={v => setVariant(v || '')}
-                        options={Object.entries(VARIANT_LABEL).map(([value, label]) => ({value, label}))}
-                      />
-                      <TextInput
-                        label="Anzahl Clips"
-                        placeholder="automatisch"
-                        value={clipsN}
-                        onChange={v => setClipsN(v.replace(/\D/g, '').slice(0, 2))}
-                      />
+                      {mode === 'moments' && (
+                        <Selector
+                          label="Länge"
+                          value={variant}
+                          onChange={v => setVariant(v || '')}
+                          options={Object.entries(VARIANT_LABEL).map(([value, label]) => ({value, label}))}
+                        />
+                      )}
+                      {mode === 'moments' && (
+                        <TextInput
+                          label="Anzahl Clips"
+                          placeholder="automatisch"
+                          value={clipsN}
+                          onChange={v => setClipsN(v.replace(/\D/g, '').slice(0, 2))}
+                        />
+                      )}
                       <TextInput
                         label="Sprache"
                         placeholder="automatisch"
@@ -419,12 +470,14 @@ export function NewJobDialog({
                         {hasOutro && <Switch label="Outro" value={brandOutro} onChange={setBrandOutro} />}
                       </HStack>
                     )}
-                    <Switch
-                      label="Serien (Teil 1/3 …)"
-                      description="Teilt eine Geschichte in mehrere Teile"
-                      value={series}
-                      onChange={setSeries}
-                    />
+                    {mode === 'moments' && (
+                      <Switch
+                        label="Serien (Teil 1/3 …)"
+                        description="Teilt eine Geschichte in mehrere Teile"
+                        value={series}
+                        onChange={setSeries}
+                      />
+                    )}
                     <Selector
                       label="Tiefen-Look"
                       description={depthReady ? 'Person wird vom Hintergrund getrennt.' : 'Modell fehlt – einmal `clipforge models` ausführen'}
@@ -449,7 +502,7 @@ export function NewJobDialog({
               </StackItem>
               <Button label="Abbrechen" variant="secondary" onClick={() => onOpenChange(false)} />
               <Button
-                label={n > 1 ? `${n} Videos einreihen` : 'Clips finden'}
+                label={n > 1 ? `${n} Videos einreihen` : mode === 'parts' ? 'In Teile schneiden' : 'Clips finden'}
                 variant="primary"
                 icon={<Icon icon={SparklesIcon} />}
                 isLoading={busy}
