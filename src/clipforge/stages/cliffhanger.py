@@ -147,12 +147,15 @@ def card(job, pipeline: dict, clip: PlannedClip, language: str | None, rev=None)
         return None
     if next_rejected(job, clip, rev):
         return None
+    nxt = pipeline["output"].get("cliff_next")          # editor: own second line, "" = none
+    nxt = next_label(pipeline, language, clip) if nxt is None else nxt.strip()
     own = pipeline["output"].get("cliff_text")
     if own is not None:
-        return (own, next_label(pipeline, language, clip)) if own.strip() else None
+        return (own, nxt) if own.strip() else None
     if cfg(pipeline)["mode"] == "off":
         return None
-    return (auto_text(job, clip), next_label(pipeline, language, clip))
+    text = auto_text(job, clip)
+    return (text, nxt) if text.strip() or nxt else None
 
 
 def auto_text(job, clip: PlannedClip) -> str:

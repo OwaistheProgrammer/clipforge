@@ -197,6 +197,11 @@ export function CaptionsPanel({ed}: {ed: EditorApi}) {
   const cliffOff = cf?.mode === 'off';
   const cliffOn = own !== '' && (!!own || !cliffOff);
   const secs = cf ? String(cf.seconds).replace('.', ',') : '';
+  const tx = st.texts;
+  const clean = (v: string, n: number) => v.replace(/\s+/g, ' ').trimStart().slice(0, n);
+  const labelOn = draft.label_text !== '';
+  const barOn = draft.progress_bar ?? tx?.progress_bar ?? false;
+  const nextOn = draft.cliff_next !== '';
 
   return (
     <VStack gap={6}>
@@ -206,8 +211,53 @@ export function CaptionsPanel({ed}: {ed: EditorApi}) {
           value={capsOn}
           onChange={v => ed.set(d => (d.captions = v === st.run.captions ? null : v))}
         />
-        <Switch label="Hook-Text am Anfang" value={hookOn} onChange={v => ed.set(d => (d.hook = v === st.run.hook ? null : v))} />
       </VStack>
+
+      <Section title="Texte im Video">
+        <Switch label="Hook-Text am Anfang" value={hookOn} onChange={v => ed.set(d => (d.hook = v === st.run.hook ? null : v))} />
+        {hookOn && tx && (
+          <TextInput
+            label="Hook-Text"
+            value={draft.hook_text ?? tx.hook}
+            onChange={v => {
+              const t = clean(v, 80);
+              ed.set(d => (d.hook_text = t.trim() && t.trim() !== tx.hook ? t : null), {commit: false});
+            }}
+            onBlur={() => {
+              ed.set(d => (d.hook_text = d.hook_text?.trim() || null), {commit: false});
+              ed.commit();
+            }}
+          />
+        )}
+        {tx?.label && (
+          <>
+            <Switch
+              label={`Teil-Etikett oben («${tx.label}»)`}
+              value={labelOn}
+              onChange={v => ed.set(d => (d.label_text = v ? null : ''))}
+            />
+            {labelOn && (
+              <TextInput
+                label="Etikett"
+                value={draft.label_text ?? tx.label}
+                onChange={v => {
+                  const t = clean(v, 40);
+                  ed.set(d => (d.label_text = t.trim() && t.trim() !== tx.label ? t : null), {commit: false});
+                }}
+                onBlur={() => {
+                  ed.set(d => (d.label_text = d.label_text?.trim() || null), {commit: false});
+                  ed.commit();
+                }}
+              />
+            )}
+          </>
+        )}
+        <Switch
+          label="Fortschrittsbalken"
+          value={barOn}
+          onChange={v => ed.set(d => (d.progress_bar = v === (tx?.progress_bar ?? false) ? null : v))}
+        />
+      </Section>
 
       {cf && (
         <Section title="Cliffhanger am Ende">
@@ -225,10 +275,33 @@ export function CaptionsPanel({ed}: {ed: EditorApi}) {
             }}
             onBlur={() => ed.commit()}
           />
+          {cliffOn && (
+            <>
+              <Switch
+                label="Zweite Zeile zeigen"
+                value={nextOn}
+                onChange={v => ed.set(d => (d.cliff_next = v ? null : ''))}
+              />
+              {nextOn && (
+                <TextInput
+                  label="Zweite Zeile"
+                  value={draft.cliff_next ?? cf.next}
+                  onChange={v => {
+                    const t = clean(v, 40);
+                    ed.set(d => (d.cliff_next = t.trim() && t.trim() !== cf.next ? t : null), {commit: false});
+                  }}
+                  onBlur={() => {
+                    ed.set(d => (d.cliff_next = d.cliff_next?.trim() || null), {commit: false});
+                    ed.commit();
+                  }}
+                />
+              )}
+            </>
+          )}
           <Text type="supporting" color="secondary">
             {cliffOff
-              ? `Automatisch aus. Mit eigenem Text erscheint die Karte in den letzten ${secs} s, darunter «${cf.next}».`
-              : `Zeigt die letzten ${secs} s, darunter «${cf.next}».`}
+              ? `Automatisch aus. Mit eigenem Text erscheint die Karte in den letzten ${secs} s.`
+              : `Zeigt die letzten ${secs} s.`}
           </Text>
         </Section>
       )}

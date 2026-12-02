@@ -116,7 +116,7 @@ Set the default in the settings, or choose one per video with `--profile fast`.
 4. **Editor (B key).** You can change:
    - caption style, size, colour and position;
    - layout and zoom;
-   - the hook text.
+   - every text in the video, on/off or own wording (under "Texte im Video"): hook text, part label ("Part 1/16"), progress bar, cliffhanger card and its second line ("Part 2 coming up").
 
    The preview shows exactly what will be exported. Save good settings as a template.
 5. **Render again.** Only the clips you changed are made again.

@@ -111,7 +111,7 @@ Wähle das Profil in den Einstellungen als Standard oder pro Video (`--profile f
    - Den Titel ändern.
    - Start und Ende verschieben.
    - Falsche Wörter im Untertitel korrigieren.
-4. **Editor (Taste B):** Stil, Grösse, Farbe und Position der Untertitel ändern, ebenso Layout, Zoom und Hook-Text.
+4. **Editor (Taste B):** Stil, Grösse, Farbe und Position der Untertitel ändern, ebenso Layout und Zoom. Unter «Texte im Video» schaltest du jeden Text an oder aus und schreibst ihn um: Hook-Text am Anfang, Teil-Etikett («Teil 1/16»), Fortschrittsbalken, Cliffhanger-Karte und ihre zweite Zeile («Teil 2 folgt»).
    Die Vorschau zeigt genau das, was später exportiert wird. Gute Einstellungen speicherst du als Vorlage.
 5. **Neu rendern:** Es werden nur die geänderten Clips neu gemacht.
 6. **Posting-Paket:** Pro Plattform gibt es `export/kit_<plattform>.zip` mit Video, Cover-Bild und Text

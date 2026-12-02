@@ -9,6 +9,10 @@ export const emptyEdit = (): ClipEdit => ({
   hook: null,
   captions: null,
   cliff_text: null,
+  hook_text: null,
+  label_text: null,
+  cliff_next: null,
+  progress_bar: null,
 });
 
 /** Normalised copy of an edit (stable key order, no undefined). The server gets exactly this shape. */
@@ -22,6 +26,10 @@ export function canonEdit(e: Partial<ClipEdit> | null | undefined): ClipEdit {
   out.hook = src.hook ?? null;
   out.captions = src.captions ?? null;
   out.cliff_text = src.cliff_text ?? null;
+  out.hook_text = src.hook_text ?? null;
+  out.label_text = src.label_text ?? null;
+  out.cliff_next = src.cliff_next ?? null;
+  out.progress_bar = src.progress_bar ?? null;
   const sorted: Record<string, unknown> = {};
   for (const k of Object.keys(so).sort()) if (so[k] !== null && so[k] !== undefined) sorted[k] = so[k];
   out.style_overrides = sorted as ClipEdit['style_overrides'];

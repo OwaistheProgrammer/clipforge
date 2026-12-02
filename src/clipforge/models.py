@@ -285,6 +285,10 @@ class ClipEdit(BaseModel):
     hook: bool | None = None                  # title at the top for the first seconds
     captions: bool | None = None              # burn captions
     cliff_text: str | None = None             # story parts: own teaser line at the end ("" = no card)
+    hook_text: str | None = None              # own hook text (None = clip title / packaging headline)
+    label_text: str | None = None             # story parts: own "Part 1/3" label ("" = no label)
+    cliff_next: str | None = None             # story parts: own second line of the end card ("" = none)
+    progress_bar: bool | None = None          # thin bar over the clip on/off
 
 
 class PlannedClip(BaseModel):

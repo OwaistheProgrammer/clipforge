@@ -137,3 +137,35 @@ def test_card_font_per_line():
                              ("مرحبا بكم", "Part 2 coming up"), 2.5)
     line = next(x for x in ass.splitlines() if ",Cliff," in x)
     assert r"\fnNoto Sans Arabic" in line and r"\fnAnton" in line
+
+
+def test_own_texts_in_the_video(story_job):
+    """Editor: every text in the video can be changed or switched off (label, hook, end card, progress bar)."""
+    c, jd, tmp = story_job
+    from test_editor import _fake_reframe
+    (jd / "clips/s01p1").mkdir(parents=True, exist_ok=True)
+    _fake_reframe(jd, "s01p1")
+    job = Job(jd)
+    p = load_settings(None, tmp).pipeline
+    own = review.clip_settings(p, ClipEdit(label_text="Folge 1", cliff_next="Morgen geht's weiter",
+                                           cliff_text="Und dann?", progress_bar=True))
+    assert captions.part_label(own, "de", part(1)) == "Folge 1"
+    assert captions.part_label(review.clip_settings(p, ClipEdit(label_text="")), "de", part(1)) is None
+    assert cliffhanger.card(job, own, part(1), "de") == ("Und dann?", "Morgen geht's weiter")
+    assert own["captions"]["progress_bar"] is True
+    no_next = review.clip_settings(p, ClipEdit(cliff_text="Und dann?", cliff_next=""))
+    ass = captions.build_ass([], captions.load_style("default"), 1080, 1920, 8.0, cliff=cliffhanger.card(
+        job, no_next, part(1), "de"))
+    line = next(x for x in ass.splitlines() if ",Cliff," in x)
+    assert "UND DANN?" in line and "TEIL" not in line                       # the second line is gone
+    st = c.get(f"/api/jobs/{JOB}/clips/s01p1/editor").json()
+    assert st["texts"]["label"] == "Teil 1/3" and st["texts"]["hook"] and st["texts"]["progress_bar"] is False
+    live = c.post(f"/api/jobs/{JOB}/clips/s01p1/ass",
+                  json={"edit": {"label_text": "Folge 1", "hook_text": "Mein Hook", "hook": True}}).json()["ass"]
+    assert "FOLGE 1" in live and "Mein Hook".upper() in live.upper()
+    assert ",Part," not in c.post(f"/api/jobs/{JOB}/clips/s01p1/ass",
+                                  json={"edit": {"label_text": ""}}).json()["ass"]
+    with pytest.raises(ValueError):
+        review.clean_edit({"hook_text": "x" * 81}, [])
+    with pytest.raises(ValueError):
+        review.clean_edit({"progress_bar": "ja"}, [])

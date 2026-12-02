@@ -335,7 +335,7 @@ def top_layout(style: dict, out_w: int, out_h: int, clip_len: float, label: str 
         if clip_len - cliff_start < 1.0:
             cf = None
     if cf:
-        n = len(cliff_lines) + 0.8      # the next-part line is smaller
+        n = len(cliff_lines) + (0.8 if cliff[1].strip() else 0)      # the next-part line is smaller
         cliff_bottom = cliff_top + round((cf["font_size"] * 1.25 * n + 2 * cf.get("box_pad", 14)) * k)
         reserved.append((cliff_start, clip_len, cliff_bottom / out_h))
     return {"label": pl, "hook": hk, "label_top": label_top, "hook_top": hook_top, "hook_lines": hook_lines,
@@ -440,7 +440,8 @@ def build_ass(words: list[Word], style: dict, out_w: int, out_h: int, clip_len: 
         tags = f"\\fad({cf.get('fade_in_ms', 150)},0)"
         nxt = (font_tag(cliff[1]) + f"{{\\fs{round(cf['font_size'] * 0.8 * k)}\\c{ass_color(style['highlight'])}}}"
                f"{ass_escape(up(cliff[1]))}")
-        body = "\\N".join([*(font_tag(x) + ass_escape(x) for x in top["cliff_lines"]), nxt])
+        body = "\\N".join([*(font_tag(x) + ass_escape(x) for x in top["cliff_lines"]),
+                            *([nxt] if cliff[1].strip() else [])])
         events.append(f"Dialogue: 2,{ass_time(top['cliff_start'])},{ass_time(clip_len)},Cliff,,0,0,0,,"
                       "{" + tags + "}" + body)
     for n_line, line in enumerate(group_lines(words, style["words_per_line"], style["max_line_chars"],
@@ -485,6 +486,9 @@ def part_label(pipeline: dict, language: str | None, clip: PlannedClip) -> str |
     """"Part 2/3" in the transcript language for parts of a story, None for normal clips."""
     if not clip.part or not clip.parts:
         return None
+    own = pipeline["output"].get("label_text")         # editor: own label, "" = none
+    if own is not None:
+        return own.strip() or None
     labels = pipeline.get("series", {}).get("labels", {})
     tmpl = labels.get((language or "").lower(), labels.get("default", "Part {part}/{parts}"))
     return tmpl.format(part=clip.part, parts=clip.parts)
@@ -495,6 +499,12 @@ def hook_text(pipeline: dict, clip: PlannedClip) -> str | None:
     if not pipeline["output"].get("hook", True):
         return None
     return clip.title.strip() or None
+
+
+def own_hook(pipeline: dict) -> str | None:
+    """The editor's own hook text (None = automatic)."""
+    t = pipeline["output"].get("hook_text")
+    return t.strip() or None if t is not None else None
 
 
 def safe_center(center: float, zone_limits: tuple[float, float], half: float) -> float:
@@ -558,7 +568,7 @@ def build(job, clip: PlannedClip, pipeline: dict, rev=None, formats: dict | None
     label = part_label(pipeline, tr.language, clip)
     hook = hook_text(pipeline, clip)
     if hook:
-        hook = packaging.headline_text(pipeline, job, clip) or hook
+        hook = own_hook(pipeline) or packaging.headline_text(pipeline, job, clip) or hook
     pack = packaging.pack_for(job, clip) if packaging.cfg(pipeline).get("enabled", True) else None
     from . import cliffhanger
     cliff = cliffhanger.card(job, pipeline, clip, tr.language, rev)

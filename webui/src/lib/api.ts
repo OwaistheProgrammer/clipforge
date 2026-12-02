@@ -317,6 +317,10 @@ export interface ClipEdit {
   hook: boolean | null;
   captions: boolean | null;
   cliff_text: string | null;
+  hook_text: string | null;
+  label_text: string | null;
+  cliff_next: string | null;
+  progress_bar: boolean | null;
 }
 
 export interface EffectiveStyle extends StyleOverrides {
@@ -348,6 +352,7 @@ export interface EditorState {
   resolved_layout: string | null;
   layout_note: string | null;
   cliff: {auto: string; next: string; mode: string; seconds: number} | null;
+  texts?: {hook: string; label: string | null; progress_bar: boolean};
   busy: boolean;
 }
 

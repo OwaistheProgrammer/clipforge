@@ -165,6 +165,7 @@ may switch to crop/blur in shots where only one person is visible (`split_ranges
 `notes` are German.
 `cliff` (story parts that have a next part, M12): the end card. `auto` = the LLM's teaser line ("" when none),
 `next` = the second line; `edit.cliff_text` = the person's own line (null = auto, "" = no card, max 80 characters).
+Own texts in the video (ClipEdit, null = automatic): `hook_text` (max 80), `label_text` (the "Part 1/3" label, "" = none, max 40), `cliff_next` (second line of the end card, "" = none, max 40), `progress_bar` (true/false). The editor state has `texts: {hook, label, progress_bar}` = what the video shows without own texts.
 `edit` = what the person set for this clip (null / {} = as the run options say). `style` = the effective values.
 `plate_fresh` false: the plate is missing or was made for other times / layout / crop → `POST …/plate`.
 ASS times are clip-relative: `video.currentTime` 0 = clip start. `limits` = caption area (top, bottom) as height 0-1.

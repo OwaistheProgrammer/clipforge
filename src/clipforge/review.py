@@ -168,6 +168,11 @@ def clip_settings(pipeline: dict, edit: ClipEdit | None) -> dict:
         o["captions"] = edit.captions
     if edit.cliff_text is not None:
         o["cliff_text"] = edit.cliff_text
+    for k in ("hook_text", "label_text", "cliff_next"):      # own texts in the video (editor)
+        if getattr(edit, k) is not None:
+            o[k] = getattr(edit, k)
+    if edit.progress_bar is not None:
+        p.setdefault("captions", {})["progress_bar"] = edit.progress_bar
     if edit.crop_x is not None:
         p["layout"]["manual_cx"] = edit.crop_x
     return p
@@ -196,12 +201,13 @@ def clean_edit(body: dict, styles: list[str]) -> ClipEdit:
             raise ValueError("crop_x: between 0 and 1")
         if out.get("layout") in (None, "auto", "crop"):
             out["crop_x"] = round(float(x), 4)
-    if body.get("cliff_text") is not None:
-        t = body["cliff_text"]
-        if not isinstance(t, str) or len(t) > 60:
-            raise ValueError("cliff_text: text with at most 60 characters")
-        out["cliff_text"] = " ".join(t.split())
-    for k in ("hook", "captions"):
+    for k, most in (("cliff_text", 60), ("hook_text", 80), ("label_text", 40), ("cliff_next", 40)):
+        if body.get(k) is not None:
+            t = body[k]
+            if not isinstance(t, str) or len(t) > most:
+                raise ValueError(f"{k}: text with at most {most} characters")
+            out[k] = " ".join(t.split())
+    for k in ("hook", "captions", "progress_bar"):
         if body.get(k) is not None:
             if not isinstance(body[k], bool):
                 raise ValueError(f"{k}: true or false")

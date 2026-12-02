@@ -39,7 +39,7 @@ from ..stages import boundaries, export, ingest, quality
 
 STATIC = Path(__file__).parent / "static"    # the review page, built from webui/ (Astryx, React)
 TEMPLATES = "templates"          # <data>/templates/<name>.json: editor looks to reuse (M13)
-TEMPLATE_KEYS = ("style", "style_overrides", "layout", "hook", "captions")   # no crop: it belongs to one clip
+TEMPLATE_KEYS = ("style", "style_overrides", "layout", "hook", "captions", "progress_bar")   # no crop: it belongs to one clip
 # Windows can map .js to text/plain in the registry (breaks module scripts); the libass wasm needs its type
 mimetypes.add_type("text/javascript", ".js")
 mimetypes.add_type("application/wasm", ".wasm")
@@ -833,6 +833,14 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
             cliff = {"auto": cliffhanger.auto_text(job, clip), "mode": cliffhanger.cfg(cp)["mode"],
                      "next": cliffhanger.next_label(cp, lang.language if lang else None, clip),
                      "seconds": cliffhanger.cfg(cp)["duration_s"]}
+        from ..stages import packaging
+        run_p = jset.pipeline
+        tr0 = _load(job, "transcript.json", Transcript) if clip.part else None
+        texts = {     # what the video shows without own texts (the editor's placeholders)
+            "hook": packaging.headline_text(run_p, job, clip) or clip.title,
+            "label": captions.part_label(run_p, tr0.language if tr0 else None, clip),
+            "progress_bar": bool(run_p.get("captions", {}).get("progress_bar", False)),
+        }
         base = {"candidate_id": clip.candidate_id, "start": clip.start, "end": clip.end}
         return {"clip": None if light else clip_view(job, clip_id), "edit": (clip.edit or ClipEdit()).model_dump(),
                 "base": base,
@@ -849,7 +857,7 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
                 "ass": ass, "notes": notes, "fonts": {} if light else font_map(job, style),
                 "fallback_font": style["font"].lower(),
                 "caption_y": pos.get("center"), "caption_y_default": pos.get("default"),
-                "resolved_layout": resolved, "layout_note": layout_note, "cliff": cliff,
+                "resolved_layout": resolved, "layout_note": layout_note, "cliff": cliff, "texts": texts,
                 "busy": store.tasks.busy_job(job.manifest.job_id)}
 
     def _plate_meta(job: Job, clip_id: str, fmt: str) -> dict | None:
