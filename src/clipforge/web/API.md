@@ -293,11 +293,16 @@ Each result: `key, platform, id, url, title, channel, channel_url, views, vph (v
 age_h, thumb, type (video|short|vod), score (trend 0-100 against the other results of the same type, or null), status`.
 Best trend first, at most `[radar] search_per_channel` per channel, only `[radar] search_period` (cached
 `search_cache_min` minutes). YouTube (videos, Shorts, past livestreams) and Twitch (VODs, clips of a matching category),
-no key; TikTok/Instagram need a login and are not searched.
+no key; TikTok/Instagram after a login (below).
 Saved keywords are checked with the channels: `POST /api/radar` `{"add_keywords": [{"q", "types", "min_s", "max_s"}],
 "remove_keywords": ["q"]}`; the view has `keywords` (with `error`), `search_platforms` and `new_videos` (every young video
 of the watched channels with its score, `[radar] show_all_new`; hits are only the ones with score ≥ `min_score`).
 Keyword hits carry `keyword` and `type`.
+TikTok and Instagram are searched only after a login: `POST /api/social/{tiktok|instagram}/login` opens a browser window
+on this computer (Playwright with the installed Edge/Chrome, own profile in `<data>/browser`, `[social]`); the user logs
+in there, the window closes by itself once the login cookie is there. `GET /api/social` → `{login_open, platforms:
+[{key, name, logged_in, since, error}]}` (also in the radar view as `social`), `POST /api/social/{p}/logout`. A search then
+loads the network's own search page without a window and reads the results it loads (type `short`).
 
 ### Posted clips and self-learning (M17)
 
