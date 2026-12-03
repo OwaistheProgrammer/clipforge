@@ -333,7 +333,7 @@ export function KeywordSearch({view, onView}: {view: RadarView; onView: (v: Rada
   };
 
   const loggedIn = new Set((social?.platforms || []).filter(p => p.logged_in).map(p => p.key));
-  const free = (view.search_platforms || []).filter(p => !(social?.platforms || []).some(x => x.key === p) || loggedIn.has(p));
+  const free = (view.search_platforms || []).filter(p => !(social?.platforms || []).some(x => x.key === p && x.search) || loggedIn.has(p));
   const platforms = free.map(p => PLATFORM_LABEL[p] || p).join(', ');
   const errs = Object.entries(res?.errors || {});
 
@@ -411,12 +411,12 @@ export function KeywordSearch({view, onView}: {view: RadarView; onView: (v: Rada
           <Text type="supporting" color="secondary">
             {`Sucht Videos von vielen Kanälen auf ${platforms || 'YouTube, Twitch'}. Trend = Aufrufe pro Stunde im Vergleich mit den anderen Treffern. Likes und Kommentare kennen nur TikTok und Instagram. Deine Filter bleiben gespeichert.`}
           </Text>
-          {social && social.platforms.length > 0 && (
+          {social && social.platforms.some(p => p.search) && (
             <HStack gap={3} vAlign="center" wrap="wrap">
               <Text type="supporting" color="secondary">
                 Nur mit Login:
               </Text>
-              {social.platforms.map(p => (
+              {social.platforms.filter(p => p.search).map(p => (
                 <HStack key={p.key} gap={1} vAlign="center">
                   <Badge variant={p.logged_in ? 'success' : 'neutral'} label={p.logged_in ? `${p.name} eingeloggt` : p.name} />
                   {p.logged_in ? (

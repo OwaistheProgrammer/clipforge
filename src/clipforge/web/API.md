@@ -315,6 +315,17 @@ loads the network's own search page without a window and reads the results it lo
 `POST /api/posts/{id}/refresh` fetches the numbers now (yt-dlp metadata, no download). The server fetches due posts
 every `[learn] poll_min` minutes after the `stats_days` days.
 
+### Posten (upload a clip to the person's own channel)
+
+Runs in the logged-in browser profile of `[social]` (YouTube login: `POST /api/social/youtube/login`); settings in
+`[upload]` of config/pipeline.toml. Starts only from the click on «Jetzt posten».
+`GET /api/upload` → `{"targets": [{"name": "shorts|tiktok|reels", "label", "network", "network_name", "logged_in",
+"title"}], "running": task|null, "login_open"}` (`title`: the network has a separate title field, YouTube only).
+`POST /api/jobs/{job}/clips/{clip}/upload` `{"target", "title", "description", "tags": [...]}` → task
+`{"id", "job_id", "clip_id", "target", "network", "status": "running|done|error", "step", "url", "error", "post",
+"started", "finished"}` (403 not logged in, 404 unknown clip/target or no video, 409 another upload runs, 422 no text).
+`GET /api/upload/{id}` → the task. When done, the link is saved as a post (`post`, see `/api/posts`).
+
 `GET /api/learn` → `{"info": {"labels", "liked", "not_liked", "jobs", "posts", "posts_with_views", "trims", "edits",
 "min_labels", "min_jobs"}, "suggestions": [{"key": "signals.weight", "current", "proposed", "title", "why", "metric",
 "is_applied"}], "applied": {"<key>": {"value", "default"}}}`. Suggestions are computed against the shared settings

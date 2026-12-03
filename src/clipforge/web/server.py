@@ -30,6 +30,7 @@ from .. import learn
 from ..posts import Posts
 from ..radar import Radar
 from ..social import Social
+from ..upload import Uploads
 from .watch import Watcher
 from .queue import Queue, QueueLocked
 from ..config import STYLES_DIR, Settings, load_settings, shared_profile
@@ -1092,16 +1093,20 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
         return {"posts": posts.for_job(job) if job else posts.load(),
                 "stats_days": posts.cfg["stats_days"]}
 
-    @app.post("/api/posts")
-    def add_post(body: dict = Body(...)):
-        job_id, clip_id = str(body.get("job_id", "")), str(body.get("clip_id", ""))
-        job = store.job(job_id)
+    def candidate_of(job: Job, clip_id: str) -> str:
         r = review.load(job).clips.get(clip_id)
         plan = job.load_model("plan.json", Plan) if job.path("plan.json").exists() else None
         cand = r.candidate_id if r else next((c.candidate_id for c in (plan.clips if plan else [])
                                               if c.clip_id == clip_id), None)
         if cand is None:
             raise HTTPException(404, "Clip nicht gefunden")
+        return cand
+
+    @app.post("/api/posts")
+    def add_post(body: dict = Body(...)):
+        job_id, clip_id = str(body.get("job_id", "")), str(body.get("clip_id", ""))
+        job = store.job(job_id)
+        cand = candidate_of(job, clip_id)
         try:
             return posts.add(job_id, clip_id, str(body.get("url", "")), cand)
         except ValueError as e:
@@ -1139,6 +1144,46 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
         except KeyError:
             raise HTTPException(404, "Post nicht gefunden")
         return next(p for p in posts.load() if p["id"] == post_id)
+
+    # «Posten»: upload a clip in the logged-in browser window, only after the person's click (upload.py)
+    uploads = Uploads(settings.pipeline.get("upload"), social, posts.add,
+                      labels={n: v.get("label", n) for n, v in platforms.load().items()})
+    app.state.uploads = uploads
+
+    @app.get("/api/upload")
+    def get_upload():
+        return uploads.view()
+
+    @app.get("/api/upload/{task_id}")
+    def get_upload_task(task_id: str):
+        try:
+            return uploads.get(task_id)
+        except KeyError:
+            raise HTTPException(404, "Upload nicht gefunden")
+
+    @app.post("/api/jobs/{job_id}/clips/{clip_id}/upload")
+    def upload_clip(job_id: str, clip_id: str, body: dict = Body(...)):
+        job = store.job(job_id)
+        target = str(body.get("target", ""))
+        known = platforms.load()
+        if target not in uploads.cfg["targets"] or target not in known:
+            raise HTTPException(404, "Diese Plattform kann ClipForge nicht direkt posten")
+        cand = candidate_of(job, clip_id)
+        rel = f"clips/{clip_id}/clip_{known[target]['format']}.mp4"
+        video = job.path(rel)
+        if not video.exists():
+            video = storage.remote(job, video) or video
+        try:
+            return uploads.start(job_id, clip_id, cand, target, video, str(body.get("title", "")),
+                                 str(body.get("description", "")), body.get("tags") or [])
+        except PermissionError as e:
+            raise HTTPException(403, str(e))
+        except FileNotFoundError as e:
+            raise HTTPException(404, str(e))
+        except RuntimeError as e:
+            raise HTTPException(409, str(e))
+        except ValueError as e:
+            raise HTTPException(422, str(e))
 
     # self-learning (M17): suggestions from decisions and numbers, applied only on a click
     def learn_view() -> dict:

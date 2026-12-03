@@ -10,8 +10,9 @@ import {HStack, Stack, StackItem, VStack} from '@astryxdesign/core/Stack';
 import {Text} from '@astryxdesign/core/Text';
 import {Token} from '@astryxdesign/core/Token';
 import {useToast} from '@astryxdesign/core/Toast';
-import {ClipboardDocumentIcon, InformationCircleIcon, MegaphoneIcon} from '@heroicons/react/24/outline';
-import type {Clip, Job} from '../../lib/api';
+import {ClipboardDocumentIcon, InformationCircleIcon, MegaphoneIcon, PaperAirplaneIcon} from '@heroicons/react/24/outline';
+import {getUpload, type Clip, type Job, type Post} from '../../lib/api';
+import {UploadDialog} from './UploadDialog';
 
 const styles = stylex.create({
   cover: {
@@ -28,8 +29,29 @@ const styles = stylex.create({
 
 const tagText = (t: string) => `#${t.replace(/^#+/, '')}`;
 
-export function PostingPanel({job, clip, platformLabel}: {job: Job; clip: Clip; platformLabel: (n: string) => string}) {
+export function PostingPanel({
+  job,
+  clip,
+  platformLabel,
+  onPosted,
+}: {
+  job: Job;
+  clip: Clip;
+  platformLabel: (n: string) => string;
+  onPosted?: (p: Post) => void;
+}) {
   const showToast = useToast();
+  const [targets, setTargets] = useState<string[]>([]);
+  const [uploadTo, setUploadTo] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    getUpload()
+      .then(v => alive && setTargets(v.targets.map(t => t.name)))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
   const posts = clip.posts || {};
   const names = Object.keys(posts).sort((a, b) => {
     const order = job.options?.platforms || [];
@@ -153,8 +175,25 @@ export function PostingPanel({job, clip, platformLabel}: {job: Job; clip: Clip; 
             isDisabled={!all}
             onClick={() => copy(all)}
           />
+          {targets.includes(sel) && clip.rendered && (
+            <Button
+              label={`Posten auf ${platformLabel(sel)}`}
+              size="sm"
+              icon={<Icon icon={PaperAirplaneIcon} size="sm" />}
+              tooltip="Text prüfen, dann lädt ClipForge den Clip auf deinen Kanal"
+              onClick={() => setUploadTo(sel)}
+            />
+          )}
         </HStack>
       </VStack>
+      <UploadDialog
+        job={job}
+        clip={clip}
+        target={uploadTo}
+        post={uploadTo ? posts[uploadTo] || null : null}
+        onClose={() => setUploadTo(null)}
+        onPosted={p => onPosted?.(p)}
+      />
     </Card>
   );
 }

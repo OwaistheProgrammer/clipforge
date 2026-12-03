@@ -424,7 +424,7 @@ export function ClipDetails({
           </HStack>
         }>
         <VStack paddingBlockStart={3}>
-          <PostingPanel job={job} clip={c} platformLabel={platformLabel} />
+          <PostingPanel job={job} clip={c} platformLabel={platformLabel} onPosted={postStore.upsert} />
         </VStack>
       </Collapsible>
 

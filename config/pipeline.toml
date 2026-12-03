@@ -488,7 +488,67 @@ cookie = "sessionid"
 search_url = "https://www.instagram.com/explore/search/keyword/?q={q}"
 answers = ["/api/v1/", "/graphql"]
 
-[queue]                        # task queue of the review page (M14)
+[social.platforms.youtube]     # login only (no search here): for «Posten» of Shorts
+name = "YouTube"
+login_url = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin%3Faction_handle_signin%3Dtrue%26next%3D%252F"
+domain = "youtube.com"
+cookie = "LOGIN_INFO"
+
+# «Posten» on the review page: the clip is uploaded in the logged-in browser window (profile of [social]), with the
+# post text the person checked. Never without their click. Selectors are the networks' own upload pages (checked
+# 2026-12-03); when a network changes its page, fix them here. Labels: the page's language (German and English).
+[upload]
+headless = false               # show the window while it uploads (the person sees what happens)
+timeout_s = 900                # one upload at most this long (upload + publishing)
+step_timeout_s = 90            # one field or button at most this long
+keep_tasks = 50                # finished uploads kept in the list
+
+[upload.targets.shorts]        # key = platform of config/platforms.toml (format and post text come from there)
+network = "youtube"            # login of [social.platforms.<network>]
+upload_url = "https://www.youtube.com/upload"
+login_hosts = ["accounts.google.com"]
+title_max = 100                # YouTube title limit
+desc_max = 5000
+visibility = "PUBLIC"          # PUBLIC | UNLISTED | PRIVATE
+file_input = "input[type=file]"
+title_box = "#title-textarea #textbox"
+desc_box = "#description-textarea #textbox"
+not_for_kids = "tp-yt-paper-radio-button[name=VIDEO_MADE_FOR_KIDS_NOT_MFK]"
+link = "ytcp-video-info a[href*='youtu']"
+next_button = "#next-button"
+next_clicks = 3
+visibility_radio = "tp-yt-paper-radio-button[name={v}]"
+done_button = "#done-button"
+upload_hosts = ["upload.youtube.com"]   # the video bytes go there; publishing waits until they are all sent
+
+[upload.targets.tiktok]
+network = "tiktok"
+upload_url = "https://www.tiktok.com/tiktokstudio/upload?from=webapp"
+login_hosts = ["/login"]
+caption_max = 2200
+file_input = "input[type=file]"
+caption_box = "div[contenteditable=true]"
+post_button = "button[data-e2e=post_video_button]"
+confirm_button = "[role=dialog] button.TUXButton--primary"   # «Jetzt posten?» question some uploads get
+done_urls = ["/tiktokstudio/content"]
+content_url = "https://www.tiktok.com/tiktokstudio/content"
+tag_wait_ms = 900              # after each #tag: TikTok's suggestion list opens, a space closes it
+
+[upload.targets.reels]
+network = "instagram"
+upload_url = "https://www.instagram.com/"
+login_hosts = ["/accounts/login"]
+caption_max = 2200
+create_labels = ["Neuer Beitrag", "New post", "Erstellen", "Create"]
+post_labels = ["Beitrag", "Post"]          # newer menu: «Erstellen» → «Beitrag»
+ok_labels = ["OK"]                         # «Videos werden jetzt als Reels geteilt»
+next_labels = ["Weiter", "Next"]
+share_labels = ["Teilen", "Share"]
+file_input = "[role=dialog] input[type=file], input[type=file]"
+caption_box = "[role=dialog] div[contenteditable=true]"
+answers = ["configure_to_clips", "/media/configure"]   # the answer that holds the new reel's code
+
+[queue]                       # task queue of the review page (M14)
 keep_finished = 100            # finished tasks kept in the list
 log_lines = 200                # log lines kept per task
 

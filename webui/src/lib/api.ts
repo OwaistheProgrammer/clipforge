@@ -521,13 +521,44 @@ export interface RadarSearch {
 
 export interface SocialView {
   login_open: string | null;
-  platforms: {key: string; name: string; logged_in: boolean; since: number | null; error: string | null}[];
+  platforms: {key: string; name: string; logged_in: boolean; search: boolean; since: number | null; error: string | null}[];
 }
 
 export const getSocial = () => api<SocialView>('GET', '/api/social');
 export const socialLogin = (platform: string) => api<SocialView>('POST', `/api/social/${encodeURIComponent(platform)}/login`, {});
 export const socialLoginCancel = () => api<SocialView>('POST', '/api/social/login/cancel', {});
 export const socialLogout = (platform: string) => api<SocialView>('POST', `/api/social/${encodeURIComponent(platform)}/logout`, {});
+
+// «Posten»: upload a clip in the logged-in browser window (only after the person's click)
+export interface UploadTarget {
+  name: string;
+  label: string;
+  network: string;
+  network_name: string;
+  logged_in: boolean;
+  title: boolean;
+}
+export interface UploadTask {
+  id: string;
+  job_id: string;
+  clip_id: string;
+  target: string;
+  network: string;
+  status: 'running' | 'done' | 'error';
+  step: string;
+  url: string | null;
+  error: string | null;
+  post: Post | null;
+}
+export interface UploadView {
+  targets: UploadTarget[];
+  running: UploadTask | null;
+  login_open: string | null;
+}
+export const getUpload = () => api<UploadView>('GET', '/api/upload');
+export const getUploadTask = (id: string) => api<UploadTask>('GET', `/api/upload/${encodeURIComponent(id)}`);
+export const uploadClip = (jobId: string, clipId: string, body: {target: string; title: string; description: string; tags: string[]}) =>
+  api<UploadTask>('POST', `/api/jobs/${encodeURIComponent(jobId)}/clips/${encodeURIComponent(clipId)}/upload`, body);
 
 export interface RadarView {
   enabled: boolean;

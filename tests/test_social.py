@@ -34,7 +34,8 @@ def test_instagram_answer():
 
 def test_not_logged_in_searches_nothing(tmp_path):
     s = social(tmp_path)
-    assert [p["key"] for p in s.view()["platforms"]] == ["tiktok", "instagram"]
+    assert [p["key"] for p in s.view()["platforms"]] == ["tiktok", "instagram", "youtube"]
+    assert [p["search"] for p in s.view()["platforms"]] == [True, True, False]     # YouTube: login for posting only
     assert not any(p["logged_in"] for p in s.view()["platforms"])
     assert s.search("roblox", ["tiktok", "instagram", "youtube"]) == ([], {})     # no browser started
 
