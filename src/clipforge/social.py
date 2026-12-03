@@ -101,6 +101,47 @@ def instagram_items(answers: list) -> list[dict]:
 PARSERS = {"tiktok": tiktok_items, "instagram": instagram_items}
 
 
+def _profile_pids(profile: Path) -> set[int]:
+    """Processes of the browser started on this profile (its command line names the profile folder)."""
+    import psutil
+    key = str(profile).lower().replace("/", "\\")
+    out = set()
+    for pr in psutil.process_iter(["name", "cmdline"]):
+        try:
+            if (pr.info["name"] or "").lower() in ("msedge.exe", "chrome.exe") and                     any(key in str(a).lower().replace("/", "\\") for a in pr.info["cmdline"] or []):
+                out.add(pr.pid)
+        except (psutil.Error, OSError):
+            continue
+    return out
+
+
+def hide_windows(profile: Path, stop: threading.Event, every_s: float = 0.3, max_s: float = 1800) -> None:
+    """Windows: while a hidden (headless) search runs, hide any window of its browser that turns visible, so it never
+    shows in the taskbar or Alt+Tab. Other OS: nothing to do."""
+    import sys
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    end = time.time() + max_s
+    pids: set[int] = set()
+    n = 0
+    while not stop.wait(every_s) and time.time() < end:
+        if n % 10 == 0 or not pids:          # new browser processes start during the first seconds
+            pids = _profile_pids(profile)
+        n += 1
+
+        def cb(h, _l):
+            pid = wintypes.DWORD()
+            user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            if pid.value in pids and user32.IsWindowVisible(h):
+                user32.ShowWindow(h, 0)       # SW_HIDE
+            return True
+        user32.EnumWindows(proc(cb), 0)
+
+
 class Social:
     def __init__(self, data_dir: Path, cfg: dict | None = None, log=print):
         self.cfg = _merge(cfg)
@@ -160,15 +201,24 @@ class Social:
     def _context(self, p, headless: bool):
         self.profile.mkdir(parents=True, exist_ok=True)
         last: Exception | None = None
+        args = ["--disable-blink-features=AutomationControlled"]
+        if headless:                      # a hidden browser still has a window: far off screen, never shown
+            args.append("--window-position=-32000,-32000")
         for ch in self.cfg["channels"]:
             try:
                 kw = {} if ch == "chromium" else {"channel": ch}
-                return p.chromium.launch_persistent_context(
-                    str(self.profile), headless=headless, viewport={"width": 1200, "height": 900},
-                    args=["--disable-blink-features=AutomationControlled"],
+                ctx = p.chromium.launch_persistent_context(
+                    str(self.profile), headless=headless, viewport={"width": 1200, "height": 900}, args=args,
                     ignore_default_args=["--enable-automation"], **kw)   # Google refuses logins in "automated" browsers
             except Exception as e:      # noqa: BLE001  (browser missing: try the next one)
                 last = e
+                continue
+            if headless:
+                stop = threading.Event()
+                threading.Thread(target=hide_windows, args=(self.profile, stop), name="clipforge-hide",
+                                 daemon=True).start()
+                ctx.on("close", lambda _c: stop.set())
+            return ctx
         raise RuntimeError(f"Kein Browser gefunden (Edge oder Chrome): {str(last)[:160]}")
 
     def _has_cookie(self, ctx, plat: dict) -> bool:
