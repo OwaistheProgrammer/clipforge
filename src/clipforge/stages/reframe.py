@@ -29,7 +29,7 @@ DEFAULTS = {"blur_zoom": 1.0, "auto_face_share": 0.5, "auto_second_face": 0.5, "
             "split_chosen_min_share": 0.2, "split_fill_gap_s": 1.0, "split_min_range_s": 2.0,
             "split_full_share": 0.9,
             "facecam_max_area": 0.02, "facecam_max_move": 0.03, "facecam_min_share": 0.6, "facecam_share": 0.4,
-            "facecam_pad": 3.0, "peak_zoom": 1.0, "peak_zoom_before_s": 0.3, "peak_zoom_hold_s": 2.0,
+            "facecam_pad": 3.0, "facecam_grid_spots": 2, "facecam_grid_share": 0.25, "peak_zoom": 1.0, "peak_zoom_before_s": 0.3, "peak_zoom_hold_s": 2.0,
             "peak_zoom_anchor_y": 0.4, "auto_speaker_share": 0.3,
             "avoid_cut": True, "avoid_cut_min_face": 0.2, "avoid_cut_visible": 0.1, "avoid_cut_smooth_s": 1.0}
 MIN_CROP_SHARE = 0.55  # "crop" needs at least this share of the source height, else "cover"
@@ -375,6 +375,11 @@ def facecam_box(tracks: Tracks, cfg: dict) -> tuple[float, float, float, float] 
         return None
     if 0.3 < s["cx"] < 0.7 and 0.3 < s["cy"] < 0.7:
         return None   # in the middle: a person, not a webcam overlay
+    grid = [o for o in found[1:] if o["share"] >= cfg["facecam_grid_share"] and len(o["faces"]) >= 3
+            and statistics.pstdev([f.x + f.w / 2 for f in o["faces"]]) <= cfg["facecam_max_move"]
+            and statistics.pstdev([f.y + f.h / 2 for f in o["faces"]]) <= cfg["facecam_max_move"]]
+    if len(grid) >= cfg["facecam_grid_spots"]:
+        return None   # more small faces at fixed places: a video call of a group, not one webcam over a game
     others = [o for o in spots(tracks, 0.1, 0.25)
               if o["share"] >= cfg["split_min_share"] and (abs(o["cx"] - s["cx"]) > 0.1 or abs(o["cy"] - s["cy"]) > 0.25)]
     if others and not cfg.get("gameplay"):     # in a game other "faces" are characters, not people

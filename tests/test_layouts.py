@@ -390,3 +390,23 @@ def test_crop_moves_so_the_neighbour_is_not_cut():
     assert all(seen(fp, k) <= 0.1 or seen(fp, k) >= 0.999 for k in fp.keyframes)
     half = fp.crop_w / 1920 / 2
     assert all(k.cx - half <= 0.50 and 0.55 <= k.cx + half for k in fp.keyframes)   # the speaker stays in
+
+
+def test_webcam_grid_is_no_facecam():
+    # measured 2026-12-03 (a quiz show over a video call): the host's small webcam at the edge all the time,
+    # five players in their own small boxes, each on screen half of the time (else the boxes show drawings).
+    # Every player stays under the "another face most of the time" limit, yet it is a group, not a gamer
+    # over a game. A reaction stream (one webcam that changes its place, big faces in the clips) stays facecam.
+    host = (0.72, 0.15, 0.07, 0.17)
+    players = [(0.42, 0.53), (0.81, 0.50), (0.81, 0.80), (0.13, 0.75), (0.15, 0.48)]
+    rows = []
+    for i in range(21):                                # players in 10 of 21 frames: under 50 %
+        faces = [F(*host, 0)]
+        if i % 2:
+            faces += [F(x, y, 0.04, 0.09, 1 + k) for k, (x, y) in enumerate(players)]
+        rows.append(faces)
+    assert reframe.facecam_box(tracks_with(rows), {**reframe.DEFAULTS}) is None
+    assert reframe.facecam_box(tracks_with(rows), {**reframe.DEFAULTS, "facecam_grid_spots": 99}) is not None
+    react = [[F(*host, 0)] + ([F(0.08, 0.75, 0.035, 0.07, 1)] if i % 3 == 0 else [])
+             + ([F(0.45, 0.4, 0.14, 0.25, 2)] if i % 3 == 1 else []) for i in range(20)]
+    assert reframe.facecam_box(tracks_with(react), {**reframe.DEFAULTS, "split_min_share": 0.5}) is not None
