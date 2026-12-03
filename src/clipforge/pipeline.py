@@ -336,7 +336,7 @@ def run(source: str, settings: Settings, cookies_from_browser: str | None = None
         stage("postcopy", postcopy.VERSION,
               make_cache_key("postcopy", postcopy.VERSION, clips=[(c.clip_id, c.start, c.end, c.title) for c in final],
                              names=names, cfg={k: v for k, v in pk.items() if not k.startswith("cover")},
-                             prompt=select.prompt_hash(pk.get("prompt", "postcopy_v1")), llm=prof["llm"],
+                             prompt=select.prompt_hash(pk.get("prompt", "postcopy_v2")), llm=prof["llm"],
                              mocked=llm_fn is not None, transcript=tkey),
               lambda: postcopy.run(job, settings, final, llm_fn, log))
         lang = job.load_model("transcript.json", Transcript).language

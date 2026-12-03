@@ -575,10 +575,12 @@ class Review(BaseModel):
 
 
 class LlmPost(BaseModel):
+    """One post per clip (postcopy_v2); the texts per platform are cut from it in code."""
     id: int
-    platform: str
+    hook: str = ""
     title: str = ""
-    description: str = ""
+    caption: str = ""
+    short: str = ""
     tags: list[str] = []
 
 

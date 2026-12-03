@@ -52,24 +52,47 @@ def test_targets_default_and_chosen(tmp_path):
 
 def test_run_with_llm_enforces_limits(tmp_path):
     job = make_job(tmp_path)
-    s = settings(tmp_path, "x,tiktok")
+    s = settings(tmp_path, "x,tiktok,shorts")
 
     def llm(prompt):
-        assert "x: title max 0" in prompt and "clip title: Der beste Moment" in prompt
+        assert "clip title: Der beste Moment" in prompt and "{" not in prompt.split("Clips:")[1][:3]
         return json.dumps({"posts": [
-            {"id": 1, "platform": "x", "title": "Weg damit", "description": "A " * 300 + "#tag", "tags": ["a", "b", "c"]},
-            {"id": 1, "platform": "tiktok", "title": "Titel", "description": "Text #mehr", "tags": ["#eins"]},
-            {"id": 7, "platform": "tiktok", "title": "falsche id"}]})
+            {"id": 1, "hook": "Der Trainer \u2014 sagt es klar", "title": "Training mit dem Trainer",
+             "caption": "A " * 300 + "#tag", "short": "Kurz gesagt.", "tags": ["#eins", "zwei", "drei"]},
+            {"id": 7, "hook": "falsche id"}]})
 
     info = postcopy.run(job, s, [clip()], llm, log=lambda *_: None)
     assert not info["retry"]
     posts = postcopy.posts_for(job, clip())
-    assert posts["x"].title == "" and len(posts["x"].description) <= 240 and "#" not in posts["x"].description
+    assert posts["x"].title == "" and posts["x"].description == "Kurz gesagt."
     assert len(posts["x"].tags) == 2                       # x allows 1-2
-    assert posts["tiktok"].description == "Text"
-    assert posts["tiktok"].tags[0] == "eins" and len(posts["tiktok"].tags) == 3   # filled from the transcript
-    assert "Training" in posts["tiktok"].tags
+    assert posts["tiktok"].title == "Der Trainer, sagt es klar"          # hook as title, no long dash
+    assert posts["shorts"].title == "Training mit dem Trainer"            # searchable title
+    assert len(posts["tiktok"].description) <= 300 and "#" not in posts["tiktok"].description
+    assert posts["tiktok"].tags[:3] == ["eins", "zwei", "drei"]
     assert postcopy.posts_for(job, clip(title="anders")) == {}     # stale after a title change
+
+
+def test_run_asks_a_few_clips_per_call(tmp_path):
+    job = make_job(tmp_path)
+    s = settings(tmp_path, "tiktok")
+    s.pipeline["package"]["batch_clips"] = 2
+    clips = [clip(f"c0{i}", 10.0 + i, 30.0 + i, f"Moment {i}") for i in range(1, 4)]
+    calls = []
+
+    def llm(prompt):
+        calls.append(prompt)
+        if len(calls) == 2:
+            raise ValueError("timed out")              # the second call fails: only its clip falls back
+        return json.dumps({"posts": [{"id": k, "hook": f"Hook {k}", "caption": "Text", "tags": ["a"]}
+                                     for k in (1, 2)]})
+
+    info = postcopy.run(job, s, clips, llm, log=lambda *_: None)
+    assert len(calls) == 2 and "Moment 3" in calls[1] and "Moment 1" not in calls[1]
+    assert info["retry"] and "3-3" in info["warnings"][0]
+    got = {c.clip_id: postcopy.posts_for(job, c)["tiktok"] for c in clips}
+    assert got["c01"].title == "Hook 1" and got["c02"].title == "Hook 2"
+    assert got["c03"].source == "fallback"
 
 
 def test_run_without_llm_uses_fallback_and_retries(tmp_path):
@@ -79,6 +102,12 @@ def test_run_without_llm_uses_fallback_and_retries(tmp_path):
     post = postcopy.posts_for(job, clip())["tiktok"]
     assert post.source == "fallback" and post.title == "Der beste Moment"
     assert "#Training" in postcopy.as_text(post)
+
+
+def test_fallback_tags_prefer_titles_and_skip_filler():
+    tags = postcopy.transcript_tags("wirklich wirklich Fussball Fussball Training", 5, 20, {"wirklich"},
+                                    titles="Papaplatte im Stadion", min_count=2)
+    assert tags == ["Fussball", "Papaplatte", "Stadion"]
 
 
 def test_cover_picks_sharp_frame_and_draws_title(tmp_path):

@@ -507,9 +507,19 @@ min_cut_s = 0.3                # shorter cuts are not worth it
 [package]                      # posting kit (AutoClip port): post text + cover per platform, one ZIP per platform
 enabled = true
 default_platforms = ["tiktok", "shorts", "reels"]   # used when no --platform is chosen
-prompt = "postcopy_v1"
-timeout_s = 300
+prompt = "postcopy_v2"
+timeout_s = 300                # per LLM call
+batch_clips = 3                # clips per LLM call (one call for all clips ran out of time on the local model)
 tag_max_chars = 20             # hashtags without '#', at most this long
+tag_min_count = 2              # fallback tags from the transcript: words said at least this often
+tag_stopwords = [              # filler words that are never a hashtag (fallback and filler tags)
+  "really", "right", "there", "their", "these", "those", "think", "gotta", "gonna", "should", "would", "could",
+  "about", "where", "which", "because", "actually", "literally", "going", "something", "everyone", "nothing",
+  "wirklich", "einer", "eine", "einen", "einem", "dieser", "diese", "dieses", "nicht", "schon", "warte",
+  "einfach", "eigentlich", "irgendwie", "gerade", "immer", "wieder", "nochmal", "sind", "haben", "habe",
+  "macht", "machen", "gesagt", "sagen", "alles", "genau", "keine", "kein", "denn", "aber", "oder", "weil",
+  "wenn", "dann", "jetzt", "hier", "dass", "sein", "seine", "unsere", "euch", "ihr", "mich", "dich",
+]
 cover_frames = 12              # frames looked at per clip to find the sharpest one
 cover_window = [0.05, 0.6]     # look between 5 % and 60 % of the clip (the answer, not the end card)
 cover_title_band = 0.24        # dark fade at the top behind the title (share of the height)
@@ -517,67 +527,78 @@ cover_title_lines = 2
 cover_font_share = 0.075       # title font size as share of the cover width
 cover_quality = 90             # JPEG quality
 
-# Per platform: title and description length, number of hashtags, tone for the LLM.
-# Limits are cut in code, the LLM only proposes. Checked against the platform help pages 2026-12-01.
+# Per platform: title and description length, number of hashtags, and which parts of the clip's one post
+# (postcopy_v2: hook, title, caption, short) it uses. title_from = hook | title; desc_from = caption | short |
+# hook_caption. Limits are cut in code, the LLM only proposes. Checked against the platform help pages 2026-12-01.
 [package.post.default]
 title_max = 100
 desc_max = 300
 tags = [3, 5]
-tone = "short, curious, no clickbait lies"
+title_from = "title"
+desc_from = "caption"
 
 [package.post.shorts]
 title_max = 100                # YouTube title limit
 desc_max = 300
 tags = [3, 5]
-tone = "searchable title with the main keyword first"
+title_from = "title"
+desc_from = "caption"
 
 [package.post.tiktok]
 title_max = 100
 desc_max = 300
 tags = [3, 5]
-tone = "casual, a hook question or a strong first line"
+title_from = "hook"
+desc_from = "caption"
 
 [package.post.reels]
 title_max = 100
 desc_max = 400
 tags = [5, 10]
-tone = "first line is the hook, then one or two sentences"
+title_from = "hook"
+desc_from = "caption"
 
 [package.post.instagram_feed]
 title_max = 100
 desc_max = 400
 tags = [5, 10]
-tone = "first line is the hook, then one or two sentences"
+title_from = "hook"
+desc_from = "caption"
 
 [package.post.facebook_reels]
 title_max = 100
 desc_max = 400
 tags = [3, 5]
-tone = "friendly, easy to share"
+title_from = "hook"
+desc_from = "caption"
 
 [package.post.x]
 title_max = 0                  # X has one text field: only the description is posted
 desc_max = 240                 # 280 minus room for the tags
 tags = [1, 2]
-tone = "one punchy sentence"
+title_from = "title"
+desc_from = "short"
 
 [package.post.linkedin]
 title_max = 100
 desc_max = 700
 tags = [3, 5]
-tone = "professional, one takeaway"
+title_from = "title"
+desc_from = "hook_caption"
 
 [package.post.snapchat]
 title_max = 100
 desc_max = 160
 tags = [1, 3]
-tone = "very short, casual"
+title_from = "hook"
+desc_from = "short"
 
 [package.post.pinterest]
 title_max = 100
 desc_max = 500
 tags = [3, 6]
-tone = "descriptive, searchable keywords"
+title_from = "title"
+desc_from = "caption"
 
 [usage]                        # storage page (where ClipForge keeps its files, how much space they take)
 cache_s = 300                  # sizes are measured again after this many seconds (or with the "Neu messen" button)
