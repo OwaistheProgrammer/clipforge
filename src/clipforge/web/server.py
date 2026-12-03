@@ -29,6 +29,7 @@ from ..stages import matte
 from .. import learn
 from ..posts import Posts
 from ..radar import Radar
+from ..social import Social
 from .watch import Watcher
 from .queue import Queue, QueueLocked
 from ..config import STYLES_DIR, Settings, load_settings, shared_profile
@@ -1015,7 +1016,8 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
             o.pop(k, None)
         return store.tasks.add("run", {"source": url, "options": o}, label="Radar")["task_id"]
 
-    radar = Radar(Path(settings.data_dir), radar_add, settings.pipeline.get("radar"), settings=settings)
+    social = Social(Path(settings.data_dir), settings.pipeline.get("social"))
+    radar = Radar(Path(settings.data_dir), radar_add, settings.pipeline.get("radar"), settings=settings, social=social)
     app.state.radar = radar
     if start_queue:
         radar.start()
@@ -1045,6 +1047,29 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
             return radar.set(body.get("enabled"), opts)
         except ValueError as e:
             raise HTTPException(422, str(e))
+
+    @app.post("/api/social/{platform}/login")
+    def social_login(platform: str):
+        """Opens a browser window on this computer; the user logs in there (ClipForge never sees the password)."""
+        try:
+            return social.start_login(platform)
+        except KeyError:
+            raise HTTPException(404, "Unbekanntes Netzwerk")
+        except ValueError as e:
+            raise HTTPException(409, str(e))
+
+    @app.post("/api/social/{platform}/logout")
+    def social_logout(platform: str):
+        if platform not in social.cfg["platforms"]:
+            raise HTTPException(404, "Unbekanntes Netzwerk")
+        try:
+            return social.logout(platform)
+        except ValueError as e:
+            raise HTTPException(409, str(e))
+
+    @app.get("/api/social")
+    def social_view():
+        return social.view()
 
     @app.post("/api/radar/check")
     def check_radar(body: dict = Body(default={})):

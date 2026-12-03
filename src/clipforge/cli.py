@@ -215,7 +215,9 @@ def _cmd_radar(args) -> int:
     from .radar import Radar
 
     settings = load_settings(None, args.data_dir)
-    r = Radar(Path(settings.data_dir), None, settings.pipeline.get("radar"), settings=settings)
+    from .social import Social
+    r = Radar(Path(settings.data_dir), None, settings.pipeline.get("radar"), settings=settings,
+              social=Social(Path(settings.data_dir), settings.pipeline.get("social")))
     try:
         if args.action == "add":
             if not args.channels:

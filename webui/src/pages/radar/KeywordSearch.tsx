@@ -1,7 +1,7 @@
 // Keyword search of the trend radar: videos, Shorts and VODs about a word from many channels, best trend first.
 // A saved word is checked with the channels; its hits go into the queue like channel hits.
 // Cards like ChannelVideos (thumbnail, title, badges, "Clips finden").
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import * as stylex from '@stylexjs/stylex';
 import {AspectRatio} from '@astryxdesign/core/AspectRatio';
 import {Badge} from '@astryxdesign/core/Badge';
@@ -32,7 +32,10 @@ import {
 } from '@heroicons/react/24/outline';
 import {
   errorText,
+  getSocial,
   queueRadarVideo,
+  socialLogin,
+  socialLogout,
   searchRadar,
   setRadar,
   type RadarKeyword,
@@ -40,6 +43,7 @@ import {
   type RadarSearch,
   type RadarType,
   type RadarView,
+  type SocialView,
 } from '../../lib/api';
 import {fmtDuration} from '../../lib/format';
 import {useQueue} from '../../lib/queue';
@@ -50,7 +54,8 @@ const styles = stylex.create({
 });
 
 const TYPE_LABEL: Record<RadarType, string> = {video: 'Video', short: 'Short/Clip', vod: 'Live-VOD'};
-const PLATFORM_LABEL: Record<string, string> = {youtube: 'YouTube', twitch: 'Twitch'};
+const PLATFORM_LABEL: Record<string, string> = {youtube: 'YouTube', twitch: 'Twitch', tiktok: 'TikTok', instagram: 'Instagram'};
+const PLATFORM_BADGE: Record<string, 'red' | 'purple' | 'neutral' | 'info'> = {youtube: 'red', twitch: 'purple', tiktok: 'neutral', instagram: 'info'};
 // length filter: [min_s, max_s] (null = open)
 const LENGTHS: Record<string, {label: string; min: number | null; max: number | null}> = {
   all: {label: 'Alle Längen', min: null, max: null},
@@ -112,7 +117,7 @@ function ResultCard({v, minScore, busy, onClip}: {v: RadarResult; minScore: numb
             ) : (
               <Badge variant="neutral" label="Trend ?" />
             )}
-            <Badge variant={v.platform === 'twitch' ? 'purple' : 'red'} label={PLATFORM_LABEL[v.platform] || v.platform} />
+            <Badge variant={PLATFORM_BADGE[v.platform] || 'neutral'} label={PLATFORM_LABEL[v.platform] || v.platform} />
             <Badge variant="neutral" label={TYPE_LABEL[v.type]} />
             {queued && <Badge variant="success" label="Eingereiht" />}
           </HStack>
@@ -143,6 +148,49 @@ export function KeywordSearch({view, onView}: {view: RadarView; onView: (v: Rada
   const [error, setError] = useState('');
   const [busyUrl, setBusyUrl] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [social, setSocial] = useState<SocialView | null>(view.social);
+  const [loginBusy, setLoginBusy] = useState('');
+
+  // while the login window is open: look every 3 s whether the login worked
+  useEffect(() => {
+    if (!social?.login_open) return;
+    const t = window.setInterval(async () => {
+      try {
+        const s = await getSocial();
+        setSocial(s);
+        if (!s.login_open) {
+          const p = s.platforms.find(x => x.key === social.login_open);
+          showToast(p?.logged_in ? {body: `Bei ${p.name} eingeloggt. Die Suche nimmt ${p.name} jetzt mit.`} : {type: 'error', body: p?.error || 'Login nicht geklappt. Bitte nochmals versuchen.'});
+        }
+      } catch {
+        // next try in 3 s
+      }
+    }, 3000);
+    return () => window.clearInterval(t);
+  }, [social?.login_open, showToast]);
+
+  const login = async (key: string) => {
+    setLoginBusy(key);
+    try {
+      setSocial(await socialLogin(key));
+      showToast({body: 'Ein Browserfenster geht auf. Logge dich dort ein, danach schliesst es sich von selbst.'});
+    } catch (e) {
+      showToast({type: 'error', body: errorText(e)});
+    } finally {
+      setLoginBusy('');
+    }
+  };
+
+  const logout = async (key: string) => {
+    setLoginBusy(key);
+    try {
+      setSocial(await socialLogout(key));
+    } catch (e) {
+      showToast({type: 'error', body: errorText(e)});
+    } finally {
+      setLoginBusy('');
+    }
+  };
 
   const run = async (word: string, t = types, len = length, fresh = false) => {
     const w = word.trim();
@@ -208,7 +256,9 @@ export function KeywordSearch({view, onView}: {view: RadarView; onView: (v: Rada
     }
   };
 
-  const platforms = (view.search_platforms || []).map(p => PLATFORM_LABEL[p] || p).join(' und ');
+  const loggedIn = new Set((social?.platforms || []).filter(p => p.logged_in).map(p => p.key));
+  const free = (view.search_platforms || []).filter(p => !(social?.platforms || []).some(x => x.key === p) || loggedIn.has(p));
+  const platforms = free.map(p => PLATFORM_LABEL[p] || p).join(', ');
   const errs = Object.entries(res?.errors || {});
 
   return (
@@ -262,8 +312,32 @@ export function KeywordSearch({view, onView}: {view: RadarView; onView: (v: Rada
             />
           </HStack>
           <Text type="supporting" color="secondary">
-            {`Sucht auf ${platforms || 'YouTube und Twitch'} Videos der letzten Tage von vielen Kanälen, bester Trend zuerst (Aufrufe pro Stunde im Vergleich). TikTok und Instagram gehen nur mit Login und sind noch nicht dabei.`}
+            {`Sucht Videos der letzten Tage von vielen Kanälen auf ${platforms || 'YouTube, Twitch'}, bester Trend zuerst (Aufrufe pro Stunde im Vergleich).`}
           </Text>
+          {social && social.platforms.length > 0 && (
+            <HStack gap={3} vAlign="center" wrap="wrap">
+              <Text type="supporting" color="secondary">
+                Nur mit Login:
+              </Text>
+              {social.platforms.map(p => (
+                <HStack key={p.key} gap={1} vAlign="center">
+                  <Badge variant={p.logged_in ? 'success' : 'neutral'} label={p.logged_in ? `${p.name} eingeloggt` : p.name} />
+                  {p.logged_in ? (
+                    <Button label="Abmelden" size="sm" variant="ghost" isLoading={loginBusy === p.key} onClick={() => void logout(p.key)} />
+                  ) : (
+                    <Button
+                      label={social.login_open === p.key ? 'Fenster ist offen …' : 'Einloggen'}
+                      size="sm"
+                      variant="secondary"
+                      isLoading={loginBusy === p.key}
+                      isDisabled={!!social.login_open}
+                      onClick={() => void login(p.key)}
+                    />
+                  )}
+                </HStack>
+              ))}
+            </HStack>
+          )}
           {view.keywords?.length ? (
             <VStack gap={2}>
               <Text weight="medium">Gespeicherte Stichwörter</Text>

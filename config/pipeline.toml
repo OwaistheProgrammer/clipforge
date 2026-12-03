@@ -443,19 +443,9 @@ categories = false             # one short LLM call per check with hits sorts ti
 category_list = ["gaming", "comedy", "podcast", "reaction", "sports", "music", "news", "education", "irl"]
 wanted_categories = []         # only queue these categories (empty: all), needs categories = true
 prompt = "radar_v1"
-
-[queue]                        # task queue of the review page (M14)
-keep_finished = 100            # finished tasks kept in the list
-log_lines = 200                # log lines kept per task
-
-[packaging]                    # headline for the hook + highlight words, one LLM call for all clips (AutoClip idea)
-enabled = true
-headline_hook = true           # the hook shows the LLM headline instead of the clip title
-prompt = "package_v1"
-line_chars = 28                # headline: at most 2 lines of this length
 show_all_new = true            # radar page also lists every young video of the channels with its score (not only hits)
 # keyword search (radar page, clipforge radar search <word>): many channels at once, no key
-search_platforms = ["youtube", "twitch"]   # TikTok/Instagram need a login (not built)
+search_platforms = ["youtube", "twitch", "tiktok", "instagram"]   # TikTok/Instagram only after a login ([social])
 search_period = "week"         # hour | today | week | month | year: only videos this young
 search_sort = "views"          # YouTube order before scoring: views | date | relevance
 search_lang = "de"             # YouTube interface language + region (decide which videos come first)
@@ -472,6 +462,39 @@ max_highlights = 6             # highlight words per clip (get the keyword colou
 timeout_s = 300
 translate_prompt = "translate_v1"
 translate_batch_chars = 4000   # caption lines per translation call
+
+[social]                       # logins for TikTok/Instagram search: radar page «Einloggen» opens a browser window
+channels = ["msedge", "chrome", "chromium"]   # browser used (installed Edge first); own profile in <data>/browser
+login_timeout_s = 600          # the login window closes after this long
+close_after_login_s = 3        # ... or this long after the login worked
+search_wait_s = 12             # a search waits at most this long for the first results of a network
+scrolls = 3                    # scrolls on the search page (each loads more results)
+
+[social.platforms.tiktok]      # per network: login page, login cookie, search page, answers that hold the results
+name = "TikTok"
+login_url = "https://www.tiktok.com/login"
+domain = "tiktok.com"
+cookie = "sessionid"
+search_url = "https://www.tiktok.com/search/video?q={q}"
+answers = ["/api/search/"]
+
+[social.platforms.instagram]
+name = "Instagram"
+login_url = "https://www.instagram.com/accounts/login/"
+domain = "instagram.com"
+cookie = "sessionid"
+search_url = "https://www.instagram.com/explore/search/keyword/?q={q}"
+answers = ["/api/v1/", "/graphql"]
+
+[queue]                        # task queue of the review page (M14)
+keep_finished = 100            # finished tasks kept in the list
+log_lines = 200                # log lines kept per task
+
+[packaging]                    # headline for the hook + highlight words, one LLM call for all clips (AutoClip idea)
+enabled = true
+headline_hook = true           # the hook shows the LLM headline instead of the clip title
+prompt = "package_v1"
+line_chars = 28                # headline: at most 2 lines of this length
 
 [collection]                   # best-of video from the finished clips (CLI --collection on|off, default off)
 enabled = false

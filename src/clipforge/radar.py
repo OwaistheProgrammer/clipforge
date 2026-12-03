@@ -33,7 +33,7 @@ DEFAULTS = {"enabled": True, "interval_min": 30, "min_score": 75, "max_age_h": 7
             "growth": 0.5, "min_history": 3, "skip_shorts": True, "keep_hits": 200, "timeout_s": 20,
             "categories": False, "category_list": [], "wanted_categories": [], "prompt": "radar_v1",
             "include_words": [], "exclude_words": [], "list_page": 30, "list_cache_min": 10,
-            "show_all_new": True, "search_platforms": ["youtube", "twitch"], "search_period": "week",
+            "show_all_new": True, "search_platforms": ["youtube", "twitch", "tiktok", "instagram"], "search_period": "week",
             "search_sort": "views", "search_lang": "de", "search_region": "CH", "search_pages": 2,
             "search_results": 40, "search_details": 80, "search_twitch_languages": [], "search_max_age_h": 168,
             "search_per_channel": 3, "search_cache_min": 10, "search_min_history": 3, "keyword_max_hits": 0}
@@ -257,7 +257,7 @@ def clean_keyword(k: dict | str) -> dict:
 class Radar:
     def __init__(self, data_dir: Path, add_task: Callable[[str, dict], str] | None, cfg: dict | None = None,
                  log=print, settings=None, lookup=youtube_channel, client_factory=None,
-                 page_lookup=youtube_page):
+                 page_lookup=youtube_page, social=None):
         self.file = Path(data_dir) / "radar.json"
         self.add_task = add_task          # (url, options) -> task id; None: only score (CLI)
         self.cfg = {**DEFAULTS, **(cfg or {})}
@@ -267,6 +267,7 @@ class Radar:
         self.page_lookup = page_lookup    # (channel url, tab, page, size) -> one page of all videos (M20)
         self.pages: dict[tuple, tuple[float, dict]] = {}
         self.searches: dict[tuple, tuple[float, list[dict], dict]] = {}
+        self.social = social              # social.Social: TikTok/Instagram search with the user's login, or None
         self.client_factory = client_factory or (lambda: httpx.Client(timeout=self.cfg["timeout_s"],
                                                                      follow_redirects=True))
         self.lock = threading.Lock()
@@ -302,6 +303,7 @@ class Radar:
                 "hits": sorted(d["hits"], key=lambda h: -h.get("found", 0)),
                 "keywords": [{**k, "error": d["errors"].get("q:" + k["q"].lower())} for k in d["keywords"]],
                 "search_platforms": list(self.cfg["search_platforms"]),
+                "social": self.social.view() if self.social is not None else None,
                 "new_videos": sorted((v for vs in d["watch"].values() for v in vs),
                                      key=lambda v: -(v["score"] if v.get("score") is not None else -1))}
 
@@ -383,6 +385,12 @@ class Radar:
         now = time.time() if now is None else now
         with self.client_factory() as client:
             res, errors = search(client, q, platforms, self.cfg, now, log=self.log)
+        if self.social is not None:        # only networks the user is logged in to; slower (a hidden browser)
+            try:
+                more, errs = self.social.search(q, platforms)
+                res, errors = res + more, {**errors, **errs}
+            except Exception as e:      # noqa: BLE001  (browser missing or busy: the rest still works)
+                errors["social"] = str(e)[:160]
         scored = score_results(res, now, self.cfg)
         if not errors or scored:
             self.searches[ck] = (now, scored, errors)

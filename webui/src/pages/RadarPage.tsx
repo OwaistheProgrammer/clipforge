@@ -37,7 +37,7 @@ import {ChannelVideos} from './radar/ChannelVideos';
 import {KeywordSearch} from './radar/KeywordSearch';
 import {useQueue} from '../lib/queue';
 
-const PLATFORM_LABEL: Record<string, string> = {youtube: 'YouTube', twitch: 'Twitch'};
+const PLATFORM_LABEL: Record<string, string> = {youtube: 'YouTube', twitch: 'Twitch', tiktok: 'TikTok', instagram: 'Instagram'};
 const STATUS: Record<RadarHit['status'], {label: string; variant: 'info' | 'success' | 'neutral' | 'error'}> = {
   new: {label: 'Neu', variant: 'info'},
   queued: {label: 'Eingereiht', variant: 'success'},

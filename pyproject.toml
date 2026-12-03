@@ -22,6 +22,7 @@ dependencies = [
     "anthropic>=2.14.0",
     "mcp>=2.3.0",
     "sherpa-onnx>=2.0.3",
+    "playwright>=1.50",
     "python-speech-features>=0.6",
 ]
 

@@ -517,6 +517,15 @@ export interface RadarSearch {
   min_score: number;
 }
 
+export interface SocialView {
+  login_open: string | null;
+  platforms: {key: string; name: string; logged_in: boolean; since: number | null; error: string | null}[];
+}
+
+export const getSocial = () => api<SocialView>('GET', '/api/social');
+export const socialLogin = (platform: string) => api<SocialView>('POST', `/api/social/${encodeURIComponent(platform)}/login`, {});
+export const socialLogout = (platform: string) => api<SocialView>('POST', `/api/social/${encodeURIComponent(platform)}/logout`, {});
+
 export interface RadarView {
   enabled: boolean;
   auto_queue: boolean;
@@ -530,6 +539,7 @@ export interface RadarView {
   hits: RadarHit[];
   keywords: RadarKeyword[];
   search_platforms: string[];
+  social: SocialView | null;
   new_videos: RadarNewVideo[];
 }
 
