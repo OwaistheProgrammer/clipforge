@@ -33,11 +33,12 @@ def test_fetch_loads_missing_and_skips_present(root, monkeypatch):
         urls.append(url)
         yield FakeStream(b"model-bytes")
     monkeypatch.setattr(mf.httpx, "stream", stream)
-    assert {m["name"] for m in mf.missing_needed()} == {"faces", "sound"}
-    assert sorted(mf.fetch([])) == ["diar_emb", "diar_seg", "faces", "matte", "sound"]
+    assert {m["name"] for m in mf.missing_needed()} == {"faces", "sound", "asd_audio", "asd_visual", "asd_backend"}
+    assert sorted(mf.fetch([])) == ["asd_audio", "asd_backend", "asd_visual", "diar_emb", "diar_seg", "faces",
+                                    "matte", "sound"]
     assert (root / "models/faces/face_detection_yunet_2023mar.onnx").read_bytes() == b"model-bytes"
-    assert mf.missing_needed() == [] and len(urls) == 5
-    assert mf.fetch([]) == [] and len(urls) == 5          # nothing loaded twice
+    assert mf.missing_needed() == [] and len(urls) == 8
+    assert mf.fetch([]) == [] and len(urls) == 8          # nothing loaded twice
 
 
 def test_failed_download_leaves_no_model(root, monkeypatch):

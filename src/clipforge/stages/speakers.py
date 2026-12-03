@@ -2,8 +2,10 @@
 
 Only for clips with two or more people (faces). sherpa-onnx runs pyannote segmentation 3.0 + a WeSpeaker voice
 model (both ONNX on the CPU, ~8 s per minute of audio with 8 threads, models from `clipforge models`). The voice
-clusters are matched to face tracks by mouth motion: the face whose mouth moves most while a voice talks (and less
-while the others talk) is that voice. Reframe then follows the voice instead of guessing from the mouth alone.
+clusters are matched to face tracks by how much each face talks: the face that talks most while a voice talks (and
+less while the others talk) is that voice. "Talks" is the active speaker score of stages/asd.py (mouth pictures and
+sound, 2026-12-03), else the mouth motion of the face tracks. Reframe then follows the voice instead of guessing
+from the mouth alone.
 
 Output clips/<id>/speakers.json: turns in source time with the face track, or an empty list and a note.
 Settings: [speakers] in config/pipeline.toml. No models, or off: reframe works as before (mouth motion only).
@@ -15,10 +17,11 @@ import statistics
 from pathlib import Path
 
 from ..config import ROOT
-from ..models import SpeakerTurn, Speakers, Tracks
+from ..models import ProbeInfo, SpeakerTurn, Speakers, Tracks
+from . import asd
 from .audio import read_wav_range
 
-VERSION = "1"
+VERSION = "2"
 SEG_MODEL = "models/speakers/pyannote-segmentation-3.0.onnx"
 EMB_MODEL = "models/speakers/wespeaker_en_voxceleb_resnet34_LM.onnx"
 _ENGINE: dict = {}       # one loaded diarizer per settings (loading takes ~1 s)
@@ -153,7 +156,19 @@ def check_turns(turns: list[SpeakerTurn], tracks: Tracks, c: dict) -> list[Speak
     return out
 
 
-def plan(tracks: Tracks, clip_start: float, clip_end: float, audio_path: Path, pipeline: dict) -> Speakers:
+def with_talk(tracks: Tracks, scores: dict[tuple[int, int], float]) -> Tracks:
+    """A copy of tracks whose mouth values are the active speaker scores (None where a face has none), so match()
+    and check_turns() work on them unchanged (both compare a face only with its own usual values)."""
+    out = tracks.model_copy(deep=True)
+    for i, s in enumerate(out.samples):
+        for j, f in enumerate(s.faces):
+            f.mouth = scores.get((i, j))
+    return out
+
+
+def plan(tracks: Tracks, clip_start: float, clip_end: float, audio_path: Path, pipeline: dict,
+         video: tuple | None = None) -> Speakers:
+    """video: (file, offset, width, height) of the source for the active speaker scores (None: mouth motion)."""
     c = cfg(pipeline)
     if not c.get("enabled", True):
         return Speakers(note="off")
@@ -170,6 +185,15 @@ def plan(tracks: Tracks, clip_start: float, clip_end: float, audio_path: Path, p
         return Speakers(note=f"failed: {type(e).__name__}: {str(e)[:150]}")
     raw = [(round(s + a, 3), round(e + a, 3), v) for s, e, v in found]
     raw = [(max(s, clip_start), min(e, clip_end), v) for s, e, v in raw if e > clip_start and s < clip_end]
+    if video and asd.available(pipeline):
+        try:
+            only = set().union(*(p["ids"] for p in places(tracks, c)))
+            scores = asd.talk_scores(video[0], video[1], clip_start, clip_end, video[2], video[3], tracks, audio, a,
+                                     pipeline, only)
+            if scores:
+                tracks = with_talk(tracks, scores)
+        except Exception:     # noqa: BLE001  optional: without the scores the mouth motion decides as before
+            pass
     faces = match(raw, tracks, c)
     turns = check_turns([SpeakerTurn(start=s, end=e, voice=v, face_x=faces.get(v)) for s, e, v in raw], tracks, c)
     return Speakers(turns=turns, voices=len({v for *_, v in raw}),
@@ -177,7 +201,13 @@ def plan(tracks: Tracks, clip_start: float, clip_end: float, audio_path: Path, p
 
 
 def run(job, clip, pipeline: dict) -> dict:
+    from .. import sources
     tracks = job.load_model(f"clips/{clip.clip_id}/tracks.json", Tracks)
     out = f"clips/{clip.clip_id}/speakers.json"
-    job.save_model(out, plan(tracks, clip.start, clip.end, job.path("audio.wav"), pipeline))
+    video = None
+    if asd.available(pipeline):
+        probe = job.load_model("probe.json", ProbeInfo)
+        path, offset = sources.source_for(job, clip.start, clip.end)
+        video = (path, offset, probe.width, probe.height)
+    job.save_model(out, plan(tracks, clip.start, clip.end, job.path("audio.wav"), pipeline, video))
     return {"outputs": [out]}

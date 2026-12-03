@@ -11,7 +11,7 @@ from . import brand, gameplay, platforms, review, sources, storage, tightcut
 from .config import ROOT, Settings
 from .jobs import Job, file_key, json_key, make_cache_key
 from .models import ClipQc, Candidates, Critiques, Plan, ProbeInfo, QcTech, SourceInfo, SourceRef, Transcript
-from .stages import (audio, boundaries, captions, cliffhanger, collection, cover, matte, critic, export, fetch_sections, ingest,
+from .stages import (asd, audio, boundaries, captions, cliffhanger, collection, cover, matte, critic, export, fetch_sections, ingest,
                      packaging, postcopy, probe, qc,
                      parts, quality, render, reframe, score, select, signals, speakers, subs, titles, track)
 from .stages import transcribe as transcribe_stage
@@ -423,7 +423,7 @@ def clip_runner(job, settings: Settings, rev, stage, log, warnings: list[str], c
         stage(f"speakers:{cid}", speakers.VERSION,          # M18: who talks when (only with 2+ people)
               make_cache_key("speakers", speakers.VERSION, video=vkey, win=win, cfg=cp.get("speakers", {}),
                              tracks=json_key(job.path(f"clips/{cid}/tracks.json")),
-                             models=speakers.available(cp)),
+                             models=(speakers.available(cp), asd.available(cp))),
               lambda: speakers.run(job, clip, cp))
         stage(f"reframe:{cid}", reframe.VERSION,
               make_cache_key("reframe", reframe.VERSION, tracks=json_key(job.path(f"clips/{cid}/tracks.json")),

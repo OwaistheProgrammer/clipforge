@@ -233,6 +233,7 @@ dependencies = [
     { name = "openvino-genai" },
     { name = "psutil" },
     { name = "pydantic" },
+    { name = "python-speech-features" },
     { name = "rapidocr-onnxruntime" },
     { name = "scenedetect" },
     { name = "sherpa-onnx" },
@@ -260,6 +261,7 @@ requires-dist = [
     { name = "openvino-genai", specifier = ">=2026.0" },
     { name = "psutil", specifier = ">=6.0" },
     { name = "pydantic", specifier = ">=2.9" },
+    { name = "python-speech-features", specifier = ">=0.6" },
     { name = "rapidocr-onnxruntime", specifier = ">=1.4.4" },
     { name = "scenedetect", extras = ["opencv-headless"], specifier = ">=0.7.3" },
     { name = "sherpa-onnx", specifier = ">=2.0.3" },
@@ -1197,6 +1199,12 @@ sdist = { url = "https://files.pythonhosted.org/packages/7e/c0/c753d487a83d873f6
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f5/0e/090c52b122d8ec5fa37942c1410fea9cf04ce98bca0c84dde7f0aa11594d/python_multipart-0.0.34-py3-none-any.whl", hash = "sha256:ebacd224bd686eee2f9aa1066a657affe07435a185834e05e5235e2e59173e91", size = 32585, upload-time = "2026-11-16T10:40:37.119Z" },
 ]
+
+[[package]]
+name = "python-speech-features"
+version = "0.6"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/ff/d1/94c59e20a2631985fbd2124c45177abaa9e0a4eee8ba8a305aa26fc02a8e/python_speech_features-0.6.tar.gz", hash = "sha256:a0aebf746464bc929dc3162cb369d7ff967c398c5120ddf5fb40a65f01b92b11", size = 5588, upload-time = "2017-08-16T01:46:13.644Z" }
 
 [[package]]
 name = "pywin32"

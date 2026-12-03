@@ -314,6 +314,16 @@ pick_min_s = 1.0               # a turn without a trusted voice place (two simil
 pick_min_z = 0.3               # length goes to the face whose mouth moves clearly most: at least this much above its
 pick_margin = 0.5              # usual motion and this much more than the next face (in spreads of its own motion)
 
+[speakers.asd]                 # active speaker detection (LR-ASD, 3 ONNX models ~3 MB in models/asd, clipforge models)
+enabled = true                 # who talks, from mouth pictures + sound, instead of mouth motion alone; ~20 s per clip
+model_dir = "models/asd"
+threads = 8                    # CPU threads
+analysis_height = 720          # frames are read at this height (25 per second) for the mouth pictures
+windows_s = [1.0, 2.0]         # scored in windows of these lengths, averaged (as in the LR-ASD demo)
+max_gap_s = 0.5                # a face track gap longer than this starts a new piece
+min_frames = 8                 # pieces shorter than this many frames (0.3 s) get no score
+sample_window_s = 0.2          # a face sample gets the mean score of the frames this close to it
+
 [qc]                           # M8: technical checks of each finished clip (first output format)
 enabled = true
 max_rounds = 2                 # correction rounds (new times, render again); still failing -> needs_review

@@ -36,6 +36,27 @@ url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongiti
 mb = 26.5
 needed = false
 
+[files.asd_audio]
+label = "Who is talking: sound part (LR-ASD, from DeepTalk-ASD)"
+path = "models/asd/audio_frontend.onnx"
+url = "https://github.com/huyyxy/DeepTalk-ASD/releases/download/v0.2.1/audio_frontend.onnx"
+mb = 0.9
+needed = true
+
+[files.asd_visual]
+label = "Who is talking: mouth part (LR-ASD)"
+path = "models/asd/visual_frontend.onnx"
+url = "https://github.com/huyyxy/DeepTalk-ASD/releases/download/v0.2.1/visual_frontend.onnx"
+mb = 1.6
+needed = true
+
+[files.asd_backend]
+label = "Who is talking: decision part (LR-ASD)"
+path = "models/asd/av_backend.onnx"
+url = "https://github.com/huyyxy/DeepTalk-ASD/releases/download/v0.2.1/av_backend.onnx"
+mb = 0.8
+needed = true
+
 # OpenVINO Whisper: fast on Intel graphics (profiles fast and balanced). Without it, faster-whisper on the CPU.
 [whisper.small]
 label = "Whisper small for Intel GPU (profile fast)"
