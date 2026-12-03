@@ -45,7 +45,11 @@ def ffprobe_json(path: Path) -> dict:
 def read_frames(path: Path, start: float, duration: float, fps: float, width: int, height: int,
                 offset: float = 0.0):
     """Yield (t_source, frame_bgr) decoded by FFmpeg at a low fps, streamed (no big buffers).
-    offset: source time of the file's start (mode b section, see sources.source_for); 0 for the full source."""
+    offset: source time of the file's start (mode b section, see sources.source_for); 0 for the full source.
+    Raises ToolError when FFmpeg fails (missing file, or Windows could not start it): no frames must not look
+    like a video without faces, the stages would cache that empty result. Stopping early is no error."""
+    import tempfile
+
     import numpy as np
 
     args = [_exe("ffmpeg"), "-hide_banner", "-loglevel", "error",
@@ -53,18 +57,23 @@ def read_frames(path: Path, start: float, duration: float, fps: float, width: in
             "-vf", f"fps={fps},scale={width}:{height}", "-an",
             "-f", "rawvideo", "-pix_fmt", "bgr24", "pipe:1"]
     size = width * height * 3
-    proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    try:
-        i = 0
-        while True:
-            buf = proc.stdout.read(size)
-            if len(buf) < size:
-                break
-            yield start + i / fps, np.frombuffer(buf, dtype=np.uint8).reshape(height, width, 3)
-            i += 1
-    finally:
-        proc.stdout.close()
-        proc.wait()
+    with tempfile.TemporaryFile() as err:              # a file, not a pipe: a full stderr pipe would block FFmpeg
+        proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=err)
+        try:
+            i = 0
+            while True:
+                buf = proc.stdout.read(size)
+                if len(buf) < size:
+                    break
+                yield start + i / fps, np.frombuffer(buf, dtype=np.uint8).reshape(height, width, 3)
+                i += 1
+        finally:
+            proc.stdout.close()
+            proc.wait()
+        if proc.returncode != 0:                       # only reached when all output was read (not on close())
+            err.seek(0)
+            msg = err.read().decode("utf-8", errors="replace")[-1500:]
+            raise ToolError(f"{Path(args[0]).name} failed (exit {proc.returncode}):\n{msg}")
 
 
 @lru_cache(maxsize=1)

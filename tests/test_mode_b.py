@@ -435,3 +435,15 @@ def test_pipeline_mode_b_matches_mode_a(tmp_path, monkeypatch):
     pipeline.run(url, settings, llm_fn=mock_llm, log=logs.append)
     assert len(calls) == n
     assert not any("[run]" in ln and "export" not in ln for ln in logs), logs
+
+
+@needs_ffmpeg
+def test_read_frames_raises_when_ffmpeg_fails(tmp_path, gen):
+    # a failed FFmpeg (missing file, or Windows could not start it) must not look like "a video without frames":
+    # the face, subtitle and motion stages would cache an empty result for good
+    with pytest.raises(tools.ToolError):
+        list(tools.read_frames(tmp_path / "missing.mp4", 0.0, 2.0, 5, 160, 90))
+    _, full, _ = gen
+    it = tools.read_frames(full, 0.0, 30.0, 5, 160, 90)
+    next(it)
+    it.close()                                         # stopping early is no error
