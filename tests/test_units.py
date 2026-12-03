@@ -6,7 +6,7 @@ from clipforge.jobs import make_cache_key
 from clipforge.models import Face, FaceSample, LlmCandidate, LlmSelection, Segment, Tracks, Transcript, Word
 from clipforge.stages import captions, reframe, select, transcribe
 from clipforge.stages.boundaries import padded
-from clipforge.stages.track import link_tracks
+from clipforge.stages.track import link_faces
 
 
 def words_from(text: str, start: float = 0.0, step: float = 0.4) -> list[Word]:
@@ -146,8 +146,70 @@ def test_dominant_track_is_big_steady_face():
     big = Face(x=0.6, y=0.2, w=0.2, h=0.3, score=0.9)
     small = Face(x=0.1, y=0.1, w=0.05, h=0.08, score=0.9)
     samples = [FaceSample(t=i * 0.2, faces=[big.model_copy(), small.model_copy()]) for i in range(10)]
-    dom = link_tracks(samples, 0.3, 1.0)
+    dom = link_faces(samples, FACES)
     assert {f.track_id for s in samples for f in s.faces if f.w == 0.2} == {dom}
+
+
+FACES = {"score_threshold": 0.6, "max_gap_s": 2.0, "match_dist": 1.5, "match_dist_per_s": 1.0,
+         "predict_max_s": 0.6, "max_size_ratio": 1.6, "look_max": 0.5}
+
+
+def _ids(samples):
+    return {f.track_id for s in samples for f in s.faces}
+
+
+def test_small_shaking_face_stays_one_track():
+    # 0.025 wide face that jitters by most of its width: the old overlap rule made a new track nearly every sample
+    jit = [0.0, 0.015, -0.01, 0.02, -0.015, 0.01, 0.0, -0.02, 0.015, 0.005]
+    samples = [FaceSample(t=i * 0.2, faces=[Face(x=0.4 + d, y=0.2 - d / 2, w=0.025, h=0.045, score=0.9)])
+               for i, d in enumerate(jit)]
+    link_faces(samples, FACES)
+    assert len(_ids(samples)) == 1
+
+
+def test_face_moving_at_constant_speed_stays_one_track():
+    # a camera pan: the face moves 1.5 face widths per sample, its boxes never overlap
+    samples = [FaceSample(t=i * 0.2, faces=[Face(x=0.05 + 0.06 * i, y=0.3, w=0.04, h=0.07, score=0.9)])
+               for i in range(12)]
+    link_faces(samples, FACES)
+    assert len(_ids(samples)) == 1
+
+
+def test_two_people_side_by_side_keep_their_ids():
+    samples = [FaceSample(t=i * 0.2, faces=[Face(x=0.25 + 0.005 * (i % 2), y=0.3, w=0.08, h=0.14, score=0.9),
+                                             Face(x=0.65 - 0.005 * (i % 2), y=0.3, w=0.08, h=0.14, score=0.9)])
+               for i in range(10)]
+    link_faces(samples, FACES)
+    left = {s.faces[0].track_id for s in samples}
+    right = {s.faces[1].track_id for s in samples}
+    assert len(left) == 1 and len(right) == 1 and left != right
+
+
+def test_unsure_face_continues_but_never_starts_a_track():
+    face = lambda score: Face(x=0.4, y=0.2, w=0.1, h=0.18, score=score)
+    ghost = Face(x=0.8, y=0.6, w=0.05, h=0.09, score=0.5)       # unsure and new: dropped
+    samples = [FaceSample(t=0.0, faces=[face(0.9)]), FaceSample(t=0.2, faces=[face(0.5), ghost]),
+               FaceSample(t=0.4, faces=[face(0.9)])]
+    link_faces(samples, FACES)
+    assert [len(s.faces) for s in samples] == [1, 1, 1]
+    assert len(_ids(samples)) == 1
+
+
+def test_after_a_cut_a_different_face_at_the_same_place_is_new():
+    import numpy as np
+    red, blue = np.zeros((16, 8), "float32"), np.zeros((16, 8), "float32")
+    red[0, 5], blue[10, 5] = 1.0, 1.0
+    f = lambda: Face(x=0.4, y=0.2, w=0.1, h=0.18, score=0.9)
+    samples = [FaceSample(t=0.0, faces=[f()]), FaceSample(t=0.2, faces=[f()]),
+               FaceSample(t=0.4, faces=[f()], cut=True), FaceSample(t=0.6, faces=[f()])]
+    looks = [[red], [red], [blue], [blue]]
+    link_faces(samples, FACES, looks)
+    ids = [s.faces[0].track_id for s in samples]
+    assert ids[0] == ids[1] and ids[2] == ids[3] and ids[1] != ids[2]
+    # the same look after the cut (camera back on the same person) keeps the id
+    samples = [FaceSample(t=0.0, faces=[f()]), FaceSample(t=0.4, faces=[f()], cut=True)]
+    link_faces(samples, FACES, [[red], [red]])
+    assert len(_ids(samples)) == 1
 
 
 def test_reframe_centres_face_and_clamps():

@@ -329,6 +329,7 @@ class Face(BaseModel):
 class FaceSample(BaseModel):
     t: float
     faces: list[Face]
+    cut: bool = False            # a scene cut happened right before this sample (track VERSION 5)
 
 
 class Tracks(BaseModel):
