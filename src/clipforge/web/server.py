@@ -1058,6 +1058,11 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
         except ValueError as e:
             raise HTTPException(409, str(e))
 
+    @app.post("/api/social/login/cancel")
+    def social_login_cancel():
+        """Closes the login window (and its popups)."""
+        return social.cancel_login()
+
     @app.post("/api/social/{platform}/logout")
     def social_logout(platform: str):
         if platform not in social.cfg["platforms"]:

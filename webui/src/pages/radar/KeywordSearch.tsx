@@ -35,6 +35,7 @@ import {
   getSocial,
   queueRadarVideo,
   socialLogin,
+  socialLoginCancel,
   socialLogout,
   searchRadar,
   setRadar,
@@ -160,7 +161,8 @@ export function KeywordSearch({view, onView}: {view: RadarView; onView: (v: Rada
         setSocial(s);
         if (!s.login_open) {
           const p = s.platforms.find(x => x.key === social.login_open);
-          showToast(p?.logged_in ? {body: `Bei ${p.name} eingeloggt. Die Suche nimmt ${p.name} jetzt mit.`} : {type: 'error', body: p?.error || 'Login nicht geklappt. Bitte nochmals versuchen.'});
+          if (p?.logged_in) showToast({body: `Bei ${p.name} eingeloggt. Die Suche nimmt ${p.name} jetzt mit.`});
+          else if (p?.error) showToast({type: 'error', body: p.error});
         }
       } catch {
         // next try in 3 s
@@ -178,6 +180,15 @@ export function KeywordSearch({view, onView}: {view: RadarView; onView: (v: Rada
       showToast({type: 'error', body: errorText(e)});
     } finally {
       setLoginBusy('');
+    }
+  };
+
+  const cancelLogin = async () => {
+    try {
+      setSocial(await socialLoginCancel());
+      showToast({body: 'Login-Fenster geschlossen.'});
+    } catch (e) {
+      showToast({type: 'error', body: errorText(e)});
     }
   };
 
@@ -325,17 +336,26 @@ export function KeywordSearch({view, onView}: {view: RadarView; onView: (v: Rada
                   {p.logged_in ? (
                     <Button label="Abmelden" size="sm" variant="ghost" isLoading={loginBusy === p.key} onClick={() => void logout(p.key)} />
                   ) : (
-                    <Button
-                      label={social.login_open === p.key ? 'Fenster ist offen …' : 'Einloggen'}
-                      size="sm"
-                      variant="secondary"
-                      isLoading={loginBusy === p.key}
-                      isDisabled={!!social.login_open}
-                      onClick={() => void login(p.key)}
-                    />
+                    social.login_open === p.key ? (
+                      <Button label="Fenster schliessen" size="sm" variant="secondary" onClick={() => void cancelLogin()} />
+                    ) : (
+                      <Button
+                        label="Einloggen"
+                        size="sm"
+                        variant="secondary"
+                        isLoading={loginBusy === p.key}
+                        isDisabled={!!social.login_open}
+                        onClick={() => void login(p.key)}
+                      />
+                    )
                   )}
                 </HStack>
               ))}
+              {social.login_open && (
+                <Text type="supporting" color="secondary">
+                  Logge dich im Edge-Fenster ein. Es schliesst sich danach von selbst. Mit X oder «Fenster schliessen» brichst du ab.
+                </Text>
+              )}
             </HStack>
           )}
           {view.keywords?.length ? (

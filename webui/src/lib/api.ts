@@ -524,6 +524,7 @@ export interface SocialView {
 
 export const getSocial = () => api<SocialView>('GET', '/api/social');
 export const socialLogin = (platform: string) => api<SocialView>('POST', `/api/social/${encodeURIComponent(platform)}/login`, {});
+export const socialLoginCancel = () => api<SocialView>('POST', '/api/social/login/cancel', {});
 export const socialLogout = (platform: string) => api<SocialView>('POST', `/api/social/${encodeURIComponent(platform)}/logout`, {});
 
 export interface RadarView {

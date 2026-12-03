@@ -466,7 +466,7 @@ keyword_max_hits = 0           # saved keyword: at most this many new hits per c
 [social]                       # logins for TikTok/Instagram search: radar page «Einloggen» opens a browser window
 channels = ["msedge", "chrome", "chromium"]   # browser used (installed Edge first); own profile in <data>/browser
 login_timeout_s = 600          # the login window closes after this long
-close_after_login_s = 3        # ... or this long after the login worked
+close_after_login_s = 1        # ... or this long after the login worked (X and «Abbrechen» always close it at once)
 search_wait_s = 12             # a search waits at most this long for the first results of a network
 scrolls = 3                    # scrolls on the search page (each loads more results)
 

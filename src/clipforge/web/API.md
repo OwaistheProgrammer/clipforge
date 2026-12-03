@@ -301,7 +301,8 @@ Keyword hits carry `keyword` and `type`.
 TikTok and Instagram are searched only after a login: `POST /api/social/{tiktok|instagram}/login` opens a browser window
 on this computer (Playwright with the installed Edge/Chrome, own profile in `<data>/browser`, `[social]`); the user logs
 in there, the window closes by itself once the login cookie is there. `GET /api/social` → `{login_open, platforms:
-[{key, name, logged_in, since, error}]}` (also in the radar view as `social`), `POST /api/social/{p}/logout`. A search then
+[{key, name, logged_in, since, error}]}` (also in the radar view as `social`), `POST /api/social/{p}/logout`. `POST /api/social/login/cancel` closes the login window (also its popups); the X
+of the window ends the login as well. A search then
 loads the network's own search page without a window and reads the results it loads (type `short`).
 
 ### Posted clips and self-learning (M17)

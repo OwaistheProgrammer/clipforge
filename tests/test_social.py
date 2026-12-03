@@ -47,3 +47,35 @@ def test_social_api(tmp_path):
     assert c.get("/api/social").json()["platforms"][0]["key"] == "tiktok"
     assert c.post("/api/social/myspace/login").status_code == 404
     assert c.get("/api/radar").json()["social"]["login_open"] is None
+
+
+class FakePage:
+    def __init__(self):
+        self.closed = False
+
+    def is_closed(self):
+        return self.closed
+
+    def wait_for_timeout(self, ms):
+        pass
+
+
+class FakeCtx:
+    def __init__(self, pages, cookies=()):
+        self.pages = pages
+        self._cookies = list(cookies)
+
+    def cookies(self):
+        return self._cookies
+
+
+def test_login_window_closed_with_a_popup_left_open_ends_the_wait(tmp_path):
+    s = social(tmp_path)
+    plat = s.cfg["platforms"]["tiktok"]
+    main, popup = FakePage(), FakePage()
+    main.closed = True                                   # user closed the login window, Google popup still open
+    assert s._wait_login(FakeCtx([popup]), main, plat) is False
+    ok = FakeCtx([FakePage()], [{"name": "sessionid", "domain": ".tiktok.com", "value": "x"}])
+    assert s._wait_login(ok, ok.pages[0], plat) is True
+    s.cancel.set()                                       # «Abbrechen»
+    assert s._wait_login(FakeCtx([FakePage()]), FakePage(), plat) is False

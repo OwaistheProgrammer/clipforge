@@ -20,7 +20,7 @@ from urllib.parse import quote
 DEFAULTS = {
     "channels": ["msedge", "chrome", "chromium"],   # installed Edge first, then Chrome; chromium = Playwright's own
     "login_timeout_s": 600,
-    "close_after_login_s": 3,
+    "close_after_login_s": 1,
     "search_wait_s": 12,
     "scrolls": 3,
     "platforms": {},                                 # [social.platforms.<key>] in config/pipeline.toml
@@ -106,6 +106,7 @@ class Social:
         self.lock = threading.Lock()          # one browser on the profile at a time
         self.login_thread: threading.Thread | None = None
         self.login_platform: str | None = None
+        self.cancel = threading.Event()       # «Abbrechen» on the radar page
 
     # --- state
     def load(self) -> dict:
@@ -155,9 +156,18 @@ class Social:
         if self.login_thread and self.login_thread.is_alive():
             raise ValueError(f"Das Login-Fenster für {self.cfg['platforms'][self.login_platform]['name']} ist noch offen")
         self.login_platform = platform
+        self.cancel.clear()
         self.login_thread = threading.Thread(target=self._login, args=(platform,), name="clipforge-login",
                                              daemon=True)
         self.login_thread.start()
+        return self.view()
+
+    def cancel_login(self) -> dict:
+        """«Abbrechen»: the login window (and any popup it opened) closes within a second."""
+        self.cancel.set()
+        t = self.login_thread
+        if t is not None:
+            t.join(timeout=10)
         return self.view()
 
     def _login(self, platform: str) -> None:
@@ -169,24 +179,44 @@ class Social:
                 try:
                     page = ctx.pages[0] if ctx.pages else ctx.new_page()
                     page.goto(plat["login_url"])
-                    end = time.time() + self.cfg["login_timeout_s"]
-                    while time.time() < end and ctx.pages:
-                        if self._has_cookie(ctx, plat):
-                            self._set(platform, logged_in=True, since=time.time(), error=None)
-                            self.log(f"social: logged in to {platform}")
-                            time.sleep(self.cfg["close_after_login_s"])     # the page finishes saving its cookies
-                            break
-                        time.sleep(1)
+                    if self._wait_login(ctx, page, plat):
+                        self._set(platform, logged_in=True, since=time.time(), error=None)
+                        self.log(f"social: logged in to {platform}")
+                    else:
+                        self._set(platform, error=None)
+                        self.log(f"social: login window of {platform} closed without login")
                 finally:
                     try:
-                        ctx.close()
-                    except Exception:  # noqa: BLE001  (window already closed by the user)
+                        ctx.close()               # also closes popups (e.g. «Mit Google anmelden»)
+                    except Exception:  # noqa: BLE001  (browser already gone)
                         pass
         except Exception as e:      # noqa: BLE001
             self._set(platform, error=str(e)[:200])
             self.log(f"social: login {platform}: {e}")
         finally:
             self.login_platform = None
+
+    def _wait_login(self, ctx, page, plat: dict) -> bool:
+        """True once the login cookie is there. False when the user closes the login window (X; a popup left open
+        does not count), presses «Abbrechen», or after login_timeout_s."""
+        end = time.time() + self.cfg["login_timeout_s"]
+        while time.time() < end and not self.cancel.is_set():
+            if page.is_closed() or not ctx.pages:
+                return False
+            try:
+                if self._has_cookie(ctx, plat):
+                    page.wait_for_timeout(self.cfg["close_after_login_s"] * 1000)   # the page saves its cookies
+                    return True
+                page.wait_for_timeout(500)    # lets Playwright notice a closed window (time.sleep would not)
+            except Exception:  # noqa: BLE001  (window closed while waiting)
+                return self._has_cookie_safe(ctx, plat)
+        return False
+
+    def _has_cookie_safe(self, ctx, plat: dict) -> bool:
+        try:
+            return self._has_cookie(ctx, plat)
+        except Exception:  # noqa: BLE001  (browser gone)
+            return False
 
     def logout(self, platform: str) -> dict:
         from playwright.sync_api import sync_playwright
