@@ -293,6 +293,10 @@ speaker_voice = true           # follow the voice from [speakers] when it is mat
 speaker_place_dx = 0.1         # a face this close (share of the width) to a voice's place is that voice
 speaker_voice_lead_s = 0.3     # with a known voice the crop cuts to the speaker this long before the turn starts
 speaker_cut_dx = 0.12          # with known voices a move larger than this (share of the width) is a cut, not a pan
+avoid_cut = true               # crop: never cut a face in half; the crop moves a little to show it fully or not at all
+avoid_cut_min_face = 0.2       # ... faces at least this big (share of the biggest face's area; no tiny background faces)
+avoid_cut_visible = 0.1        # ... a face counts as "not shown" when at most this share of its width is in the crop
+avoid_cut_smooth_s = 1.0       # ... moves are smoothed over this time (median), so the crop does not wobble
 auto_speaker_share = 0.3       # auto: several people and a known speaker this share of the clip -> crop that jumps to the speaker (not blur)
 
 [speakers]                     # M18: who talks when, from the voice (sherpa-onnx, models from clipforge models)
@@ -458,10 +462,6 @@ search_per_channel = 3         # at most this many results of one channel (more 
 search_min_history = 3         # results of the same type needed for a trend score
 search_cache_min = 10          # a search is kept this many minutes
 keyword_max_hits = 0           # saved keyword: at most this many new hits per check (0 = all with score >= min_score)
-max_highlights = 6             # highlight words per clip (get the keyword colour first)
-timeout_s = 300
-translate_prompt = "translate_v1"
-translate_batch_chars = 4000   # caption lines per translation call
 
 [social]                       # logins for TikTok/Instagram search: radar page «Einloggen» opens a browser window
 channels = ["msedge", "chrome", "chromium"]   # browser used (installed Edge first); own profile in <data>/browser
@@ -495,6 +495,10 @@ enabled = true
 headline_hook = true           # the hook shows the LLM headline instead of the clip title
 prompt = "package_v1"
 line_chars = 28                # headline: at most 2 lines of this length
+max_highlights = 6             # highlight words per clip (get the keyword colour first)
+timeout_s = 300
+translate_prompt = "translate_v1"
+translate_batch_chars = 4000   # caption lines per translation call
 
 [collection]                   # best-of video from the finished clips (CLI --collection on|off, default off)
 enabled = false

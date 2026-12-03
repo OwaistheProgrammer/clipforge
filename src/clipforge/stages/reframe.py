@@ -20,7 +20,7 @@ import statistics
 
 from ..models import BurnedSubs, FormatPlan, Keyframe, Panel, ProbeInfo, Reframe, Speakers, SpeakerTurn, Tracks
 
-VERSION = "8"
+VERSION = "9"
 ACTIONS = ("keep", "crop", "cover", "delogo", "ignore")
 LAYOUTS = ("auto", "crop", "blur", "black", "split", "facecam")
 # fallbacks when config/pipeline.toml [layout] lacks a key (the config values win)
@@ -30,7 +30,8 @@ DEFAULTS = {"blur_zoom": 1.0, "auto_face_share": 0.5, "auto_second_face": 0.5, "
             "split_full_share": 0.9,
             "facecam_max_area": 0.02, "facecam_max_move": 0.03, "facecam_min_share": 0.6, "facecam_share": 0.4,
             "facecam_pad": 3.0, "peak_zoom": 1.0, "peak_zoom_before_s": 0.3, "peak_zoom_hold_s": 2.0,
-            "peak_zoom_anchor_y": 0.4, "auto_speaker_share": 0.3}
+            "peak_zoom_anchor_y": 0.4, "auto_speaker_share": 0.3,
+            "avoid_cut": True, "avoid_cut_min_face": 0.2, "avoid_cut_visible": 0.1, "avoid_cut_smooth_s": 1.0}
 MIN_CROP_SHARE = 0.55  # "crop" needs at least this share of the source height, else "cover"
 
 
@@ -191,6 +192,62 @@ def simplify(pts: list[tuple[float, float]], tol: float) -> list[tuple[float, fl
     if all(abs(x - keep[0][1]) <= tol for _, x in keep):
         return keep[:1]
     return keep
+
+
+def no_cut_x(cx: float, faces: list, half_w: float, cfg: dict) -> float:
+    """The crop centre nearest to cx at which no face is cut in half: the face nearest the centre (the one
+    the crop shows) is fully inside, every other face of some size (avoid_cut_min_face of the biggest) is fully
+    inside or at most avoid_cut_visible of it is. cx when there is no such place (people too close)."""
+    if not faces:
+        return cx
+    big = max(f.w * f.h for f in faces)
+    faces = [f for f in faces if f.w * f.h >= cfg["avoid_cut_min_face"] * big]
+    main = min(faces, key=lambda f: abs(f.x + f.w / 2 - cx))
+    vis = cfg["avoid_cut_visible"]
+    lo, hi = half_w, 1 - half_w
+
+    def ok(x: float) -> bool:
+        a, b = x - half_w, x + half_w
+        for f in faces:
+            seen = max(0.0, min(b, f.x + f.w) - max(a, f.x)) / f.w if f.w > 0 else 1.0
+            if seen < (0.999 if f is main else 1 - 1e-6) and (f is main or seen > vis + 1e-6):
+                return False
+        return True
+    if ok(cx):
+        return cx
+    cands = []                       # the edges of every face's "fully in" and "out" ranges are the only places
+    for f in faces:                  # where ok() can change
+        cands += [f.x + f.w - half_w, f.x + half_w,                     # fully inside
+                  f.x - half_w, f.x + f.w + half_w]           # outside, left / right (all of it: a face
+                                                                # that shakes then stays out)
+    good = [x for x in cands if lo - 1e-9 <= x <= hi + 1e-9 and ok(min(max(x, lo), hi))]
+    return min(max(min(good, key=lambda x: abs(x - cx)), lo), hi) if good else cx
+
+
+def avoid_cuts(keys: list[tuple[float, float]], tracks: Tracks, clip_start: float, half_w: float,
+               cfg: dict) -> list[tuple[float, float]]:
+    """Move the crop path (t clip-relative, cx) a little wherever it would cut a face in half (no_cut_x), the
+    moves smoothed (median over avoid_cut_smooth_s, so a face at the edge does not make the crop wobble)."""
+    if not tracks.samples:
+        return keys
+    kt = [t for t, _ in keys]
+    kx = [x for _, x in keys]
+
+    def at(t: float) -> float:
+        if len(keys) == 1 or t <= kt[0]:
+            return kx[0]
+        for (t0, x0), (t1, x1) in zip(keys, keys[1:]):
+            if t <= t1:
+                return x0 + (x1 - x0) * (t - t0) / (t1 - t0) if t1 > t0 else x1
+        return kx[-1]
+    pts = [(max(s.t - clip_start, 0.0), at(s.t - clip_start), s.faces) for s in tracks.samples]
+    delta = [no_cut_x(x, faces, half_w, cfg) - x for _, x, faces in pts]
+    if not any(abs(d) > 1e-6 for d in delta):
+        return keys
+    w = max(1, int(round(cfg["avoid_cut_smooth_s"] * tracks.sample_fps / 2)))
+    smooth = [statistics.median(delta[max(0, i - w):i + w + 1]) for i in range(len(delta))]
+    out = [(round(t, 3), min(max(x + d, half_w), 1 - half_w)) for (t, x, _), d in zip(pts, smooth)]
+    return simplify(out, cfg.get("follow_tolerance", 0.002))
 
 
 def _faces_of(tracks: Tracks, tid: int) -> list:
@@ -464,6 +521,9 @@ def plan(tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int,
         keys = [Keyframe(t=round(t, 3), cx=round(x, 4), cy=round(cy, 4))
                 for t, x in follow_path(tracks, tracks.dominant_track_id, clip_start, cx, cy, half_w, fcfg,
                                         speaker_points(tracks, clip_start, cfg, voice))]
+    if mode == "crop" and fc and cfg["avoid_cut"] and cw < src_w and manual is None:
+        keys = [Keyframe(t=t, cx=round(x, 4), cy=keys[0].cy)
+                for t, x in avoid_cuts([(k.t, k.cx) for k in keys], tracks, clip_start, half_w, cfg)]
     zoom = []
     if mode == "crop" and peak is not None and cfg["peak_zoom"] > 1.0:
         a = max(peak - clip_start - cfg["peak_zoom_before_s"], 0.0)

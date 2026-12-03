@@ -347,3 +347,46 @@ def test_speaker_follow_ignores_short_noise_and_single_person():
     assert reframe.speaker_points(_talk_tracks("L" * 10 + "R" + "L" * 10), 10, cfg) is None
     assert reframe.speaker_points(_talk_tracks("L" * 20), 10, cfg) is None
     assert reframe.speaker_points(_talk_tracks("L" * 15 + "R" * 15), 10, {**cfg, "speaker_follow": False}) is None
+
+
+# --- no face cut in half (2026-12-03) ----------------------------------------
+
+LAY = {**reframe.DEFAULTS, **load_settings(None, None, use_local=False).pipeline["layout"]}
+
+
+def _two_close(n: int = 20, gap: float = 0.03) -> Tracks:
+    """Speaker at 0.50-0.55, a neighbour right next to them on the left, steady."""
+    rows = [FaceSample(t=k / 5, faces=[Face(x=0.50, y=0.3, w=0.05, h=0.09, score=0.9, track_id=0),
+                                       Face(x=0.50 - gap - 0.05, y=0.3, w=0.05, h=0.09, score=0.9, track_id=1)])
+            for k in range(n)]
+    return Tracks(sample_fps=5, analysis_height=720, dominant_track_id=0, samples=rows)
+
+
+def test_no_cut_x_shows_a_neighbour_fully_or_not_at_all():
+    cfg = reframe.DEFAULTS
+    main = Face(x=0.50, y=0.3, w=0.05, h=0.09, score=0.9)
+    side = Face(x=0.40, y=0.3, w=0.06, h=0.09, score=0.9)
+    half = 0.11                                   # crop 0.415-0.635 cuts the neighbour (0.40-0.46) in half
+    x = reframe.no_cut_x(0.525, [main, side], half, cfg)
+    a, b = x - half, x + half
+    assert a <= main.x and main.x + main.w <= b                     # the speaker stays fully in
+    assert b <= side.x + 1e-9 or a >= side.x + side.w - 1e-9 or (a <= side.x and side.x + side.w <= b)
+    assert abs(x - 0.525) <= 0.03                                   # with the smallest move
+    tiny = Face(x=0.40, y=0.3, w=0.01, h=0.02, score=0.9)           # a tiny face far back does not count
+    assert reframe.no_cut_x(0.525, [main, tiny], half, cfg) == 0.525
+
+
+def test_crop_moves_so_the_neighbour_is_not_cut():
+    tr = _two_close(gap=0.11)                    # neighbour 0.34-0.39: the 0.32 wide crop round 0.525 cuts it
+    nx0, nx1 = 0.34, 0.39
+
+    def seen(fp, k):
+        half = fp.crop_w / 1920 / 2
+        return max(0.0, min(k.cx + half, nx1) - max(k.cx - half, nx0)) / (nx1 - nx0)
+    off = reframe.plan(tr, 1920, 1080, 1080, 1920, layout="crop", layout_cfg={**LAY, "avoid_cut": False},
+                       clip_start=0.0, clip_end=4.0)
+    assert 0.1 < seen(off, off.keyframes[0]) < 0.999                       # without the rule: cut in half
+    fp = reframe.plan(tr, 1920, 1080, 1080, 1920, layout="crop", layout_cfg=LAY, clip_start=0.0, clip_end=4.0)
+    assert all(seen(fp, k) <= 0.1 or seen(fp, k) >= 0.999 for k in fp.keyframes)
+    half = fp.crop_w / 1920 / 2
+    assert all(k.cx - half <= 0.50 and 0.55 <= k.cx + half for k in fp.keyframes)   # the speaker stays in
