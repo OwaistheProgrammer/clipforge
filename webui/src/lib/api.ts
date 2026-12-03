@@ -494,6 +494,8 @@ export interface RadarResult {
   channel_url: string | null;
   views: number;
   vph: number;
+  likes?: number | null;
+  comments?: number | null;
   duration: number | null;
   published: number;
   age_h: number;
@@ -584,8 +586,22 @@ export const getChannelVideos = (channel: string, tab: string, page: number) =>
   api<ChannelVideos>('GET', `/api/radar/videos?channel=${encodeURIComponent(channel)}&tab=${encodeURIComponent(tab)}&page=${page}`);
 export const queueRadarVideo = (url: string, video?: RadarResult) =>
   api<{task_id: string}>('POST', '/api/radar/videos/queue', video ? {url, video} : {url});
-export const searchRadar = (p: {q: string; types: string[]; min_s?: number | null; max_s?: number | null; fresh?: boolean}) => {
+export const searchRadar = (p: {
+  q: string;
+  types: string[];
+  min_s?: number | null;
+  max_s?: number | null;
+  fresh?: boolean;
+  sort?: string;
+  period?: string;
+  min_views?: number | null;
+  platforms?: string[];
+}) => {
   const qs = new URLSearchParams({q: p.q, types: p.types.join(',')});
+  if (p.sort) qs.set('sort', p.sort);
+  if (p.period) qs.set('period', p.period);
+  if (p.min_views) qs.set('min_views', String(p.min_views));
+  if (p.platforms?.length) qs.set('platforms', p.platforms.join(','));
   if (p.min_s) qs.set('min_s', String(p.min_s));
   if (p.max_s) qs.set('max_s', String(p.max_s));
   if (p.fresh) qs.set('fresh', 'true');

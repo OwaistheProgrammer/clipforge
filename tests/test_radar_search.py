@@ -50,7 +50,7 @@ def fake_net(request: httpx.Request) -> httpx.Response:
                           "publishedAt": iso(20), "broadcastType": "ARCHIVE", "owner": {"login": "tw1",
                                                                                          "displayName": "Tw1"}}}]}},
                 "searchCategories": {"edges": [{"node": {"name": "ROBLOX"}}]}}})
-        assert body["variables"]["name"] == "ROBLOX" and body["variables"]["period"] == "LAST_WEEK"
+        assert body["variables"]["name"] == "ROBLOX" and body["variables"]["period"] in ("LAST_DAY", "LAST_WEEK", "LAST_MONTH")
         return httpx.Response(200, json={"data": {"game": {"videos": {"edges": []}, "clips": {"edges": [
             {"node": {"id": "5", "url": "https://www.twitch.tv/tw2/clip/Abc", "title": "funny", "viewCount": 900,
                       "durationSeconds": 30, "createdAt": iso(3), "broadcaster": {"login": "tw2"}}}]}}}})
@@ -118,3 +118,32 @@ def test_radar_search_and_saved_keyword(tmp_path):
     assert next(h for h in r.view()["hits"] if h["key"] == "youtube:s1")["status"] == "queued"
     assert r.remove_keywords(["Roblox"])["keywords"] == []
 
+
+
+def test_sort_min_views_and_period(tmp_path, monkeypatch):
+    monkeypatch.setattr(radar.time, "time", lambda: NOW)
+    seen_params = []
+
+    def net(request):
+        if request.url.path.endswith("/search"):
+            seen_params.append(json.loads(request.content)["params"])
+        return fake_net(request)
+    r = Radar(tmp_path, None, CFG, log=lambda *a: None,
+              client_factory=lambda: httpx.Client(transport=httpx.MockTransport(net)))
+    by_views = r.search("roblox", ["video"], sort="views", period="month")["results"]
+    views = [v["views"] for v in by_views]
+    assert views == sorted(views, reverse=True) and by_views[0]["id"] == "a1"
+    assert radar_search.yt_params("views", "month", "video") in seen_params
+    newest = r.search("roblox", ["video"], sort="newest", period="month")["results"]
+    assert [v["age_h"] for v in newest] == sorted(v["age_h"] for v in newest)
+    big = r.search("roblox", [], min_views=100_000, period="month")
+    assert big["min_views"] == 100_000 and all(v["views"] >= 100_000 for v in big["results"])
+    assert {v["id"] for v in big["results"]} >= {"a1", "s1"}
+    day = r.search("roblox", [], period="today")["results"]
+    assert day and all(v["age_h"] <= 24 for v in day)
+    likes = radar.sort_results([{"likes": None, "views": 5, "age_h": 1, "vph": 1},
+                                {"likes": 9, "views": 1, "age_h": 1, "vph": 1}], "likes")
+    assert likes[0]["likes"] == 9
+    import pytest
+    with pytest.raises(ValueError):
+        r.search("roblox", sort="loudest")

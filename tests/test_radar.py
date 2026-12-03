@@ -81,7 +81,8 @@ def make_radar(tmp_path, cfg=None, add_task=None):
     return r, queued
 
 
-def test_one_pass_finds_and_queues_hits(tmp_path):
+def test_one_pass_finds_and_queues_hits(tmp_path, monkeypatch):
+    monkeypatch.setattr(radar.time, "time", lambda: NOW + 120)   # 'today' of the view = the fake day
     r, queued = make_radar(tmp_path)
     r.add_channels(["@test", "twitch.tv/streamer"])
     found = r.check(now=NOW)

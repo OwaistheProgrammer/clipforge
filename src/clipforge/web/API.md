@@ -287,10 +287,11 @@ watched channel, newest first (`tabs`: videos/shorts/streams on YouTube, videos/
 `POST /api/radar/videos/queue` `{url, video?}` → `{task_id}`: clip it with the radar's run options (with `video`, a search
 result, it is also kept in `hits` as queued).
 
-Keyword search: `GET /api/radar/search?q=roblox&types=video,short,vod&min_s=&max_s=&platforms=youtube,twitch&fresh=false`
-→ `{q, types, min_s, max_s, platforms, results, total, errors: {platform: text}, searched_at, saved, min_score}`.
+Keyword search: `GET /api/radar/search?q=roblox&types=video,short,vod&min_s=&max_s=&platforms=youtube,twitch&fresh=false
+&sort=trend|views|vph|likes|comments|newest&min_views=&period=today|week|month|year`
+→ `{q, types, min_s, max_s, platforms, sort, min_views, period, results, total, errors: {platform: text}, searched_at, saved, min_score}`.
 Each result: `key, platform, id, url, title, channel, channel_url, views, vph (views per hour), duration, published,
-age_h, thumb, type (video|short|vod), score (trend 0-100 against the other results of the same type, or null), status`.
+age_h, thumb, type (video|short|vod), likes, comments (TikTok/Instagram only, else null), score (trend 0-100 against the other results of the same type, or null), status`.
 Best trend first, at most `[radar] search_per_channel` per channel, only `[radar] search_period` (cached
 `search_cache_min` minutes). YouTube (videos, Shorts, past livestreams) and Twitch (VODs, clips of a matching category),
 no key; TikTok/Instagram after a login (below).

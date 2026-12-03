@@ -1,4 +1,5 @@
-"""Logins for networks that only search with an account (TikTok, Instagram), and their keyword search.
+"""Logins for networks that only search with an account (TikTok, Instagram), and their keyword search. The same
+logged-in profile also posts clips (upload.py, «Posten» on the review page; YouTube is a login for that only).
 
 The user logs in once in a browser window that ClipForge opens (Playwright with the installed Edge or Chrome, own
 profile in <data>/browser, so the everyday browser is not touched). ClipForge never sees or stores a password: the
@@ -29,7 +30,7 @@ DEFAULTS = {
 
 def _merge(cfg: dict | None) -> dict:
     out = {**DEFAULTS, **(cfg or {})}
-    out["platforms"] = {k: dict(v) for k, v in ((cfg or {}).get("platforms") or {}).items() if k in PARSERS}
+    out["platforms"] = {k: dict(v) for k, v in ((cfg or {}).get("platforms") or {}).items()}
     return out
 
 
@@ -61,6 +62,8 @@ def tiktok_items(answers: list) -> list[dict]:
                         "title": (d.get("desc") or "").strip(), "channel": d["author"].get("nickname") or user,
                         "channel_url": f"https://www.tiktok.com/@{user}", "channel_id": None,
                         "views": int(d["stats"].get("playCount") or 0),
+                        "likes": int(d["stats"].get("diggCount") or 0),
+                        "comments": int(d["stats"].get("commentCount") or 0),
                         "duration": float(video.get("duration") or 0) or None,
                         "published": float(d["createTime"]), "thumb": video.get("cover") or None,
                         "type": "short", "live": False})
@@ -88,6 +91,7 @@ def instagram_items(answers: list) -> list[dict]:
                         "channel": d["user"].get("full_name") or user,
                         "channel_url": f"https://www.instagram.com/{user}/" if user else None, "channel_id": None,
                         "views": int(views) if views is not None else None,
+                        "likes": d.get("like_count"), "comments": d.get("comment_count"),
                         "duration": float(d.get("video_duration") or 0) or None,
                         "published": float(d["taken_at"]), "thumb": cands[0].get("url"), "type": "short",
                         "live": False})
@@ -128,8 +132,29 @@ class Social:
         d = self.load()
         return {"login_open": self.login_platform,
                 "platforms": [{"key": k, "name": p["name"], "logged_in": bool(d.get(k, {}).get("logged_in")),
+                               "search": self.can_search(k),
                                "since": d.get(k, {}).get("since"), "error": d.get(k, {}).get("error")}
                               for k, p in self.cfg["platforms"].items()]}
+
+    def can_search(self, platform: str) -> bool:
+        return platform in PARSERS and bool(self.cfg["platforms"].get(platform, {}).get("search_url"))
+
+    def logged_out(self, platform: str, error: str) -> None:
+        """The network asked for a login again (e.g. during an upload): the page shows «Einloggen» again."""
+        self._set(platform, logged_in=False, error=error)
+
+    def run(self, fn, headless: bool = True):
+        """fn(context) with the logged-in profile (one browser on it at a time); returns what fn returns."""
+        from playwright.sync_api import sync_playwright
+        with self._busy(), sync_playwright() as p:
+            ctx = self._context(p, headless=headless)
+            try:
+                return fn(ctx)
+            finally:
+                try:
+                    ctx.close()
+                except Exception:  # noqa: BLE001  (window closed by the user)
+                    pass
 
     # --- browser
     def _context(self, p, headless: bool):
@@ -140,7 +165,8 @@ class Social:
                 kw = {} if ch == "chromium" else {"channel": ch}
                 return p.chromium.launch_persistent_context(
                     str(self.profile), headless=headless, viewport={"width": 1200, "height": 900},
-                    args=["--disable-blink-features=AutomationControlled"], **kw)
+                    args=["--disable-blink-features=AutomationControlled"],
+                    ignore_default_args=["--enable-automation"], **kw)   # Google refuses logins in "automated" browsers
             except Exception as e:      # noqa: BLE001  (browser missing: try the next one)
                 last = e
         raise RuntimeError(f"Kein Browser gefunden (Edge oder Chrome): {str(last)[:160]}")
@@ -247,7 +273,7 @@ class Social:
 
     # --- search: the network's own search page, without a window
     def search(self, query: str, platforms: list[str]) -> tuple[list[dict], dict[str, str]]:
-        todo = [k for k in platforms if k in self.cfg["platforms"] and self.logged_in(k)]
+        todo = [k for k in platforms if self.can_search(k) and self.logged_in(k)]
         if not todo:
             return [], {}
         from playwright.sync_api import sync_playwright

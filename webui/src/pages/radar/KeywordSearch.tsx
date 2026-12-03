@@ -85,8 +85,51 @@ function keywordText(k: RadarKeyword): string {
   return lengthKey(k.min_s, k.max_s) === 'all' ? t : `${t} · ${l.label}`;
 }
 
+const SORTS: Record<string, string> = {
+  trend: 'Trend (beliebt gerade)',
+  views: 'Meiste Aufrufe',
+  vph: 'Aufrufe pro Stunde',
+  likes: 'Meiste Likes',
+  comments: 'Meiste Kommentare',
+  newest: 'Neueste zuerst',
+};
+const PERIODS: Record<string, string> = {today: 'Letzte 24 h', week: 'Letzte 7 Tage', month: 'Letzte 30 Tage', year: 'Letztes Jahr'};
+const MIN_VIEWS: Record<string, string> = {'0': 'Alle', '1000': 'ab 1000', '10000': 'ab 10 000', '100000': 'ab 100 000', '1000000': 'ab 1 Mio.'};
+const ALL_TYPES = ['video', 'short', 'vod'];
+
+interface Filters {
+  types: string[];
+  length: string;
+  sort: string;
+  period: string;
+  minViews: string;
+  platforms: string[]; // empty = all
+}
+const DEFAULT_FILTERS: Filters = {types: ALL_TYPES, length: 'all', sort: 'trend', period: 'week', minViews: '0', platforms: []};
+const STORE = 'clipforge.radar.searchFilters';
+
+function loadFilters(): Filters {
+  try {
+    const f = {...DEFAULT_FILTERS, ...JSON.parse(window.localStorage.getItem(STORE) || '{}')} as Filters;
+    return {
+      ...f,
+      types: f.types?.length ? f.types : ALL_TYPES,
+      sort: f.sort in SORTS ? f.sort : 'trend',
+      period: f.period in PERIODS ? f.period : 'week',
+      minViews: f.minViews in MIN_VIEWS ? f.minViews : '0',
+      length: f.length in LENGTHS ? f.length : 'all',
+      platforms: Array.isArray(f.platforms) ? f.platforms : [],
+    };
+  } catch {
+    return DEFAULT_FILTERS;
+  }
+}
+
 function ResultCard({v, minScore, busy, onClip}: {v: RadarResult; minScore: number; busy: boolean; onClip: () => void}) {
-  const meta = [v.channel, `${num(v.views)} Aufrufe`, `${num(v.vph)}/h`, ageText(v.age_h)];
+  const meta = [v.channel, `${num(v.views)} Aufrufe`, `${num(v.vph)}/h`];
+  if (v.likes != null) meta.push(`${num(v.likes)} Likes`);
+  if (v.comments != null) meta.push(`${num(v.comments)} Kommentare`);
+  meta.push(ageText(v.age_h));
   if (v.duration) meta.push(fmtDuration(v.duration));
   const queued = v.status === 'queued';
   return (
@@ -142,8 +185,8 @@ export function KeywordSearch({view, onView}: {view: RadarView; onView: (v: Rada
   const showToast = useToast();
   const q = useQueue();
   const [input, setInput] = useState('');
-  const [types, setTypes] = useState<string[]>(['video', 'short', 'vod']);
-  const [length, setLength] = useState('all');
+  const [f, setF] = useState<Filters>(loadFilters);
+  const {types, length} = f;
   const [res, setRes] = useState<RadarSearch | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -203,15 +246,27 @@ export function KeywordSearch({view, onView}: {view: RadarView; onView: (v: Rada
     }
   };
 
-  const run = async (word: string, t = types, len = length, fresh = false) => {
+  const run = async (word: string, fl: Filters = f, fresh = false) => {
     const w = word.trim();
     if (!w || loading) return;
     setLoading(true);
     setError('');
     try {
-      const l = LENGTHS[len];
+      const l = LENGTHS[fl.length];
       // all three types = no filter
-      setRes(await searchRadar({q: w, types: t.length === 3 ? [] : t, min_s: l.min, max_s: l.max, fresh}));
+      setRes(
+        await searchRadar({
+          q: w,
+          types: fl.types.length === 3 ? [] : fl.types,
+          min_s: l.min,
+          max_s: l.max,
+          fresh,
+          sort: fl.sort,
+          period: fl.period,
+          min_views: Number(fl.minViews) || null,
+          platforms: fl.platforms,
+        }),
+      );
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -219,13 +274,23 @@ export function KeywordSearch({view, onView}: {view: RadarView; onView: (v: Rada
     }
   };
 
+  // a changed filter is remembered (this browser) and, with results on screen, searched again
+  const change = (part: Partial<Filters>) => {
+    const next = {...f, ...part};
+    setF(next);
+    try {
+      window.localStorage.setItem(STORE, JSON.stringify(next));
+    } catch {
+      // private mode: not remembered
+    }
+    if (res) void run(res.q, next);
+  };
+
   const open = (k: RadarKeyword) => {
-    const t = k.types.length ? k.types : ['video', 'short', 'vod'];
-    const len = lengthKey(k.min_s, k.max_s);
+    const next = {...f, types: k.types.length ? k.types : ALL_TYPES, length: lengthKey(k.min_s, k.max_s)};
     setInput(k.q);
-    setTypes(t);
-    setLength(len);
-    void run(k.q, t, len);
+    setF(next);
+    void run(k.q, next);
   };
 
   const save = async () => {
@@ -302,11 +367,7 @@ export function KeywordSearch({view, onView}: {view: RadarView; onView: (v: Rada
               label="Art"
               type="multiple"
               value={types}
-              onChange={v => {
-                const t = v.length ? v : ['video', 'short', 'vod'];
-                setTypes(t);
-                if (res) void run(res.q, t, length);
-              }}>
+              onChange={v => change({types: v.length ? v : ALL_TYPES})}>
               <ToggleButton label="Videos" value="video" />
               <ToggleButton label="Shorts & Clips" value="short" />
               <ToggleButton label="Live-VODs" value="vod" />
@@ -314,16 +375,41 @@ export function KeywordSearch({view, onView}: {view: RadarView; onView: (v: Rada
             <Selector
               label="Länge"
               value={length}
-              onChange={v => {
-                const l = v || 'all';
-                setLength(l);
-                if (res) void run(res.q, types, l);
-              }}
+              onChange={v => change({length: v || 'all'})}
               options={Object.entries(LENGTHS).map(([value, l]) => ({value, label: l.label}))}
             />
+            <Selector
+              label="Sortieren nach"
+              value={f.sort}
+              onChange={v => change({sort: v || 'trend'})}
+              options={Object.entries(SORTS).map(([value, label]) => ({value, label}))}
+            />
+            <Selector
+              label="Hochgeladen"
+              value={f.period}
+              onChange={v => change({period: v || 'week'})}
+              options={Object.entries(PERIODS).map(([value, label]) => ({value, label}))}
+            />
+            <Selector
+              label="Aufrufe"
+              value={f.minViews}
+              onChange={v => change({minViews: v || '0'})}
+              options={Object.entries(MIN_VIEWS).map(([value, label]) => ({value, label}))}
+            />
           </HStack>
+          {free.length > 1 && (
+            <ToggleButtonGroup
+              label="Plattform"
+              type="multiple"
+              value={f.platforms.length ? f.platforms.filter(p => free.includes(p)) : free}
+              onChange={v => change({platforms: v.length === free.length || !v.length ? [] : v})}>
+              {free.map(p => (
+                <ToggleButton key={p} label={PLATFORM_LABEL[p] || p} value={p} />
+              ))}
+            </ToggleButtonGroup>
+          )}
           <Text type="supporting" color="secondary">
-            {`Sucht Videos der letzten Tage von vielen Kanälen auf ${platforms || 'YouTube, Twitch'}, bester Trend zuerst (Aufrufe pro Stunde im Vergleich).`}
+            {`Sucht Videos von vielen Kanälen auf ${platforms || 'YouTube, Twitch'}. Trend = Aufrufe pro Stunde im Vergleich mit den anderen Treffern. Likes und Kommentare kennen nur TikTok und Instagram. Deine Filter bleiben gespeichert.`}
           </Text>
           {social && social.platforms.length > 0 && (
             <HStack gap={3} vAlign="center" wrap="wrap">
@@ -411,7 +497,7 @@ export function KeywordSearch({view, onView}: {view: RadarView; onView: (v: Rada
               variant="ghost"
               icon={<Icon icon={ArrowPathIcon} size="sm" />}
               isLoading={loading}
-              onClick={() => void run(res.q, types, length, true)}
+              onClick={() => void run(res.q, f, true)}
             />
             {res.saved ? (
               <Button label="Stichwort nicht mehr prüfen" size="sm" variant="secondary" onClick={() => void unsave(res.q)} />

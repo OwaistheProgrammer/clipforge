@@ -1187,11 +1187,12 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
 
     @app.get("/api/radar/search")
     def radar_search(q: str, types: str = "", min_s: float | None = None, max_s: float | None = None,
-                     platforms: str = "", fresh: bool = False):
+                     platforms: str = "", fresh: bool = False, sort: str = "trend", min_views: int | None = None,
+                     period: str | None = None):
         """Keyword search: videos, Shorts and VODs about q from many channels, best trend first."""
         try:
             return radar.search(q, [t for t in types.split(",") if t], min_s, max_s,
-                                [p for p in platforms.split(",") if p] or None, fresh)
+                                [p for p in platforms.split(",") if p] or None, fresh, sort, min_views, period)
         except ValueError as e:
             raise HTTPException(422, str(e))
         except Exception as e:      # noqa: BLE001  (network)

@@ -242,6 +242,21 @@ def filter_results(results: list[dict], types: list[str] | None, min_s: float | 
     return out
 
 
+SORTS = ("trend", "views", "vph", "likes", "comments", "newest")
+
+
+def sort_results(results: list[dict], sort: str) -> list[dict]:
+    """Order of the search results: trend (score, then views per hour), views, views per hour, likes, comments
+    (unknown counts last; YouTube and Twitch have none) or newest."""
+    def num(v, k):
+        x = v.get(k)
+        return x if x is not None else -1
+    keys = {"trend": lambda v: (-num(v, "score"), -v["vph"]), "views": lambda v: -num(v, "views"),
+            "vph": lambda v: -v["vph"], "likes": lambda v: (-num(v, "likes"), -num(v, "views")),
+            "comments": lambda v: (-num(v, "comments"), -num(v, "views")), "newest": lambda v: v["age_h"]}
+    return sorted(results, key=keys.get(sort, keys["trend"]))
+
+
 def clean_keyword(k: dict | str) -> dict:
     """A saved keyword: {q, types, min_s, max_s} (types empty = all)."""
     k = {"q": k} if isinstance(k, str) else dict(k)
@@ -375,16 +390,18 @@ class Radar:
         return self.view()
 
     def _search_raw(self, q: str, platforms: list[str], fresh: bool = False,
-                    now: float | None = None) -> tuple[list[dict], dict, float]:
+                    now: float | None = None, period: str | None = None) -> tuple[list[dict], dict, float]:
         """All scored results of a word (kept [radar] search_cache_min minutes)."""
         from .radar_search import search
-        ck = (q.lower(), tuple(sorted(platforms)))
+        period = period or self.cfg["search_period"]
+        cfg = {**self.cfg, "search_period": period}
+        ck = (q.lower(), tuple(sorted(platforms)), period)
         hit = self.searches.get(ck)
         if hit and not fresh and time.time() - hit[0] < self.cfg["search_cache_min"] * 60:
             return hit[1], hit[2], hit[0]
         now = time.time() if now is None else now
         with self.client_factory() as client:
-            res, errors = search(client, q, platforms, self.cfg, now, log=self.log)
+            res, errors = search(client, q, platforms, cfg, now, log=self.log)
         if self.social is not None:        # only networks the user is logged in to; slower (a hidden browser)
             try:
                 more, errs = self.social.search(q, platforms)
@@ -397,13 +414,22 @@ class Radar:
         return scored, errors, now
 
     def search(self, q: str, types: list[str] | None = None, min_s: float | None = None,
-               max_s: float | None = None, platforms: list[str] | None = None, fresh: bool = False) -> dict:
-        """Keyword search for the radar page: newest videos about q from many channels, best trend first."""
+               max_s: float | None = None, platforms: list[str] | None = None, fresh: bool = False,
+               sort: str = "trend", min_views: int | None = None, period: str | None = None) -> dict:
+        """Keyword search for the radar page: newest videos about q from many channels, best trend first
+        (or sorted by views, views per hour, likes, comments, newest; at least min_views; uploaded within period)."""
         k = clean_keyword({"q": q, "types": types, "min_s": min_s, "max_s": max_s})
+        if sort not in SORTS:
+            raise ValueError(f"Sortierung {sort} unbekannt, möglich: {', '.join(SORTS)}")
+        if period is not None and period not in SEARCH_AGE_H:
+            raise ValueError(f"Zeitraum {period} unbekannt, möglich: {', '.join(SEARCH_AGE_H)}")
+        period = period or self.cfg["search_period"]
         plats = [p for p in (platforms or self.cfg["search_platforms"]) if p in self.cfg["search_platforms"]]
-        res, errors, at = self._search_raw(k["q"], plats, fresh)
-        max_age = SEARCH_AGE_H.get(self.cfg["search_period"], self.cfg["search_max_age_h"])
-        out = filter_results(res, k["types"], k["min_s"], k["max_s"], max_age, int(self.cfg["search_per_channel"]))
+        res, errors, at = self._search_raw(k["q"], plats, fresh, period=period)
+        if min_views:
+            res = [v for v in res if (v.get("views") or 0) >= min_views]
+        out = filter_results(sort_results(res, sort), k["types"], k["min_s"], k["max_s"], SEARCH_AGE_H[period],
+                             int(self.cfg["search_per_channel"]))
         d = self.load()
         hits = {h["key"]: h for h in d["hits"]}
         for v in out:
@@ -411,6 +437,7 @@ class Radar:
             v["key"] = f"{v['platform']}:{v['id']}"
             v["status"] = h["status"] if h else None
         return {"q": k["q"], "types": k["types"], "min_s": k["min_s"], "max_s": k["max_s"], "platforms": plats,
+                "sort": sort, "min_views": min_views or None, "period": period,
                 "results": out, "total": len(res), "errors": errors, "searched_at": at,
                 "saved": any(x["q"].lower() == k["q"].lower() for x in d["keywords"]),
                 "min_score": self.cfg["min_score"]}
