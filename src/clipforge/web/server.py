@@ -1038,6 +1038,10 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
                 radar.add_channels([str(x) for x in body["add"]])
             if body.get("remove"):
                 radar.remove_channels([str(x) for x in body["remove"]])
+            if body.get("add_keywords"):
+                radar.add_keywords(list(body["add_keywords"]))
+            if body.get("remove_keywords"):
+                radar.remove_keywords([str(x) for x in body["remove_keywords"]])
             return radar.set(body.get("enabled"), opts)
         except ValueError as e:
             raise HTTPException(422, str(e))
@@ -1151,14 +1155,27 @@ def create_app(settings: Settings, start_queue: bool = True) -> FastAPI:
             v["job"] = v["url"] in done
         return res
 
+    @app.get("/api/radar/search")
+    def radar_search(q: str, types: str = "", min_s: float | None = None, max_s: float | None = None,
+                     platforms: str = "", fresh: bool = False):
+        """Keyword search: videos, Shorts and VODs about q from many channels, best trend first."""
+        try:
+            return radar.search(q, [t for t in types.split(",") if t], min_s, max_s,
+                                [p for p in platforms.split(",") if p] or None, fresh)
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        except Exception as e:      # noqa: BLE001  (network)
+            raise HTTPException(502, f"Suche fehlgeschlagen: {str(e)[:160]}")
+
     @app.post("/api/radar/videos/queue")
     def queue_radar_video(body: dict = Body(...)):
-        """M20: queue any video from a channel's list with the radar's run options."""
+        """M20: queue any video from a channel's list (or a search result: body.video) with the radar's options."""
         url = str(body.get("url", "")).strip()
         if not ingest.is_url(url):
             raise HTTPException(422, "Kein Link")
+        video = body.get("video") if isinstance(body.get("video"), dict) else None
         try:
-            return {"task_id": radar.queue_url(url)}
+            return {"task_id": radar.queue_url(url, video)}
         except ValueError as e:
             raise HTTPException(409, str(e))
 

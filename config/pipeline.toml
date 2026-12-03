@@ -443,6 +443,21 @@ enabled = true
 headline_hook = true           # the hook shows the LLM headline instead of the clip title
 prompt = "package_v1"
 line_chars = 28                # headline: at most 2 lines of this length
+show_all_new = true            # radar page also lists every young video of the channels with its score (not only hits)
+# keyword search (radar page, clipforge radar search <word>): many channels at once, no key
+search_platforms = ["youtube", "twitch"]   # TikTok/Instagram need a login (not built)
+search_period = "week"         # hour | today | week | month | year: only videos this young
+search_sort = "views"          # YouTube order before scoring: views | date | relevance
+search_lang = "de"             # YouTube interface language + region (decide which videos come first)
+search_region = "CH"
+search_pages = 2               # YouTube result pages per kind (about 20 each)
+search_results = 40            # at most this many results per kind (videos, Shorts) and platform list
+search_details = 80            # exact time/views/length per YouTube result (fast player lookup, no download)
+search_twitch_languages = []   # Twitch clips only in these languages, e.g. ["de"] (empty: all)
+search_per_channel = 3         # at most this many results of one channel (more different channels)
+search_min_history = 3         # results of the same type needed for a trend score
+search_cache_min = 10          # a search is kept this many minutes
+keyword_max_hits = 0           # saved keyword: at most this many new hits per check (0 = all with score >= min_score)
 max_highlights = 6             # highlight words per clip (get the keyword colour first)
 timeout_s = 300
 translate_prompt = "translate_v1"

@@ -228,6 +228,24 @@ def _cmd_radar(args) -> int:
         elif args.action == "check":
             found = r.check(force=True)
             print(f"{len(found)} neue(r) Treffer.")
+        elif args.action in ("search", "keyword", "unkeyword"):
+            q = " ".join(args.channels)
+            if not q:
+                raise SystemExit("Bitte ein Stichwort angeben, z. B.: clipforge radar search roblox")
+            types = [t for t in (args.type or "").split(",") if t]
+            if args.action == "keyword":
+                r.add_keywords([{"q": q, "types": types, "min_s": args.min_s, "max_s": args.max_s}])
+            elif args.action == "unkeyword":
+                r.remove_keywords([q])
+            else:
+                res = r.search(q, types, args.min_s, args.max_s)
+                for p, err in res["errors"].items():
+                    print(f"  {p}: FEHLER {err}")
+                print(f"{len(res['results'])} Videos zu «{res['q']}» (von {res['total']}), bester Trend zuerst:")
+                for v in res["results"][:40]:
+                    sc = f"{v['score']:>5.0f}" if v["score"] is not None else "    -"
+                    print(f"  {sc}  {v['type']:<5} {v['vph']:>8}/h  {v['channel'][:20]:<20} {v['title'][:50]}  {v['url']}")
+                return 0
     except ValueError as e:
         raise SystemExit(str(e))
     v = r.view()
@@ -237,6 +255,9 @@ def _cmd_radar(args) -> int:
         print(f"  {c['platform']:>7}  {c.get('name') or c['key']}" + (f"  FEHLER: {c['error']}" if c.get("error") else ""))
     if not v["channels"]:
         print("  (kein Kanal) – hinzufügen: clipforge radar add @kanal twitch.tv/name")
+    for k in v["keywords"]:
+        print(f"  Stichwort «{k['q']}» {','.join(k['types']) or 'alle Arten'}"
+              + (f"  FEHLER: {k['error']}" if k.get("error") else ""))
     for h in v["hits"][:15]:
         when = time.strftime("%d.%m. %H:%M", time.localtime(h["found"]))
         print(f"  {h['score']:>5.0f}  {when}  {h['status']:<8} {h['channel']}: {h['title'][:60]}"
@@ -552,8 +573,13 @@ def main(argv: list[str] | None = None) -> int:
     wa.set_defaults(func=_cmd_watch)
     ra = sub.add_parser("radar", help="trend radar (M16): watch YouTube/Twitch channels, queue videos that run "
                                        "much better than usual")
-    ra.add_argument("action", choices=["list", "add", "remove", "check", "on", "off"])
-    ra.add_argument("channels", nargs="*", help="@name, a YouTube channel link, twitch.tv/name or twitch:name")
+    ra.add_argument("action", choices=["list", "add", "remove", "check", "on", "off", "search", "keyword",
+                                       "unkeyword"])
+    ra.add_argument("channels", nargs="*", help="@name, a YouTube channel link, twitch.tv/name or twitch:name; "
+                                                 "search/keyword/unkeyword: a word, e.g. roblox")
+    ra.add_argument("--type", help="search/keyword: video,short,vod (default: all)")
+    ra.add_argument("--min-s", type=float, help="search/keyword: shortest length in seconds")
+    ra.add_argument("--max-s", type=float, help="search/keyword: longest length in seconds")
     ra.set_defaults(func=_cmd_radar)
     le = sub.add_parser("learn", help="self-learning (M17): suggestions from your decisions and posted clips")
     le.add_argument("action", nargs="?", default="show", choices=["show", "apply", "reset"])

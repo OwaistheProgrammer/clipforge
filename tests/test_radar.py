@@ -192,3 +192,11 @@ def test_all_videos_of_a_channel(tmp_path):
     with pytest.raises(KeyError):
         r.channel_videos("@nobody")
     assert r.queue_url("https://www.twitch.tv/videos/98") == "t1" and queued[0][0].endswith("/98")
+
+
+def test_channels_show_all_new_videos(tmp_path):
+    r, _ = make_radar(tmp_path)
+    r.add_channels(["@test"])
+    r.check(now=NOW)
+    new = r.view()["new_videos"]
+    assert {v["id"] for v in new} >= {"hot1", "meh1"} and new[0]["id"] == "hot1"

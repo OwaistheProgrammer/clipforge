@@ -278,13 +278,26 @@ local model (it loads first).
 "options": {…run options…}}` → same view; 422 for a channel that is not found.
 `POST /api/radar/check` → checks all channels now, view + `{"found": n}`. `POST /api/radar/queue` `{"key"}` queues one hit
 by hand (404 if unknown). Trend score: 50 = usual views for the channel at this age, 75 = 2x, 100 = 4x or more.
-CLI: `clipforge radar add|remove|list|check|on|off`.
+CLI: `clipforge radar add|remove|list|check|on|off|search|keyword|unkeyword`.
 
 
 `GET /api/radar/videos?channel=<key>&tab=videos&page=0` (M20) → `{channel, tab, tabs, page, videos, more}`: all videos of a
 watched channel, newest first (`tabs`: videos/shorts/streams on YouTube, videos/highlights/uploads on Twitch). Each video:
 `id, title, url, duration, views, published, thumb, short, live, score, status, job` (`job`: a job of this link exists).
-`POST /api/radar/videos/queue` `{url}` → `{task_id}`: clip it with the radar's run options.
+`POST /api/radar/videos/queue` `{url, video?}` → `{task_id}`: clip it with the radar's run options (with `video`, a search
+result, it is also kept in `hits` as queued).
+
+Keyword search: `GET /api/radar/search?q=roblox&types=video,short,vod&min_s=&max_s=&platforms=youtube,twitch&fresh=false`
+→ `{q, types, min_s, max_s, platforms, results, total, errors: {platform: text}, searched_at, saved, min_score}`.
+Each result: `key, platform, id, url, title, channel, channel_url, views, vph (views per hour), duration, published,
+age_h, thumb, type (video|short|vod), score (trend 0-100 against the other results of the same type, or null), status`.
+Best trend first, at most `[radar] search_per_channel` per channel, only `[radar] search_period` (cached
+`search_cache_min` minutes). YouTube (videos, Shorts, past livestreams) and Twitch (VODs, clips of a matching category),
+no key; TikTok/Instagram need a login and are not searched.
+Saved keywords are checked with the channels: `POST /api/radar` `{"add_keywords": [{"q", "types", "min_s", "max_s"}],
+"remove_keywords": ["q"]}`; the view has `keywords` (with `error`), `search_platforms` and `new_videos` (every young video
+of the watched channels with its score, `[radar] show_all_new`; hits are only the ones with score ≥ `min_score`).
+Keyword hits carry `keyword` and `type`.
 
 ### Posted clips and self-learning (M17)
 

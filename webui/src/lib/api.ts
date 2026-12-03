@@ -446,7 +446,7 @@ export interface RadarHit {
   url: string;
   title: string;
   views: number;
-  score: number;
+  score: number | null;
   age_h: number;
   published: number;
   duration: number | null;
@@ -455,6 +455,66 @@ export interface RadarHit {
   note: string | null;
   category: string | null;
   task_id?: string;
+  keyword?: string;
+  type?: RadarType;
+}
+
+export type RadarType = 'video' | 'short' | 'vod';
+
+export interface RadarKeyword {
+  q: string;
+  types: RadarType[];
+  min_s: number | null;
+  max_s: number | null;
+  error?: string | null;
+}
+
+export interface RadarNewVideo {
+  key: string;
+  platform: string;
+  channel: string;
+  channel_key: string;
+  id: string;
+  url: string;
+  title: string;
+  views: number;
+  score: number | null;
+  age_h: number;
+  duration: number | null;
+  short: boolean;
+}
+
+export interface RadarResult {
+  key: string;
+  platform: string;
+  id: string;
+  url: string;
+  title: string;
+  channel: string;
+  channel_url: string | null;
+  views: number;
+  vph: number;
+  duration: number | null;
+  published: number;
+  age_h: number;
+  thumb: string | null;
+  type: RadarType;
+  score: number | null;
+  status: string | null;
+}
+
+export interface RadarSearch {
+  q: string;
+  types: RadarType[];
+  min_s: number | null;
+  max_s: number | null;
+  platforms: string[];
+  results: RadarResult[];
+  total: number;
+  errors: Record<string, string>;
+  searched_at: number;
+  saved: boolean;
+  min_score: number;
 }
 
 export interface RadarView {
@@ -468,10 +528,19 @@ export interface RadarView {
   options: Record<string, unknown>;
   channels: RadarChannel[];
   hits: RadarHit[];
+  keywords: RadarKeyword[];
+  search_platforms: string[];
+  new_videos: RadarNewVideo[];
 }
 
 export const getRadar = () => api<RadarView>('GET', '/api/radar');
-export const setRadar = (body: {add?: string[]; remove?: string[]; enabled?: boolean}) =>
+export const setRadar = (body: {
+  add?: string[];
+  remove?: string[];
+  enabled?: boolean;
+  add_keywords?: Omit<RadarKeyword, 'error'>[];
+  remove_keywords?: string[];
+}) =>
   api<RadarView>('POST', '/api/radar', body);
 export const checkRadar = () => api<RadarView & {found: number}>('POST', '/api/radar/check', {});
 export const queueRadarHit = (key: string) => api<RadarHit>('POST', '/api/radar/queue', {key});
@@ -502,7 +571,15 @@ export interface ChannelVideos {
 
 export const getChannelVideos = (channel: string, tab: string, page: number) =>
   api<ChannelVideos>('GET', `/api/radar/videos?channel=${encodeURIComponent(channel)}&tab=${encodeURIComponent(tab)}&page=${page}`);
-export const queueRadarVideo = (url: string) => api<{task_id: string}>('POST', '/api/radar/videos/queue', {url});
+export const queueRadarVideo = (url: string, video?: RadarResult) =>
+  api<{task_id: string}>('POST', '/api/radar/videos/queue', video ? {url, video} : {url});
+export const searchRadar = (p: {q: string; types: string[]; min_s?: number | null; max_s?: number | null; fresh?: boolean}) => {
+  const qs = new URLSearchParams({q: p.q, types: p.types.join(',')});
+  if (p.min_s) qs.set('min_s', String(p.min_s));
+  if (p.max_s) qs.set('max_s', String(p.max_s));
+  if (p.fresh) qs.set('fresh', 'true');
+  return api<RadarSearch>('GET', `/api/radar/search?${qs}`);
+};
 
 // ---------------------------------------------------------------- posted clips (M17)
 

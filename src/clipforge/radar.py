@@ -32,7 +32,12 @@ DEFAULTS = {"enabled": True, "interval_min": 30, "min_score": 75, "max_age_h": 7
             "auto_queue": True, "min_duration_s": 240, "max_duration_s": 4 * 3600, "mature_h": 72.0,
             "growth": 0.5, "min_history": 3, "skip_shorts": True, "keep_hits": 200, "timeout_s": 20,
             "categories": False, "category_list": [], "wanted_categories": [], "prompt": "radar_v1",
-            "include_words": [], "exclude_words": [], "list_page": 30, "list_cache_min": 10}
+            "include_words": [], "exclude_words": [], "list_page": 30, "list_cache_min": 10,
+            "show_all_new": True, "search_platforms": ["youtube", "twitch"], "search_period": "week",
+            "search_sort": "views", "search_lang": "de", "search_region": "CH", "search_pages": 2,
+            "search_results": 40, "search_details": 80, "search_twitch_languages": [], "search_max_age_h": 168,
+            "search_per_channel": 3, "search_cache_min": 10, "search_min_history": 3, "keyword_max_hits": 0}
+SEARCH_AGE_H = {"hour": 1, "today": 24, "week": 168, "month": 744, "year": 8784}
 
 YT_FEED = "https://www.youtube.com/feeds/videos.xml"
 NS = {"a": "http://www.w3.org/2005/Atom", "yt": "http://www.youtube.com/xml/schemas/2015",
@@ -201,6 +206,53 @@ def trend_scores(videos: list[dict], now: float, cfg: dict) -> dict[str, float |
     return out
 
 
+def score_results(results: list[dict], now: float, cfg: dict) -> list[dict]:
+    """Keyword search: trend score of each result against the other results of the same type (video, short, vod),
+    views per hour, age. Lives and results without time or views are dropped."""
+    out = [dict(v, age_h=round((now - v["published"]) / 3600, 1),
+                vph=round(v["views"] / max((now - v["published"]) / 3600, 1.0)))
+           for v in results if v.get("published") and v.get("views") is not None and not v.get("live")]
+    sc_cfg = {**cfg, "skip_shorts": False, "min_history": cfg.get("search_min_history", 3)}
+    for t in {v["type"] for v in out}:
+        group = [v for v in out if v["type"] == t]
+        scores = trend_scores([{**v, "id": f"{v['platform']}:{v['id']}"} for v in group], now, sc_cfg)
+        for v in group:
+            v["score"] = scores.get(f"{v['platform']}:{v['id']}")
+    return sorted(out, key=lambda v: (-(v["score"] if v["score"] is not None else -1), -v["vph"]))
+
+
+def filter_results(results: list[dict], types: list[str] | None, min_s: float | None, max_s: float | None,
+                   max_age_h: float, per_channel: int) -> list[dict]:
+    """Type, length and age filter; at most per_channel results of one channel (more channels to see)."""
+    count: dict[str, int] = {}
+    out = []
+    for v in results:
+        if types and v["type"] not in types:
+            continue
+        if v["age_h"] > max_age_h:
+            continue
+        d = v.get("duration")
+        if d and ((min_s and d < min_s) or (max_s and d > max_s)):
+            continue
+        ch = f"{v['platform']}:{(v.get('channel') or '').lower()}"
+        if per_channel and count.get(ch, 0) >= per_channel:
+            continue
+        count[ch] = count.get(ch, 0) + 1
+        out.append(v)
+    return out
+
+
+def clean_keyword(k: dict | str) -> dict:
+    """A saved keyword: {q, types, min_s, max_s} (types empty = all)."""
+    k = {"q": k} if isinstance(k, str) else dict(k)
+    q = " ".join(str(k.get("q", "")).split())[:80]
+    if not q:
+        raise ValueError("Bitte ein Stichwort eingeben")
+    types = [t for t in (k.get("types") or []) if t in ("video", "short", "vod")]
+    num = lambda x: float(x) if x not in (None, "") else None   # noqa: E731
+    return {"q": q, "types": types, "min_s": num(k.get("min_s")), "max_s": num(k.get("max_s"))}
+
+
 # --- radar --------------------------------------------------------------------------------------------------------
 class Radar:
     def __init__(self, data_dir: Path, add_task: Callable[[str, dict], str] | None, cfg: dict | None = None,
@@ -214,6 +266,7 @@ class Radar:
         self.lookup = lookup
         self.page_lookup = page_lookup    # (channel url, tab, page, size) -> one page of all videos (M20)
         self.pages: dict[tuple, tuple[float, dict]] = {}
+        self.searches: dict[tuple, tuple[float, list[dict], dict]] = {}
         self.client_factory = client_factory or (lambda: httpx.Client(timeout=self.cfg["timeout_s"],
                                                                      follow_redirects=True))
         self.lock = threading.Lock()
@@ -229,7 +282,8 @@ class Radar:
             d = {}
         return {"enabled": bool(d.get("enabled", self.cfg["enabled"])), "channels": list(d.get("channels", [])),
                 "options": dict(d.get("options", {})), "seen": dict(d.get("seen", {})), "hits": list(d.get("hits", [])),
-                "last_check": d.get("last_check"), "errors": dict(d.get("errors", {}))}
+                "last_check": d.get("last_check"), "errors": dict(d.get("errors", {})),
+                "keywords": list(d.get("keywords", [])), "watch": dict(d.get("watch", {}))}
 
     def save(self, d: dict) -> None:
         self.file.parent.mkdir(parents=True, exist_ok=True)
@@ -245,7 +299,11 @@ class Radar:
                 "channels": [{**c, "error": d["errors"].get(c["key"])} for c in d["channels"]],
                 "options": d["options"], "last_check": d["last_check"],
                 "queued_today": sum(1 for h in d["hits"] if h.get("status") == "queued" and h.get("queued_at", 0) > day),
-                "hits": sorted(d["hits"], key=lambda h: -h.get("found", 0))}
+                "hits": sorted(d["hits"], key=lambda h: -h.get("found", 0)),
+                "keywords": [{**k, "error": d["errors"].get("q:" + k["q"].lower())} for k in d["keywords"]],
+                "search_platforms": list(self.cfg["search_platforms"]),
+                "new_videos": sorted((v for vs in d["watch"].values() for v in vs),
+                                     key=lambda v: -(v["score"] if v.get("score") is not None else -1))}
 
     def add_channels(self, texts: list[str]) -> dict:
         new = []
@@ -294,6 +352,61 @@ class Radar:
             self.save(d)
         return self.view()
 
+    # --- keywords: search many channels at once
+    def add_keywords(self, items: list) -> dict:
+        new = [clean_keyword(k) for k in items]
+        with self.lock:
+            d = self.load()
+            for k in new:
+                d["keywords"] = [x for x in d["keywords"] if x["q"].lower() != k["q"].lower()] + [k]
+            self.save(d)
+        return self.view()
+
+    def remove_keywords(self, qs: list[str]) -> dict:
+        drop = {" ".join(str(q).split()).lower() for q in qs}
+        with self.lock:
+            d = self.load()
+            d["keywords"] = [k for k in d["keywords"] if k["q"].lower() not in drop]
+            for q in drop:
+                d["errors"].pop("q:" + q, None)
+            self.save(d)
+        return self.view()
+
+    def _search_raw(self, q: str, platforms: list[str], fresh: bool = False,
+                    now: float | None = None) -> tuple[list[dict], dict, float]:
+        """All scored results of a word (kept [radar] search_cache_min minutes)."""
+        from .radar_search import search
+        ck = (q.lower(), tuple(sorted(platforms)))
+        hit = self.searches.get(ck)
+        if hit and not fresh and time.time() - hit[0] < self.cfg["search_cache_min"] * 60:
+            return hit[1], hit[2], hit[0]
+        now = time.time() if now is None else now
+        with self.client_factory() as client:
+            res, errors = search(client, q, platforms, self.cfg, now, log=self.log)
+        scored = score_results(res, now, self.cfg)
+        if not errors or scored:
+            self.searches[ck] = (now, scored, errors)
+        return scored, errors, now
+
+    def search(self, q: str, types: list[str] | None = None, min_s: float | None = None,
+               max_s: float | None = None, platforms: list[str] | None = None, fresh: bool = False) -> dict:
+        """Keyword search for the radar page: newest videos about q from many channels, best trend first."""
+        k = clean_keyword({"q": q, "types": types, "min_s": min_s, "max_s": max_s})
+        plats = [p for p in (platforms or self.cfg["search_platforms"]) if p in self.cfg["search_platforms"]]
+        res, errors, at = self._search_raw(k["q"], plats, fresh)
+        max_age = SEARCH_AGE_H.get(self.cfg["search_period"], self.cfg["search_max_age_h"])
+        out = filter_results(res, k["types"], k["min_s"], k["max_s"], max_age, int(self.cfg["search_per_channel"]))
+        d = self.load()
+        hits = {h["key"]: h for h in d["hits"]}
+        for v in out:
+            h = hits.get(f"{v['platform']}:{v['id']}")
+            v["key"] = f"{v['platform']}:{v['id']}"
+            v["status"] = h["status"] if h else None
+        return {"q": k["q"], "types": k["types"], "min_s": k["min_s"], "max_s": k["max_s"], "platforms": plats,
+                "results": out, "total": len(res), "errors": errors, "searched_at": at,
+                "saved": any(x["q"].lower() == k["q"].lower() for x in d["keywords"]),
+                "min_score": self.cfg["min_score"]}
+
     # --- all videos of one channel (M20), for the radar page
     def channel_videos(self, key: str, tab: str = "videos", page: int = 0) -> dict:
         """One page of all videos of a watched channel, newest first, with the trend score where the radar knows it.
@@ -327,11 +440,25 @@ class Radar:
                             "platform": c["platform"], "url": c["url"]},
                 "tab": tab, "tabs": list(tabs), "page": page, "videos": out, "more": res["more"]}
 
-    def queue_url(self, url: str) -> str:
-        """Queue any video of a watched channel with the radar's run options."""
+    def queue_url(self, url: str, video: dict | None = None) -> str:
+        """Queue any video (channel list, new videos, search result) with the radar's run options.
+        With video (a search result): it is kept in the hits list as queued, so the page shows it."""
         if self.add_task is None:
             raise ValueError("Einreihen geht nur, wenn die Prüfliste läuft")
-        return self.add_task(url, self.load()["options"])
+        tid = self.add_task(url, self.load()["options"])
+        if video and video.get("key"):
+            with self.lock:
+                d = self.load()
+                h = next((x for x in d["hits"] if x["key"] == video["key"]), None)
+                if h is None:
+                    h = {k: video.get(k) for k in ("key", "platform", "channel", "id", "title", "views", "score",
+                                                   "age_h", "published", "duration", "type", "keyword")}
+                    h.update(url=url, channel_key=None, found=time.time(), note=None, category=None)
+                    d["hits"] = ([h] + d["hits"])[: self.cfg["keep_hits"]]
+                d["seen"][video["key"]] = "hit"
+                h.update(status="queued", queued_at=time.time(), task_id=tid)
+                self.save(d)
+        return tid
 
     # --- one pass
     def _videos(self, client: httpx.Client, c: dict) -> tuple[str, list[dict]]:
@@ -360,7 +487,20 @@ class Radar:
                 if not d["enabled"] and not force:
                     return []
                 channels = [dict(c) for c in d["channels"]]
+                keywords = [dict(k) for k in d["keywords"]]
             fetched: dict[str, tuple[str, list[dict]] | Exception] = {}
+            searched: dict[str, list[dict] | Exception] = {}
+            for k in keywords:
+                try:
+                    res, errors, _ = self._search_raw(k["q"], list(cfg["search_platforms"]), fresh=True, now=now)
+                    if errors and not res:
+                        raise ValueError("; ".join(f"{p}: {e}" for p, e in errors.items()))
+                    max_age = SEARCH_AGE_H.get(cfg["search_period"], cfg["search_max_age_h"])
+                    searched[k["q"]] = filter_results(res, k.get("types"), k.get("min_s"), k.get("max_s"),
+                                                      max_age, int(cfg["search_per_channel"]))
+                except (httpx.HTTPError, ValueError, KeyError) as e:
+                    searched[k["q"]] = e
+                    self.log(f"radar: keyword {k['q']}: {e}")
             with self.client_factory() as client:
                 for c in channels:
                     try:
@@ -381,6 +521,14 @@ class Radar:
                     d["errors"].pop(c["key"], None)
                     c["name"] = name or c.get("name") or c["key"]
                     scores = trend_scores(videos, now, cfg)
+                    if cfg["show_all_new"]:         # every young video with its score, not only the hits
+                        d["watch"][c["key"]] = [
+                            {"key": f"{c['platform']}:{v['id']}", "platform": c["platform"], "channel": c["name"],
+                             "channel_key": c["key"], "id": v["id"], "url": v["url"], "title": v["title"],
+                             "views": v["views"], "score": scores.get(v["id"]),
+                             "age_h": round((now - v["published"]) / 3600, 1), "duration": v.get("duration"),
+                             "short": bool(v.get("short"))}
+                            for v in videos if (now - v["published"]) / 3600 <= cfg["max_age_h"]]
                     for v in videos:
                         key = f"{c['platform']}:{v['id']}"
                         if key in d["seen"]:
@@ -402,6 +550,31 @@ class Radar:
                                       "views": v["views"], "score": sc, "age_h": round(age_h, 1),
                                       "published": v["published"], "duration": v.get("duration"), "found": now,
                                       "status": "new", "note": None, "category": None})
+                d["watch"] = {k: v for k, v in d["watch"].items()
+                              if any(c["key"] == k for c in d["channels"])}
+                for k in d["keywords"]:
+                    res = searched.get(k["q"])
+                    if res is None:
+                        continue
+                    if isinstance(res, Exception):
+                        d["errors"]["q:" + k["q"].lower()] = str(res)[:160]
+                        continue
+                    d["errors"].pop("q:" + k["q"].lower(), None)
+                    n = 0
+                    for v in res:
+                        key = f"{v['platform']}:{v['id']}"
+                        if key in d["seen"] or v.get("score") is None or v["score"] < cfg["min_score"]:
+                            continue
+                        if cfg["keyword_max_hits"] and n >= cfg["keyword_max_hits"]:
+                            break
+                        n += 1
+                        d["seen"][key] = "hit"
+                        found.append({"key": key, "platform": v["platform"], "channel": v["channel"],
+                                      "channel_key": None, "id": v["id"], "url": v["url"], "title": v["title"],
+                                      "views": v["views"], "score": v["score"], "age_h": v["age_h"],
+                                      "published": v["published"], "duration": v.get("duration"), "found": now,
+                                      "status": "new", "note": None, "category": None, "keyword": k["q"],
+                                      "type": v["type"], "min_s": k.get("min_s"), "max_s": k.get("max_s")})
                 d["last_check"] = now
                 self.save(d)
             if found:
@@ -417,7 +590,8 @@ class Radar:
         return found
 
     def _fill_durations(self, hits: list[dict]) -> None:
-        for ch in {h["channel_key"] for h in hits if h["duration"] is None and h["platform"] == "youtube"}:
+        for ch in {h["channel_key"] for h in hits if h["duration"] is None and h["platform"] == "youtube"
+                   and h.get("channel_key")}:
             try:
                 durs = self.lookup(f"https://www.youtube.com/channel/{self._channel_id(ch)}")["durations"]
             except Exception as e:      # noqa: BLE001
@@ -452,9 +626,11 @@ class Radar:
         for h in sorted(hits, key=lambda x: -x["score"]):
             dur = h.get("duration")
             why = None
-            if dur and dur < cfg["min_duration_s"]:
+            lo = h["min_s"] if "keyword" in h else cfg["min_duration_s"]       # a keyword has its own lengths
+            hi = h["max_s"] if "keyword" in h else cfg["max_duration_s"]
+            if dur and lo and dur < lo:
                 why = "zu kurz"
-            elif dur and dur > cfg["max_duration_s"]:
+            elif dur and hi and dur > hi:
                 why = "zu lang"
             else:
                 why = self._words_ok(h["title"])

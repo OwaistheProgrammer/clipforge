@@ -23,15 +23,19 @@ import {
   errorText,
   getRadar,
   queueRadarHit,
+  queueRadarVideo,
   setRadar,
   type RadarChannel,
   type RadarHit,
+  type RadarNewVideo,
   type RadarView,
 } from '../lib/api';
 import {fmtDuration, plural} from '../lib/format';
 import {useDocumentTitle} from '../lib/router';
 import {ScoreRing} from '../components/ScoreRing';
 import {ChannelVideos} from './radar/ChannelVideos';
+import {KeywordSearch} from './radar/KeywordSearch';
+import {useQueue} from '../lib/queue';
 
 const PLATFORM_LABEL: Record<string, string> = {youtube: 'YouTube', twitch: 'Twitch'};
 const STATUS: Record<RadarHit['status'], {label: string; variant: 'info' | 'success' | 'neutral' | 'error'}> = {
@@ -68,6 +72,8 @@ export function RadarPage() {
   const [adding, setAdding] = useState(false);
   const [checking, setChecking] = useState(false);
   const [busyKey, setBusyKey] = useState('');
+  const [showAllNew, setShowAllNew] = useState(false);
+  const queue = useQueue();
   const busy = useRef(false); // no background refresh while a change is on its way
   useDocumentTitle('Trend-Radar – ClipForge');
 
@@ -155,8 +161,24 @@ export function RadarPage() {
     }
   };
 
+  const clipNew = async (v: RadarNewVideo) => {
+    setBusyKey(v.key);
+    try {
+      await queueRadarVideo(v.url);
+      showToast({body: `Eingereiht: ${v.title}`});
+      queue.kick();
+    } catch (e) {
+      showToast({type: 'error', body: errorText(e)});
+    } finally {
+      setBusyKey('');
+    }
+  };
+
   const channels = view?.channels || [];
   const hits = view?.hits || [];
+  const hitKeys = new Set(hits.map(h => h.key));
+  const newVideos = (view?.new_videos || []).filter(v => !hitKeys.has(v.key));
+  const NEW_LIMIT = 10;
 
   return (
     <Layout
@@ -166,7 +188,7 @@ export function RadarPage() {
             <VStack gap={1}>
               <Heading level={1}>Trend-Radar</Heading>
               <Text color="secondary">
-                Beobachtet YouTube- und Twitch-Kanäle. Läuft ein neues Video viel besser als sonst, kommt es von selbst in die Warteschlange.
+                Sucht Videos zu einem Stichwort und beobachtet YouTube- und Twitch-Kanäle. Läuft ein neues Video viel besser als sonst, kommt es von selbst in die Warteschlange.
               </Text>
             </VStack>
             {view && (
@@ -199,6 +221,8 @@ export function RadarPage() {
               </VStack>
             ) : view ? (
               <>
+                <KeywordSearch view={view} onView={setView} />
+
                 <VStack gap={3}>
                   <Heading level={2}>{`Kanäle (${channels.length})`}</Heading>
                   <Card padding={4}>
@@ -280,6 +304,7 @@ export function RadarPage() {
                           const st = STATUS[h.status] || STATUS.new;
                           const meta = [
                             `${h.channel} · ${PLATFORM_LABEL[h.platform] || h.platform}`,
+                            h.keyword ? `Stichwort «${h.keyword}»` : '',
                             fmtViews(h.views),
                             ageText(h.age_h),
                             h.duration ? fmtDuration(h.duration) : '',
@@ -287,7 +312,7 @@ export function RadarPage() {
                           return (
                             <ListItem
                               key={h.key}
-                              startContent={<ScoreRing score={h.score} label="Trend-Score" />}
+                              startContent={<ScoreRing score={h.score ?? 0} label="Trend-Score" />}
                               label={
                                 <Link href={h.url} target="_blank" rel="noopener noreferrer">
                                   {h.title}
@@ -334,6 +359,69 @@ export function RadarPage() {
                     </Card>
                   )}
                 </VStack>
+
+                {newVideos.length > 0 && (
+                  <VStack gap={3}>
+                    <VStack gap={1}>
+                      <Heading level={2}>{`Weitere neue Videos (${newVideos.length})`}</Heading>
+                      <Text color="secondary">
+                        {`Alle jungen Videos deiner Kanäle mit ihrem Trend-Score. Erst ab Score ${view.min_score} kommen sie von selbst in die Warteschlange.`}
+                      </Text>
+                    </VStack>
+                    <Card padding={0}>
+                      <List density="balanced">
+                        {(showAllNew ? newVideos : newVideos.slice(0, NEW_LIMIT)).map(v => (
+                          <ListItem
+                            key={v.key}
+                            startContent={
+                              v.score != null ? (
+                                <ScoreRing score={v.score} label="Trend-Score" />
+                              ) : (
+                                <Badge variant="neutral" label="neu" />
+                              )
+                            }
+                            label={
+                              <Link href={v.url} target="_blank" rel="noopener noreferrer">
+                                {v.title}
+                              </Link>
+                            }
+                            description={
+                              <Text type="supporting" color="secondary">
+                                {[
+                                  `${v.channel} · ${PLATFORM_LABEL[v.platform] || v.platform}`,
+                                  fmtViews(v.views),
+                                  ageText(v.age_h),
+                                  v.duration ? fmtDuration(v.duration) : v.short ? 'Short' : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
+                              </Text>
+                            }
+                            endContent={
+                              <Button
+                                label="Clip machen"
+                                size="sm"
+                                variant="secondary"
+                                isLoading={busyKey === v.key}
+                                isDisabled={!!busyKey && busyKey !== v.key}
+                                onClick={() => void clipNew(v)}
+                              />
+                            }
+                          />
+                        ))}
+                      </List>
+                    </Card>
+                    {newVideos.length > NEW_LIMIT && (
+                      <HStack hAlign="center">
+                        <Button
+                          label={showAllNew ? 'Weniger zeigen' : `Alle ${newVideos.length} zeigen`}
+                          variant="secondary"
+                          onClick={() => setShowAllNew(!showAllNew)}
+                        />
+                      </HStack>
+                    )}
+                  </VStack>
+                )}
               </>
             ) : null}
           </VStack>
