@@ -22,7 +22,7 @@ from .. import sources, tools
 from ..config import ROOT
 from ..models import Face, FaceSample, ProbeInfo, Tracks
 
-VERSION = "5"
+VERSION = "6"
 
 
 def _ceil32(x: int) -> int:
@@ -194,8 +194,8 @@ def detect(video: Path, start: float, end: float, src_w: int, src_h: int, fps: f
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
         whole = frame_look(cv2.resize(hsv, (160, max(2, 160 * h // w)), interpolation=cv2.INTER_AREA))
-        cut = bool(cut_threshold and prev_look is not None and
-                   cv2.compareHist(prev_look, whole, cv2.HISTCMP_BHATTACHARYYA) > cut_threshold)
+        change = 0.0 if prev_look is None else float(cv2.compareHist(prev_look, whole, cv2.HISTCMP_BHATTACHARYYA))
+        cut = bool(cut_threshold and change > cut_threshold)
         prev_look = whole
         out, now, sl = [], [], []
         if faces is not None:
@@ -209,7 +209,7 @@ def detect(video: Path, start: float, end: float, src_w: int, src_h: int, fps: f
                 out.append(face)
                 now.append((face, box))
                 sl.append(face_look(hsv, int(x), int(y), int(x + fw), int(y + fh)))
-        samples.append(FaceSample(t=round(t, 3), faces=out, cut=cut))
+        samples.append(FaceSample(t=round(t, 3), faces=out, cut=cut, change=round(change, 3)))
         if looks is not None:
             looks.append(sl)
         prev_gray, prev = gray, now

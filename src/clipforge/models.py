@@ -330,6 +330,7 @@ class FaceSample(BaseModel):
     t: float
     faces: list[Face]
     cut: bool = False            # a scene cut happened right before this sample (track VERSION 5)
+    change: float = 0.0          # colour change of the whole picture since the last sample, 0-1 (VERSION 6)
 
 
 class Tracks(BaseModel):

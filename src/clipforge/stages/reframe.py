@@ -20,7 +20,7 @@ import statistics
 
 from ..models import BurnedSubs, FormatPlan, Keyframe, Panel, ProbeInfo, Reframe, Speakers, SpeakerTurn, Tracks
 
-VERSION = "9"
+VERSION = "10"
 ACTIONS = ("keep", "crop", "cover", "delogo", "ignore")
 LAYOUTS = ("auto", "crop", "blur", "black", "split", "facecam")
 # fallbacks when config/pipeline.toml [layout] lacks a key (the config values win)
@@ -29,7 +29,7 @@ DEFAULTS = {"blur_zoom": 1.0, "auto_face_share": 0.5, "auto_second_face": 0.5, "
             "split_chosen_min_share": 0.2, "split_fill_gap_s": 1.0, "split_min_range_s": 2.0,
             "split_full_share": 0.9,
             "facecam_max_area": 0.02, "facecam_max_move": 0.03, "facecam_min_share": 0.6, "facecam_share": 0.4,
-            "facecam_pad": 3.0, "facecam_grid_spots": 2, "facecam_grid_share": 0.25, "peak_zoom": 1.0, "peak_zoom_before_s": 0.3, "peak_zoom_hold_s": 2.0,
+            "facecam_pad": 3.0, "empty_center": True, "empty_center_s": 1.0, "empty_shot_change": 0.25, "facecam_grid_spots": 2, "facecam_grid_share": 0.25, "peak_zoom": 1.0, "peak_zoom_before_s": 0.3, "peak_zoom_hold_s": 2.0,
             "peak_zoom_anchor_y": 0.4, "auto_speaker_share": 0.3,
             "avoid_cut": True, "avoid_cut_min_face": 0.2, "avoid_cut_visible": 0.1, "avoid_cut_smooth_s": 1.0}
 MIN_CROP_SHARE = 0.55  # "crop" needs at least this share of the source height, else "cover"
@@ -178,6 +178,54 @@ def follow_path(tracks: Tracks, track_id: int, clip_start: float, cx0: float, cy
     return simplify(out, cfg.get("follow_tolerance", 0.002))
 
 
+def path_at(keys: list[tuple[float, float]], t: float) -> float:
+    """The crop path (t, cx) at time t, linear between its points."""
+    if len(keys) == 1 or t <= keys[0][0]:
+        return keys[0][1]
+    for (t0, x0), (t1, x1) in zip(keys, keys[1:]):
+        if t <= t1:
+            return x0 + (x1 - x0) * (t - t0) / (t1 - t0) if t1 > t0 else x1
+    return keys[-1][1]
+
+
+def empty_shots(tracks: Tracks, clip_start: float, cfg: dict) -> list[tuple[float, float]]:
+    """Clip-relative ranges without any face that start with a clear change of the picture: a zoom, a pan or
+    an insert that shows no people (measured 2026-12-03: a zoom from a webcam grid onto the answer boards,
+    change 0.38, missed as a cut at 0.45). A person who only looks away changes the picture little (~0.03)."""
+    S = tracks.samples
+    step = 1 / tracks.sample_fps
+    out, i = [], 0
+    while i < len(S):
+        if S[i].faces:
+            i += 1
+            continue
+        j = i
+        while j < len(S) and not S[j].faces:
+            j += 1
+        a = S[i].t - clip_start
+        b = (S[j].t if j < len(S) else S[-1].t + step) - clip_start
+        change = max(S[k].change for k in range(i, min(i + 2, j)))     # the change may come one sample late
+        if b - a >= cfg["empty_center_s"] and change >= cfg["empty_shot_change"]:
+            out.append((max(a, 0.0), b))
+        i = j
+    return out
+
+
+def center_in(keys: list[tuple[float, float]], ranges: list[tuple[float, float]], step: float,
+              x: float = 0.5) -> list[tuple[float, float]]:
+    """The crop path with the crop at x during the ranges; it jumps there within one sample step, like a cut."""
+    def at(t: float) -> float:
+        return path_at(keys, t)
+    pts = {t: v for t, v in keys if not any(a - step < t < b + step for a, b in ranges)}
+    for a, b in ranges:
+        if a - step >= 0:
+            pts[round(a - step, 3)] = at(a - step)
+        pts[round(a, 3)] = x
+        pts[round(b, 3)] = x
+        pts[round(b + step, 3)] = at(b + step)
+    return sorted(pts.items())
+
+
 def simplify(pts: list[tuple[float, float]], tol: float) -> list[tuple[float, float]]:
     """Fewer keyframes: drop points that lie on the line between their neighbours (within tol)."""
     if len(pts) <= 2:
@@ -230,17 +278,7 @@ def avoid_cuts(keys: list[tuple[float, float]], tracks: Tracks, clip_start: floa
     moves smoothed (median over avoid_cut_smooth_s, so a face at the edge does not make the crop wobble)."""
     if not tracks.samples:
         return keys
-    kt = [t for t, _ in keys]
-    kx = [x for _, x in keys]
-
-    def at(t: float) -> float:
-        if len(keys) == 1 or t <= kt[0]:
-            return kx[0]
-        for (t0, x0), (t1, x1) in zip(keys, keys[1:]):
-            if t <= t1:
-                return x0 + (x1 - x0) * (t - t0) / (t1 - t0) if t1 > t0 else x1
-        return kx[-1]
-    pts = [(max(s.t - clip_start, 0.0), at(s.t - clip_start), s.faces) for s in tracks.samples]
+    pts = [(max(s.t - clip_start, 0.0), path_at(keys, s.t - clip_start), s.faces) for s in tracks.samples]
     delta = [no_cut_x(x, faces, half_w, cfg) - x for _, x, faces in pts]
     if not any(abs(d) > 1e-6 for d in delta):
         return keys
@@ -526,6 +564,11 @@ def plan(tracks: Tracks, src_w: int, src_h: int, out_w: int, out_h: int,
         keys = [Keyframe(t=round(t, 3), cx=round(x, 4), cy=round(cy, 4))
                 for t, x in follow_path(tracks, tracks.dominant_track_id, clip_start, cx, cy, half_w, fcfg,
                                         speaker_points(tracks, clip_start, cfg, voice))]
+    if mode == "crop" and fc and cfg["empty_center"] and cw < src_w and manual is None:
+        shots = empty_shots(tracks, clip_start, cfg)
+        if shots:
+            keys = [Keyframe(t=t, cx=round(x, 4), cy=keys[0].cy)
+                    for t, x in center_in([(k.t, k.cx) for k in keys], shots, 1 / tracks.sample_fps)]
     if mode == "crop" and fc and cfg["avoid_cut"] and cw < src_w and manual is None:
         keys = [Keyframe(t=t, cx=round(x, 4), cy=keys[0].cy)
                 for t, x in avoid_cuts([(k.t, k.cx) for k in keys], tracks, clip_start, half_w, cfg)]

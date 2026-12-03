@@ -1,5 +1,6 @@
 """Output formats and layouts (crop / blur / black / auto)."""
 
+import numpy as np
 import pytest
 
 from clipforge.config import load_settings
@@ -410,3 +411,28 @@ def test_webcam_grid_is_no_facecam():
     react = [[F(*host, 0)] + ([F(0.08, 0.75, 0.035, 0.07, 1)] if i % 3 == 0 else [])
              + ([F(0.45, 0.4, 0.14, 0.25, 2)] if i % 3 == 1 else []) for i in range(20)]
     assert reframe.facecam_box(tracks_with(react), {**reframe.DEFAULTS, "split_min_share": 0.5}) is not None
+
+
+def _away(change: float) -> Tracks:
+    """A face at the right for 2 s, then 2 s without any face, then the face again. change: how much the
+    picture changes at the first empty sample (0.38 measured 2026-12-03 for a zoom into a webcam grid)."""
+    rows = []
+    for k in range(30):
+        t = k / 5
+        empty = 2.0 <= t < 4.0
+        rows.append(FaceSample(t=t, faces=[] if empty else [Face(x=0.78, y=0.3, w=0.06, h=0.1, score=0.9, track_id=0)],
+                               change=change if abs(t - 2.0) < 1e-6 else 0.02))
+    return Tracks(sample_fps=5, analysis_height=720, dominant_track_id=0, samples=rows)
+
+
+def test_crop_goes_to_the_middle_in_a_shot_without_people():
+    def x_at(fp, t):
+        return float(np.interp(t, [k.t for k in fp.keyframes], [k.cx for k in fp.keyframes]))
+    shot = reframe.plan(_away(0.38), 1920, 1080, 1080, 1920, layout="crop", layout_cfg=LAY, clip_start=0.0, clip_end=6.0)
+    assert abs(x_at(shot, 3.0) - 0.5) < 0.01                    # a new shot without people: show its middle
+    assert x_at(shot, 1.0) > 0.7 and x_at(shot, 5.0) > 0.7      # with the face before and after: at the face
+    look = reframe.plan(_away(0.03), 1920, 1080, 1080, 1920, layout="crop", layout_cfg=LAY, clip_start=0.0, clip_end=6.0)
+    assert x_at(look, 3.0) > 0.7                                # the person only looked away: the crop stays
+    off = reframe.plan(_away(0.38), 1920, 1080, 1080, 1920, layout="crop",
+                       layout_cfg={**LAY, "empty_center": False}, clip_start=0.0, clip_end=6.0)
+    assert x_at(off, 3.0) > 0.7
